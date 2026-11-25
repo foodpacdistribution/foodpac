@@ -1,3 +1,4 @@
+import { parseInvoiceText } from "./invoice-text";
 import { formatGoods, guessMapping } from "./orders";
 import type { GoodsLine } from "./db/schema";
 
@@ -336,7 +337,29 @@ function splitDocs(lines: Line[], pageCount: number): number[][] {
  */
 export function goodsAnchors(pages: PdfPage[]): GoodsAnchor[] {
   const lines = pages.flatMap((p, i) => toLines(p, i));
-  return splitDocs(lines, pages.length).flatMap((docPages) => readGoods(lines.filter((l) => docPages.includes(l.page))).map(({ anchor, ...g }) => ({ ...g, ...anchor })));
+  return splitDocs(lines, pages.length).flatMap((docPages) => readGoods(lines.filter((l) => docPages.includes(l.page))).map(({ anchor, per: _per, ...g }) => ({ ...g, ...anchor })));
+}
+
+/** A line of goods as an invoice prints it, with the units in its unit ("CTN [12.00]" → 12). */
+export type InvoiceGoodsLine = GoodsLine & { per: number | null };
+export type InvoiceGoods = { number: string | null; customer: string | null; goods: InvoiceGoodsLine[] };
+
+/**
+ * Every invoice (or other document with an item table) in a PDF: its number, the customer it's
+ * for and its goods, for taking shipped goods off stock. Documents without goods are left out.
+ */
+export function invoiceGoods(pages: PdfPage[]): InvoiceGoods[] {
+  if (!pages.some((p) => p.some((t) => t.str.trim()))) {
+    throw new PdfReadError("This PDF has no readable text (it looks like a scan or photo).");
+  }
+  const lines = pages.flatMap((p, i) => toLines(p, i));
+  return splitDocs(lines, pages.length).flatMap((docPages) => {
+    const doc = lines.filter((l) => docPages.includes(l.page));
+    const goods = readGoods(doc).map(({ anchor: _anchor, ...g }) => g);
+    if (!goods.length) return [];
+    const text = parseInvoiceText(doc.map((l) => l.cells.map((c) => c.text).join(" ")).join("\n"));
+    return [{ number: text.invoiceNumber, customer: text.customerName, goods }];
+  });
 }
 
 export type GoodsAnchor = GoodsLine & { page: number; top: number; bottom: number; nameRight: number };
@@ -449,7 +472,7 @@ function readLabelledDocs(lines: Line[], pageCount: number): string[][] | null {
     }
     if (!placed) putAddress();
     const goods = readGoods(lines.filter((l) => docPages[docIndex].includes(l.page)));
-    if (goods.length) put(record, "Goods", formatGoods(goods.map(({ anchor: _anchor, ...g }) => g)));
+    if (goods.length) put(record, "Goods", formatGoods(goods.map(({ anchor: _anchor, per: _per, ...g }) => g)));
     if (ship) rows.push(record);
   }
   const m = guessMapping(headers);
@@ -472,6 +495,8 @@ const TABLE_END = /^(sub\s*-?\s*total|total|gst|tax|balance(\s+due)?|amount\s+du
 const SECTION = /^(sales\s+order|purchase\s+order|order|delivery|section)\b.*\d/i;
 const PAGE_MARK = /^page\s*\d+\s*(of|\/)\s*\d+$/i;
 const QTY_VALUE = /^\d+(?:\.\d+)?$/;
+/** A unit with how many of the base unit it holds, as the old system prints it: "CTN [12.00]". */
+const UNIT_PER = /([A-Za-z][A-Za-z()]*)\s*\[\s*(\d+(?:\.\d+)?)\s*\]\s*$/;
 
 type Anchor = { page: number; top: number; bottom: number; nameRight: number };
 
@@ -481,7 +506,7 @@ type Anchor = { page: number; top: number; bottom: number; nameRight: number };
  * under an item without their own number are the rest of its name (often in Chinese, and the
  * pack size). Each item also says where it's printed, for the product photo beside it.
  */
-function readGoods(lines: Line[]): (GoodsLine & { anchor: Anchor })[] {
+function readGoods(lines: Line[]): (GoodsLine & { per: number | null; anchor: Anchor })[] {
   const hi = lines.findIndex((l) => l.cells.some((c) => QTY_HEAD.test(c.text)) && l.cells.some((c) => NAME_HEAD.test(c.text)));
   if (hi < 0) return [];
   const head = lines[hi];
@@ -510,7 +535,7 @@ function readGoods(lines: Line[]): (GoodsLine & { anchor: Anchor })[] {
   const chargeCols = new Set(cols.flatMap((c, i) => (CHARGE_HEAD.test(c.text) ? [i] : [])));
   const nameRight = bounds[nameCol].hi;
 
-  const out: (GoodsLine & { rest: string[]; anchor: Anchor })[] = [];
+  const out: (GoodsLine & { per: number | null; rest: string[]; anchor: Anchor })[] = [];
   let prev = head;
   for (const line of lines.slice(hi + 1)) {
     const texts = line.cells.map((c) => c.text);
@@ -535,13 +560,28 @@ function readGoods(lines: Line[]): (GoodsLine & { anchor: Anchor })[] {
       const i = colOf(c);
       byCol.set(i, byCol.has(i) ? `${byCol.get(i)} ${c.text}` : c.text);
     }
+    // A line number of two digits or more ("10") is printed so close to the name that the two
+    // read as one cell ("10 XYW-03 sushi…") in the name column: split it off again. A wrapped
+    // name line starts under the name, never in the number column, so it isn't mistaken for one.
+    if (lineCol >= 0 && !byCol.has(lineCol)) {
+      const first = line.cells.reduce((a, b) => (b.x0 < a.x0 ? b : a));
+      const m = /^(\d{1,4})\s+(\S.*)$/.exec(first.text);
+      if (m && first.x0 < bounds[lineCol].hi && colOf(first) === nameCol) {
+        byCol.set(lineCol, m[1]);
+        byCol.set(nameCol, (byCol.get(nameCol) ?? "").replace(first.text, m[2]));
+      }
+    }
     const name = byCol.get(nameCol) ?? "";
     const qtyText = qtyCol >= 0 ? (byCol.get(qtyCol) ?? "").replace(/,/g, "") : "";
     const starts = lineCol >= 0 ? /^\d+$/.test(byCol.get(lineCol) ?? "") : QTY_VALUE.test(qtyText);
     if (starts && name) {
-      const unit = unitCol >= 0 ? (byCol.get(unitCol) ?? "").replace(/\s*\[[^\]]*\]\s*/g, "").trim() : "";
+      const unitText = unitCol >= 0 ? (byCol.get(unitCol) ?? "") : "";
+      // A long unit can run into the price ("6.56BOTTLE [1.00]") and land in the price column.
+      const withPer = UNIT_PER.exec(unitText) ?? (unitCol >= 0 ? [...byCol].filter(([i]) => i !== nameCol).map(([, v]) => UNIT_PER.exec(v)).find(Boolean) : null);
+      const unit = withPer ? withPer[1] : unitText.replace(/\s*\[[^\]]*\]\s*/g, "").trim();
+      const per = withPer ? Number(withPer[2]) : null;
       const qty = QTY_VALUE.test(qtyText) ? Number(qtyText) : null;
-      out.push({ name, qty, unit: unit && !/^unit\(?s?\)?$/i.test(unit) ? unit : null, rest: [], anchor: { page: line.page, top: line.y - line.h, bottom: line.y, nameRight } });
+      out.push({ name, qty, unit: unit && !/^unit\(?s?\)?$/i.test(unit) ? unit : null, per, rest: [], anchor: { page: line.page, top: line.y - line.h, bottom: line.y, nameRight } });
     } else if (out.length && name && !starts) {
       // The rest of the item's name, wrapped onto the lines under it (whatever else sits on them).
       const last = out[out.length - 1];
