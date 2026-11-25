@@ -38,7 +38,7 @@ export function parseInvoiceText(text: string): InvoiceText {
   const billAt = lines.findIndex((l) => /\b(bill|ship)\s*to\b/i.test(l));
   if (billAt > 0) {
     for (let i = billAt - 1; i >= Math.max(0, billAt - 3); i--) {
-      const l = lines[i].replace(/^[^A-Za-z0-9一-鿿(]+|[^A-Za-z0-9一-鿿)]+$/g, "");
+      const l = lines[i].replace(/^[^A-Za-z0-9一-鿿(（]+|[^A-Za-z0-9一-鿿)）]+$/g, "");
       if (l.length >= 3 && /[A-Za-z一-鿿]{2}/.test(l) && !SUPPLIER.test(l)) {
         customerName = l;
         break;

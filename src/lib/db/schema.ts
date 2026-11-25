@@ -1295,7 +1295,7 @@ export const supplierRefunds = pgTable(
   (t) => [index("supplier_refunds_return_idx").on(t.purchaseReturnId), check("supplier_refunds_amount_ck", sql`${t.amount} > 0`)],
 );
 
-export type MovementType = "opening" | "purchase_receipt" | "purchase_return" | "customer_return" | "sale_reserved" | "sale_released" | "adjustment" | "count" | "import" | "other";
+export type MovementType = "opening" | "purchase_receipt" | "purchase_return" | "customer_return" | "sale_reserved" | "sale_released" | "shipped" | "adjustment" | "count" | "import" | "other";
 
 /**
  * Every change to a product's stock, written by a database trigger on products.stock (so nothing
@@ -1322,6 +1322,21 @@ export const inventoryMovements = pgTable(
   },
   (t) => [index("inventory_movements_product_idx").on(t.productId, t.createdAt), index("inventory_movements_created_idx").on(t.createdAt)],
 );
+
+/**
+ * Invoices printed by the old system whose goods have been taken off stock (Inventory → Shipped
+ * invoices). One row per invoice number, so the same invoice can never be taken off twice, even
+ * when its products were already at zero and the ledger has nothing to show for it.
+ */
+export const shippedInvoices = pgTable("shipped_invoices", {
+  id: id(),
+  invoiceNumber: text("invoice_number").notNull().unique(),
+  customerName: text("customer_name"),
+  /** Lines taken off stock (lines left out on purpose aren't counted). */
+  lines: integer("lines").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
 
 // ---------------------------------------------------------------------------
 // Customer returns and store credit. A customer who bought the wrong thing (or no longer wants

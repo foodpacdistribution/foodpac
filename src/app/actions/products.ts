@@ -13,6 +13,7 @@ import { saveProductPhotoByFileName } from "@/lib/goods-photos";
 import { applyProductImport, type ProductImportResult } from "@/lib/product-import-apply";
 import { readUpload } from "@/lib/proofs";
 import { fillWaiting } from "@/lib/stock-allocation";
+import { type ShippedInvoiceIn, type ShippedPicks, type ShippedResult, takeOffShipped } from "@/lib/shipped-stock";
 import { changeStock, setStock } from "@/lib/stock-ledger";
 import { stocktake, type StocktakeLine, type StocktakeRow } from "@/lib/stocktake";
 
@@ -268,5 +269,41 @@ export async function bulkProducts(ids: string[], op: ProductBulkOp) {
     }
     revalidate();
     return { message: op.kind === "delete" ? `Deleted ${n} products` : `${n} products updated` };
+  });
+}
+
+const MAX_SHIPPED_INVOICES = 500;
+const MAX_SHIPPED_LINES = 200;
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+
+/**
+ * Takes the goods on invoices printed by the old system off stock. Without `apply` it only shows
+ * what would come off; with it, every invoice not taken off before comes off, once.
+ */
+export async function runShippedInvoices(invoices: ShippedInvoiceIn[], picks: ShippedPicks, apply: boolean) {
+  return attempt<ShippedResult>(async () => {
+    const user = await assertUser(STAFF);
+    if (!Array.isArray(invoices) || !invoices.length) throw new UserError("Add at least one invoice.");
+    if (invoices.length > MAX_SHIPPED_INVOICES) throw new UserError(`Take off at most ${MAX_SHIPPED_INVOICES} invoices at a time.`);
+    const clean: ShippedInvoiceIn[] = invoices.map((inv) => {
+      const number = str(inv?.number, 40).toUpperCase();
+      if (!number) throw new UserError("Every invoice needs its number.");
+      const goods = Array.isArray(inv?.goods) ? inv.goods.slice(0, MAX_SHIPPED_LINES) : [];
+      return {
+        number,
+        customer: str(inv?.customer, 200) || null,
+        goods: goods.map((g) => ({ name: str(g?.name, 300), qty: num(g?.qty), unit: str(g?.unit, 30) || null, per: num(g?.per) })),
+      };
+    });
+    const cleanPicks: ShippedPicks = {};
+    for (const [k, v] of Object.entries(picks && typeof picks === "object" ? picks : {}).slice(0, 5000)) cleanPicks[str(k, 80)] = typeof v === "string" ? v.slice(0, 40) : null;
+    const r = await takeOffShipped(await getDb(), clean, cleanPicks, { apply: !!apply, by: user.id });
+    if (apply) {
+      revalidate();
+      revalidatePath("/admin/inventory");
+    }
+    return { data: r, message: apply ? `Stock taken off for ${r.applied} invoices` : undefined };
   });
 }

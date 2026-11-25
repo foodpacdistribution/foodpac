@@ -85,6 +85,7 @@ export const MOVEMENT_LABEL: Record<MovementType, { label: string; tone: Tone }>
   customer_return: { label: "Returned by customer", tone: "green" },
   sale_reserved: { label: "Customer order", tone: "blue" },
   sale_released: { label: "Order cancelled / reduced", tone: "violet" },
+  shipped: { label: "Shipped on an invoice", tone: "blue" },
   adjustment: { label: "Adjustment", tone: "amber" },
   count: { label: "Stock count", tone: "amber" },
   import: { label: "Import", tone: "slate" },

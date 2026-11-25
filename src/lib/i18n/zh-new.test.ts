@@ -20,3 +20,12 @@ describe("price match in Chinese", () => {
     expect(translate(zh, "They save {amount} each ({pct}%)", { amount: "$1.00", pct: 5 })).toBe("每件省 $1.00（5%）");
   });
 });
+
+describe("shipped invoices in Chinese", () => {
+  it("translates the page and its messages", () => {
+    expect(translate(zh, "Take off stock for {n} invoices", { n: 61 })).toBe("扣减 61 张发票的库存");
+    expect(translate(zh, "Stock taken off for 61 invoices")).toBe("已扣减 61 张发票的库存");
+    expect(translate(zh, "3 lines still need a product. Pick one or leave the line out.")).toBe("还有 3 行需要指定商品。请选择商品或不扣这一行。");
+    expect(translate(zh, "Sold here by the carton, but the invoice has 3 PKT")).toBe("本系统按箱销售，但发票上是 3 PKT");
+  });
+});

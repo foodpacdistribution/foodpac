@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { guessMapping, parseDate } from "./orders";
-import { goodsAnchors, pdfToMatrix, PdfReadError, splitAddress, type PdfPage, type PdfText } from "./pdf-table";
+import { goodsAnchors, invoiceGoods, pdfToMatrix, PdfReadError, splitAddress, type PdfPage, type PdfText } from "./pdf-table";
 
 // Text runs as pdf.js reports them: x/y in points, y down, ~6pt per character at 10pt.
 const t = (str: string, x: number, y: number, h = 10): PdfText => ({ str, x, y, w: str.length * h * 0.5, h });
@@ -301,5 +301,51 @@ describe("pdfToMatrix — goods on an invoice with photos and wrapped names", ()
       [0, 648, 689],
     ]);
     expect(a[0].nameRight).toBeLessThan(345);
+  });
+});
+
+describe("invoiceGoods — what an invoice shipped, for taking it off stock", () => {
+  it("gives the invoice number, the customer and each line with the units in its unit", () => {
+    expect(invoiceGoods(invoiceWithPhotos())).toEqual([
+      {
+        number: "INV002239",
+        customer: "New Alley (Woolloongabba)",
+        goods: [
+          { name: "Fortune Pak round container 打包圆盒 20oz (600ml) 50pc*10pk/ctn", qty: 1, unit: "CTN", per: 10 },
+          { name: "Fortune Pak round container 打包圆盒 8oz (225ml) 50pc*20pk/ctn", qty: 4, unit: "PKT", per: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it("finds a long unit that ran into the price, and reads a document with no ship-to", () => {
+    const pages = invoiceWithPhotos();
+    pages[0] = pages[0].filter((x) => !(x.str === "PKT [1.00]" || x.str === "2.67"));
+    pages[0].push(t("6.56BOTTLE [1.00]", 330, 657, 9));
+    pages[0] = pages[0].filter((x) => !/^(SHIP TO:|Princess|Shop 4|Woolloongabba QLD)/.test(x.str));
+    const [inv] = invoiceGoods(pages);
+    expect(inv.goods[1]).toMatchObject({ qty: 4, unit: "BOTTLE", per: 1 });
+  });
+
+  it("reads line 10 on, where the two-digit number runs into the name", () => {
+    // As the old system prints them: "9" and "10" both at x=30, the name at x=46 (6pt after "10").
+    const pages = invoiceWithPhotos();
+    const at = (n: string, y: number, name: string, qty: string) => [
+      { str: n, x: 30, y, w: n.length * 5, h: 9 },
+      t(name, 46, y, 9), t("2.00", 350, y, 9), t("PKT [1.00]", 407, y, 9), t(qty, 541, y, 9),
+    ];
+    pages[0] = pages[0].filter((x) => !/^(TOTAL QUANTITY|5\.00|Sub Total|54\.68|GST \(10%\)|5\.47)$/.test(x.str));
+    pages[0].push(...at("9", 700, "SW wooden spork 160mm", "8.00"), t("木头叉勺 100 pc*20pk/ctn", 46, 716, 9), ...at("10", 740, "XYW-05 sushi container", "3.00"), ...at("11", 770, "TOP CHOICE cup 35ml", "4.00"));
+    pages[0].push(t("TOTAL QUANTITY", 47, 800, 9), t("Sub Total", 513, 830, 9));
+    const goods = invoiceGoods(pages)[0].goods;
+    expect(goods.slice(2).map((g) => [g.name, g.qty])).toEqual([
+      ["SW wooden spork 160mm 木头叉勺 100 pc*20pk/ctn", 8],
+      ["XYW-05 sushi container", 3],
+      ["TOP CHOICE cup 35ml", 4],
+    ]);
+  });
+
+  it("keeps the carton size out of the goods on an imported order", () => {
+    expect(goodsAnchors(invoiceWithPhotos())[0]).not.toHaveProperty("per");
   });
 });

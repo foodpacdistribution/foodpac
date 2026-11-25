@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCheck, Search, SlidersHorizontal } from "lucide-react";
+import { ClipboardCheck, PackageMinus, Search, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { LoadMore, usePaged } from "@/components/load-more";
@@ -48,9 +48,14 @@ export function InventoryClient({ tab, filters, stock, ledger }: { tab: "stock" 
         title={tr("Inventory")}
         subtitle={tr("Stock by product, and every change to it. The stock movements can't be edited or deleted: a mistake is fixed with a new adjustment.")}
         actions={
-          <Link href="/admin/inventory/stocktake" className={btn("secondary")}>
-            <ClipboardCheck className="size-4" /> {tr("Stocktake")}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/inventory/shipped" className={btn("secondary")}>
+              <PackageMinus className="size-4" /> {tr("Shipped invoices")}
+            </Link>
+            <Link href="/admin/inventory/stocktake" className={btn("secondary")}>
+              <ClipboardCheck className="size-4" /> {tr("Stocktake")}
+            </Link>
+          </div>
         }
       />
       <div className="mb-3 flex flex-wrap gap-2">
