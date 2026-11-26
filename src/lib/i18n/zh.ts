@@ -3255,6 +3255,7 @@ export const ZH: Record<string, string> = {
   "Add at least one invoice.": "请至少添加一张发票。",
   "Every invoice needs its number.": "每张发票都需要发票号。",
   "This PDF has no readable text (it looks like a scan or photo).": "这个 PDF 里没有可读取的文字（看起来是扫描件或照片）。",
+  "Take the goods on the old system's invoices off stock": "按旧系统的发票扣减库存",
 };
 
 /** Messages with a variable part. */
