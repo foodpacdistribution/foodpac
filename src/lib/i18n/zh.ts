@@ -3256,6 +3256,10 @@ export const ZH: Record<string, string> = {
   "Every invoice needs its number.": "每张发票都需要发票号。",
   "This PDF has no readable text (it looks like a scan or photo).": "这个 PDF 里没有可读取的文字（看起来是扫描件或照片）。",
   "Take the goods on the old system's invoices off stock": "按旧系统的发票扣减库存",
+  "Upload the invoice PDFs from the old system: the goods on them come off stock. Each line is matched to a product by its name, and nothing is saved until you've checked what comes off. An invoice is only ever taken off once.": "上传旧系统开出的发票 PDF：发票上的货会从库存扣除。每一行按名称对应到商品，确认扣减内容之前不会保存任何东西。同一张发票只会扣一次。",
+  "Upload invoice PDFs": "上传发票 PDF",
+  "Drag the invoice PDFs here, or click to choose them. You can pick many at once.": "把发票 PDF 拖到这里，或点击选择文件，可以一次选多个。",
+  "Checking…": "检查中…",
 };
 
 /** Messages with a variable part. */
