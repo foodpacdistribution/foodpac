@@ -25,6 +25,7 @@ export function ShippedClient() {
   const [error, setError] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [pending, start] = useTransition();
   const file = useRef<HTMLInputElement>(null);
@@ -102,14 +103,38 @@ export function ShippedClient() {
       </Link>
       <PageHeader
         title={tr("Shipped invoices")}
-        subtitle={tr("Open the invoice PDFs from the old system: the goods on them come off stock. Each line is matched to a product by its name, and nothing is saved until you've checked what comes off. An invoice is only ever taken off once.")}
+        subtitle={tr("Upload the invoice PDFs from the old system: the goods on them come off stock. Each line is matched to a product by its name, and nothing is saved until you've checked what comes off. An invoice is only ever taken off once.")}
       />
       <Card className="p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <button className={btn("primary")} disabled={reading || pending} onClick={() => file.current?.click()}>
-            <FileUp className="size-4" /> {reading ? tr("Reading…") : tr("Open invoice PDFs")}
-          </button>
-          <input ref={file} type="file" accept=".pdf,application/pdf" multiple className="hidden" onChange={(e) => onFiles([...(e.target.files ?? [])])} />
+        {/* Drop the PDFs here, or click to choose them (many at once). */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-disabled={reading || pending}
+          onClick={() => !reading && !pending && file.current?.click()}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !reading && !pending && file.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (!reading && !pending) onFiles([...e.dataTransfer.files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf"));
+          }}
+          className={cx(
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+            dragging ? "border-blue-500 bg-blue-50" : "border-slate-300 hover:border-blue-400 hover:bg-slate-50",
+            (reading || pending) && "pointer-events-none opacity-60",
+          )}
+        >
+          <FileUp className="size-8 text-blue-600" />
+          <p className="text-sm font-semibold text-slate-900">{reading ? tr("Reading…") : pending ? tr("Checking…") : tr("Upload invoice PDFs")}</p>
+          <p className="text-xs text-slate-500">{tr("Drag the invoice PDFs here, or click to choose them. You can pick many at once.")}</p>
+        </div>
+        <input ref={file} type="file" accept=".pdf,application/pdf" multiple className="hidden" onChange={(e) => onFiles([...(e.target.files ?? [])])} />
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
           {invoices.length > 0 && (
             <>
               <span className="text-sm text-slate-600">{tr("{n} invoices", { n: invoices.length })}</span>
