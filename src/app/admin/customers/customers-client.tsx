@@ -13,6 +13,7 @@ import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { useT } from "@/components/i18n";
 import { AddressInput } from "@/components/address-input";
 import { OpenAccountForm } from "../pipeline/open-account-form";
+import { BulkLoginsForm } from "./bulk-logins";
 
 export type Customer = {
   id: string;
@@ -58,6 +59,7 @@ export function CustomersClient({
   const tr = useT();
   const [editing, setEditing] = useState<Customer | "new" | null>(null);
   const [opening, setOpening] = useState(false);
+  const [bulkLogins, setBulkLogins] = useState(false);
   // Sales staff: the customer whose stage they're changing.
   const [staging, setStaging] = useState<Customer | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -103,6 +105,9 @@ export function CustomersClient({
               <Store className="size-4" /> {tr("Open account")}
             </button>
           ) : <>
+            <button className={btn("secondary")} onClick={() => setBulkLogins(true)}>
+              <KeyRound className="size-4" /> {tr("Create portal logins")}
+            </button>
             <Link href="/admin/customers/import" className={btn("secondary")}>
               <Upload className="size-4" /> {tr("Import")}
             </Link>
@@ -264,6 +269,16 @@ export function CustomersClient({
         )}
       </Modal>
       <Toast toast={toast} onDone={() => setToast(null)} />
+      <Modal open={bulkLogins} onClose={() => setBulkLogins(false)} title={tr("Create portal logins")}>
+        {bulkLogins && (
+          <BulkLoginsForm
+            onClose={(message) => {
+              setBulkLogins(false);
+              if (message) setToast({ id: Date.now(), tone: "ok", text: message });
+            }}
+          />
+        )}
+      </Modal>
       <Modal open={opening} onClose={() => setOpening(false)} title={tr("Open an account")}>
         {opening && (
           <OpenAccountForm

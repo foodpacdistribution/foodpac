@@ -29,3 +29,11 @@ describe("productColumns", () => {
     for (const c of ["id", "sku", "name", "packSize", "unit", "gst", "priceCents"]) expect(productColumns).toHaveProperty(c);
   });
 });
+
+describe("starting-password sessions", () => {
+  it("carries the choose-your-password mark only when set", async () => {
+    const person = { sub: "u1", role: "customer" as const, name: "Mica", driverId: null, stamp: "s" };
+    expect((await verifySession(await signSession({ ...person, pwc: true })))!.pwc).toBe(true);
+    expect((await verifySession(await signSession(person)))!.pwc).toBe(false);
+  });
+});

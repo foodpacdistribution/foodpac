@@ -3260,6 +3260,24 @@ export const ZH: Record<string, string> = {
   "Upload invoice PDFs": "上传发票 PDF",
   "Drag the invoice PDFs here, or click to choose them. You can pick many at once.": "把发票 PDF 拖到这里，或点击选择文件，可以一次选多个。",
   "Checking…": "检查中…",
+  "Create portal logins": "开通客户登录账号",
+  "Each customer signs in with their own email and this starting password. The first time they sign in, they have to choose their own password before they can shop.": "每个客户用自己的邮箱和这个初始密码登录。第一次登录时必须先设置自己的密码，才能购物下单。",
+  "{n} customer gets a login": "{n} 个客户将开通登录账号",
+  "{n} customers get a login": "{n} 个客户将开通登录账号",
+  "{n} customers left out: give them a login on their own page": "{n} 个客户未开通：请在客户自己的页面单独设置登录",
+  "No email, or it doesn't look right": "没有邮箱，或邮箱格式不对",
+  "Email is already someone's login": "这个邮箱已被其他账号使用",
+  "Several customers have this email": "多个客户用的是同一个邮箱",
+  "Starting password": "初始密码",
+  "At least 8 characters. Tell your customers what it is.": "至少 8 位。记得告诉客户初始密码。",
+  "Creating…": "开通中…",
+  "Create {n} login": "开通 {n} 个登录账号",
+  "Create {n} logins": "开通 {n} 个登录账号",
+  "Welcome! First, choose your own password": "欢迎！请先设置您自己的密码",
+  "You signed in with the starting password we gave you. Choose a new one only you know, then you can shop and order.": "您是用我们提供的初始密码登录的。请设置一个只有您自己知道的新密码，然后就可以购物下单了。",
+  "Current password: the starting password we gave you.": "当前密码：就是我们给您的初始密码。",
+  "Choose a password that's different from the starting one.": "新密码不能和初始密码一样。",
+  "Choose your own password first: Profile → Password.": "请先设置您自己的密码：个人资料 → 密码。",
 };
 
 /** Messages with a variable part. */
@@ -3461,4 +3479,5 @@ export const ZH_PATTERNS: [RegExp, string][] = [
   [new RegExp("^(\\d+) lines still need a product\\. Pick one or leave the line out\\.$"), "还有 $1 行需要指定商品。请选择商品或不扣这一行。"],
   [new RegExp("^Sold here by the carton, but the invoice has (.+)$"), "本系统按箱销售，但发票上是 $1"],
   [new RegExp("^Take off at most (\\d+) invoices at a time\\.$"), "每次最多扣减 $1 张发票。"],
+  [new RegExp("^Portal logins created for (\\d+) customers$"), "已为 $1 个客户开通登录账号"],
 ];

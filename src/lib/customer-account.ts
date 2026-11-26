@@ -138,3 +138,56 @@ export async function openAccount(db: DB, by: { id: string; role: Role }, input:
     return { customerId, name, phone: details.phone, loginCreated: !!login?.created, creditBalance: credit?.balanceAfter ?? null, offer };
   });
 }
+
+const EMAIL_IN_TEXT = /[^\s@,;:<>()"']+@[^\s@,;:<>()"']+\.[^\s@,;:<>()"']+/;
+
+export type BulkLoginSkip = { id: string; code: string; name: string; email: string | null; reason: "no-email" | "email-used" | "email-shared" };
+export type BulkLoginResult = { create: { id: string; code: string; name: string; email: string }[]; skipped: BulkLoginSkip[]; created: number };
+
+/**
+ * Portal logins for every active customer that has an email and no login yet, all with one
+ * starting password (each changes it on their profile page). The customer's email is the login;
+ * where a field holds several, the first is used. An email that's already someone's login, or that
+ * several customers share, is left for the office to sort out by hand. Without `apply` nothing is saved.
+ */
+export async function createCustomerLogins(db: DB, opts: { password: string; apply: boolean }): Promise<BulkLoginResult> {
+  if (opts.apply && opts.password.length < 8) throw new UserError("Password must be at least 8 characters.");
+  const [rows, logins] = await Promise.all([
+    db.select({ id: customers.id, code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.active, true)).orderBy(customers.name),
+    db.select({ email: users.email, customerId: users.customerId }).from(users),
+  ]);
+  const hasLogin = new Set(logins.map((l) => l.customerId).filter(Boolean));
+  const used = new Set(logins.map((l) => l.email.trim().toLowerCase()));
+  const wanting = rows.filter((c) => !hasLogin.has(c.id)).map((c) => ({ ...c, login: c.email?.match(EMAIL_IN_TEXT)?.[0].toLowerCase() ?? null }));
+  const shared = new Map<string, number>();
+  for (const c of wanting) if (c.login) shared.set(c.login, (shared.get(c.login) ?? 0) + 1);
+
+  const create: BulkLoginResult["create"] = [];
+  const skipped: BulkLoginSkip[] = [];
+  for (const c of wanting) {
+    const base = { id: c.id, code: c.code, name: c.name, email: c.email };
+    if (!c.login || !EMAIL.test(c.login)) skipped.push({ ...base, reason: "no-email" });
+    else if (used.has(c.login)) skipped.push({ ...base, reason: "email-used" });
+    else if (shared.get(c.login)! > 1) skipped.push({ ...base, reason: "email-shared" });
+    else create.push({ id: c.id, code: c.code, name: c.name, email: c.login });
+  }
+
+  let created = 0;
+  if (opts.apply && create.length) {
+    // Hashed a few at a time: scrypt is slow on purpose.
+    const values: (typeof users.$inferInsert)[] = [];
+    for (let i = 0; i < create.length; i += 16) {
+      const chunk = create.slice(i, i + 16);
+      const hashes = await Promise.all(chunk.map(() => hashPassword(opts.password)));
+      chunk.forEach((c, j) => values.push({ email: c.email, name: c.name, role: "customer", customerId: c.id, passwordHash: hashes[j], mustChangePassword: true }));
+    }
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < values.length; i += 200) {
+        // Someone given a login (or signing up) meanwhile keeps theirs.
+        const r = await tx.insert(users).values(values.slice(i, i + 200)).onConflictDoNothing().returning({ id: users.id });
+        created += r.length;
+      }
+    });
+  }
+  return { create, skipped, created };
+}

@@ -12,7 +12,12 @@ export type SessionPayload = {
   driverId: string | null;
   /** From the password at sign-in (auth/password.ts); null on sessions signed before stamps existed. */
   stamp: string | null;
+  /** Signed in with a starting password from the office: only the password page until they choose their own. */
+  pwc?: boolean;
 };
+
+/** Where a login with a starting password goes to choose its own. */
+export const CHOOSE_PASSWORD = "/portal/profile";
 
 function secret() {
   const s = process.env.AUTH_SECRET;
@@ -54,7 +59,7 @@ export function afterLogin(role: Role, next: string | null | undefined) {
 }
 
 export async function signSession(payload: SessionPayload & { stamp: string }) {
-  return new SignJWT({ role: payload.role, name: payload.name, driverId: payload.driverId, stamp: payload.stamp })
+  return new SignJWT({ role: payload.role, name: payload.name, driverId: payload.driverId, stamp: payload.stamp, ...(payload.pwc ? { pwc: true } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
@@ -73,6 +78,7 @@ export async function verifySession(token: string | undefined): Promise<SessionP
       name: String(payload.name ?? ""),
       driverId: (payload.driverId as string | null) ?? null,
       stamp: typeof payload.stamp === "string" ? payload.stamp : null,
+      pwc: payload.pwc === true,
     };
   } catch {
     return null;

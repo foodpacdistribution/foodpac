@@ -191,6 +191,8 @@ export const users = pgTable("users", {
   /** Staff: a number customers can call, printed on the sales leave-behind. */
   phone: text("phone"),
   passwordHash: text("password_hash").notNull(),
+  /** Given a starting password by the office: must choose their own before using the account. */
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   role: text("role").$type<Role>().notNull(),
   /**
    * More jobs the same person does (a driver who also sells): they can switch to each from their

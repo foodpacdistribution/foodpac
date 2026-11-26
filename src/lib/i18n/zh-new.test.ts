@@ -29,3 +29,10 @@ describe("shipped invoices in Chinese", () => {
     expect(translate(zh, "Sold here by the carton, but the invoice has 3 PKT")).toBe("本系统按箱销售，但发票上是 3 PKT");
   });
 });
+
+describe("customer logins in Chinese", () => {
+  it("translates the bulk login form and its message", () => {
+    expect(translate(zh, "Create {n} logins", { n: 120 })).toBe("开通 120 个登录账号");
+    expect(translate(zh, "Portal logins created for 120 customers")).toBe("已为 120 个客户开通登录账号");
+  });
+});

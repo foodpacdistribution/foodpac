@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
-import { setCustomerLogin } from "@/lib/customer-account";
+import { type BulkLoginResult, createCustomerLogins, setCustomerLogin } from "@/lib/customer-account";
 import { codeTaken, syncCustomerCodes } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
@@ -92,6 +92,20 @@ export async function removeCustomerLogin(customerId: string) {
     await db.delete(users).where(and(eq(users.customerId, customerId), eq(users.role, "customer")));
     revalidatePath("/admin/customers");
     return { message: "Portal login removed" };
+  });
+}
+
+/** Portal logins for every customer with an email and none yet, all with one starting password. Without `apply`, only shows who would get one. */
+export async function createAllCustomerLogins(password: string, apply: boolean) {
+  return attempt<BulkLoginResult>(async () => {
+    await assertUser(STAFF);
+    const db = await getDb();
+    const r = await createCustomerLogins(db, { password: String(password ?? ""), apply: !!apply });
+    if (apply) {
+      revalidatePath("/admin/customers");
+      return { message: `Portal logins created for ${r.created} customers`, data: r };
+    }
+    return { data: r };
   });
 }
 

@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { homeFor, SALES_HOME, salesMayOpen, SESSION_COOKIE, verifySession } from "./lib/auth/session";
+import { CHOOSE_PASSWORD, homeFor, SALES_HOME, salesMayOpen, SESSION_COOKIE, verifySession } from "./lib/auth/session";
 import { hasZhPage, LOCALE_COOKIE, stripZh, URL_LOCALE_HEADER } from "./lib/i18n";
 
 // The public website is open to everyone; only the back office and the driver app need a session.
@@ -23,6 +23,11 @@ export async function proxy(request: NextRequest) {
     // Remember it, so the visitor keeps reading Chinese on the pages they click through to.
     res.cookies.set(LOCALE_COOKIE, "zh", { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
     return res;
+  }
+  // Still on the starting password the office gave: nothing else (shop and ordering included) until they choose their own.
+  if (pathname !== CHOOSE_PASSWORD && request.cookies.has(SESSION_COOKIE)) {
+    const s = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
+    if (s?.pwc) return NextResponse.redirect(new URL(CHOOSE_PASSWORD, request.url));
   }
   if (pathname !== "/login" && !isProtected(pathname)) {
     // The language header is ours to set (above); never take it from the request itself.
