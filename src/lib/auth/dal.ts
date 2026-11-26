@@ -21,6 +21,8 @@ export type CurrentUser = {
   customerId: string | null;
   /** The login was switched to a role that has since been taken away. */
   staleRole: boolean;
+  /** Still on the starting password the office gave them. */
+  mustChangePassword: boolean;
 };
 
 
@@ -34,13 +36,17 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const roles = rolesOf(u);
   // The role the login was switched to, as long as this person still has it.
   const role = roles.includes(session.role) ? session.role : u.role;
-  return { id: u.id, name: u.name, email: u.email, role, roles, driverId: u.driverId, customerId: u.customerId, staleRole: role !== session.role };
+  return { id: u.id, name: u.name, email: u.email, role, roles, driverId: u.driverId, customerId: u.customerId, staleRole: role !== session.role, mustChangePassword: u.mustChangePassword };
 });
 
 /** Signs this login in again on this device as `role`, tied to the password it has now. */
 export async function renewSession(user: Pick<CurrentUser, "id" | "name" | "driverId">, role: Role) {
-  const [{ passwordHash }] = await (await getDb()).select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id)).limit(1);
-  const token = await signSession({ sub: user.id, role, name: user.name, driverId: user.driverId, stamp: passwordStamp(passwordHash) });
+  const [{ passwordHash, mustChangePassword }] = await (await getDb())
+    .select({ passwordHash: users.passwordHash, mustChangePassword: users.mustChangePassword })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+  const token = await signSession({ sub: user.id, role, name: user.name, driverId: user.driverId, stamp: passwordStamp(passwordHash), pwc: mustChangePassword });
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
 }
 
@@ -83,5 +89,6 @@ export async function assertCustomer() {
   const r = await getCurrentCustomer();
   if (!r) throw new AuthError("Please sign in with your customer account.");
   if (!r.customer.active) throw new AuthError("Your account is inactive. Please contact us.");
+  if (r.user.mustChangePassword) throw new AuthError("Choose your own password first: Profile → Password.");
   return r;
 }

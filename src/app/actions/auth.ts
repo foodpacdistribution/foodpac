@@ -9,7 +9,7 @@ import { isTheme, THEME_COOKIE } from "@/lib/theme";
 import { attempt } from "@/lib/action";
 import { getCurrentUser, renewSession } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp, verifyPassword } from "@/lib/auth/password";
-import { afterLogin, homeFor, SESSION_COOKIE, sessionCookieOptions, signResetToken, signSession, verifyResetToken, verifySession } from "@/lib/auth/session";
+import { afterLogin, CHOOSE_PASSWORD, homeFor, SESSION_COOKIE, sessionCookieOptions, signResetToken, signSession, verifyResetToken, verifySession } from "@/lib/auth/session";
 import { clearAttempts, countAttempt, loginKeys } from "@/lib/auth/throttle";
 import { getDb } from "@/lib/db";
 import { customers, users } from "@/lib/db/schema";
@@ -38,12 +38,13 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
   }
   await clearAttempts(db, [keys[0].key]);
 
-  const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash) });
+  const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash), pwc: user.mustChangePassword });
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, sessionCookieOptions);
   // The account's language wins over whatever this device had.
   if (isLocale(user.locale)) jar.set(LOCALE_COOKIE, user.locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
-  redirect(afterLogin(user.role, String(form.get("next") ?? "")));
+  // A starting password from the office: choosing their own comes first.
+  redirect(user.mustChangePassword ? CHOOSE_PASSWORD : afterLogin(user.role, String(form.get("next") ?? "")));
 }
 
 /**
@@ -79,8 +80,11 @@ export async function changePassword(_prev: unknown, form: FormData) {
     const db = await getDb();
     const [u] = await db.select().from(users).where(eq(users.id, me.id)).limit(1);
     if (!u || !(await verifyPassword(current, u.passwordHash))) throw new UserError("Your current password is incorrect.");
-    await db.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, me.id));
+    if (u.mustChangePassword && next === current) throw new UserError("Choose a password that's different from the starting one.");
+    await db.update(users).set({ passwordHash: await hashPassword(next), mustChangePassword: false }).where(eq(users.id, me.id));
     await renewSession(me, me.role);
+    // Their own password now: on to the account.
+    if (u.mustChangePassword) redirect(homeFor(me.role));
     return { message: "Password changed" };
   });
 }
@@ -164,7 +168,7 @@ export async function resetPassword(_prev: unknown, form: FormData) {
     if (!claims || !user || passwordStamp(user.passwordHash) !== claims.stamp) {
       throw new UserError("This link has expired or has already been used. Ask for a new one.");
     }
-    await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, user.id));
+    await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: false }).where(eq(users.id, user.id));
     await clearAttempts(db, [`email:${user.email}`, `reset:${user.email}`]);
     await renewSession(user, user.role);
     redirect(homeFor(user.role));

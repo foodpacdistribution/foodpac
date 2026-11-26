@@ -13,6 +13,20 @@ export default async function ProfilePage() {
   const viewer = await getCurrentCustomer();
   if (!viewer) return null;
   const { user, customer: c } = viewer;
+  if (user.mustChangePassword)
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div className="rounded-3xl border border-amber-300 bg-amber-50 p-5 sm:p-6">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-amber-950"><T>{"Welcome! First, choose your own password"}</T></h1>
+          <p className="mt-1.5 text-sm text-amber-900/80">
+            <T>{"You signed in with the starting password we gave you. Choose a new one only you know, then you can shop and order."}</T>
+          </p>
+        </div>
+        <ProfileCard title={<T>{"Password"}</T>} description={<T>{"Current password: the starting password we gave you."}</T>}>
+          <PasswordForm />
+        </ProfileCard>
+      </div>
+    );
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
