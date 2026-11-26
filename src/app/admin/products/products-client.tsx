@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Download, Eye, EyeOff, FileUp, ImageIcon, ImageUp, PackagePlus, Pencil, Percent, Phone, Plus, Search, Star, Tag, Trash2 } from "lucide-react";
+import { Clock, Download, Eye, EyeOff, FileUp, ImageIcon, ImageUp, PackageMinus, PackagePlus, Pencil, Percent, Phone, Plus, Search, Star, Tag, Trash2 } from "lucide-react";
 import Link from "@/components/link";
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
 import { LoadMore, usePaged } from "@/components/load-more";
@@ -119,6 +119,8 @@ export function ProductsClient({
             )}
             <Link href="/admin/products/import" className={btn("secondary")}>
               <FileUp className="size-4" /> {" "}{tr("Import")}</Link>
+            <Link href="/admin/inventory/shipped" className={btn("secondary")} title={tr("Take the goods on the old system's invoices off stock")}>
+              <PackageMinus className="size-4" /> {" "}{tr("Shipped invoices")}</Link>
             <Link href="/admin/products/photos" className={btn("secondary")}>
               <ImageUp className="size-4" /> {" "}{tr("Upload photos")}</Link>
             <button className={btn("primary")} onClick={() => setEditing("new")}>
