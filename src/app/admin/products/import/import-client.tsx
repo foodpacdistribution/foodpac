@@ -35,6 +35,8 @@ export function ProductImportClient({ existingSkus }: { existingSkus: string[] }
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [mapping, setMapping] = useState<ProductMapping>({});
   const [incGst, setIncGst] = useState(false);
+  // Changing existing products only: a SKU the shop doesn't have (deleted, or never added) is skipped, not an error.
+  const [updateOnly, setUpdateOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProductImportResult | null>(null);
   const [pending, start] = useTransition();
@@ -69,18 +71,25 @@ export function ProductImportClient({ existingSkus }: { existingSkus: string[] }
       if (dupes.has(i)) return { ok: false as const, error: `Same SKU as row ${dupes.get(i)! + 2}` };
       const c = checkProductRow(r, { pricesIncGst: incGst, gstColumnHeader });
       if (!c.ok || existing.has(c.value.sku)) return c;
+      if (updateOnly) return { ...c, skip: true as const };
       // New products need a name and a price; updates can change any subset.
       const missing = [!c.value.name && "name", c.value.priceCents === undefined && "price"].filter(Boolean);
       return missing.length ? { ok: false as const, error: `New product needs a ${missing.join(" and ")}` } : c;
     });
-  }, [rows, incGst, gstColumnHeader, existing]);
-  const newCount = checks.filter((c) => c.ok && !existing.has(c.value.sku)).length;
+  }, [rows, incGst, gstColumnHeader, existing, updateOnly]);
+  const skipped = checks.filter((c) => "skip" in c).length;
+  const newCount = checks.filter((c) => c.ok && !("skip" in c) && !existing.has(c.value.sku)).length;
+  // Rows refused only because their SKU isn't in the shop: the "update existing products only" box would skip them.
+  const unknownSkus = checks.filter((c) => !c.ok && c.error.startsWith("New product needs")).length;
   const bad = checks.filter((c) => !c.ok).length;
   const missingRequired = mapping.sku === undefined || mapping.sku < 0;
 
   function submit() {
     start(async () => {
-      const r = await importProducts(rows, { pricesIncGst: incGst, gstColumnHeader });
+      const r = await importProducts(
+        rows.filter((_, i) => !("skip" in checks[i])),
+        { pricesIncGst: incGst, gstColumnHeader },
+      );
       if (!r.ok) return setError(r.error);
       setResult(r.data!);
     });
@@ -155,6 +164,11 @@ export function ProductImportClient({ existingSkus }: { existingSkus: string[] }
                 <label className="flex items-center gap-2 border-t border-line px-4 py-3 text-sm">
                   <input type="checkbox" checked={incGst} onChange={(e) => setIncGst(e.target.checked)} />
                   {tr("Prices in this file include GST (the shop stores prices ex GST, so 10% is taken off taxable lines)")}</label>
+                <label className="flex items-center gap-2 border-t border-line px-4 py-3 text-sm">
+                  <input type="checkbox" checked={updateOnly} onChange={(e) => setUpdateOnly(e.target.checked)} />
+                  {tr("Only update products already in the shop (skip SKUs it doesn't have)")}
+                  {unknownSkus > 0 && !updateOnly && <span className="text-xs text-amber-700">{tr("{n} rows have a SKU the shop doesn't have", { n: unknownSkus })}</span>}
+                </label>
               </Card>
 
               <Card className="overflow-hidden">
@@ -163,7 +177,7 @@ export function ProductImportClient({ existingSkus }: { existingSkus: string[] }
                   subtitle={
                     bad
                       ? `${bad} row${bad === 1 ? "" : "s"} need fixing before you can import`
-                      : `All ${rows.length} rows look good · ${newCount} new, ${rows.length - newCount} update existing products`
+                      : `All ${rows.length - skipped} rows look good · ${newCount} new, ${rows.length - skipped - newCount} update existing products${skipped ? ` · ${skipped} skipped (not in the shop)` : ""}`
                   }
                   action={bad ? <Badge tone="red">{bad} {" "}{tr("to fix")}</Badge> : <Badge tone="green">{tr("Ready")}</Badge>}
                 />
@@ -190,7 +204,9 @@ export function ProductImportClient({ existingSkus }: { existingSkus: string[] }
                           <td className="px-2 py-1.5 text-slate-600">{rows[i].category}</td>
                           <td className="px-2 py-1.5 text-right tabular-nums">{c.ok ? (c.value.stock ?? "—") : ""}</td>
                           <td className="px-3 py-1.5 text-xs">
-                            {c.ok ? (
+                            {"skip" in c ? (
+                              <Badge>{tr("Skipped: not in the shop")}</Badge>
+                            ) : c.ok ? (
                               existing.has(c.value.sku) ? <Badge tone="blue">{tr("Update")}</Badge> : <Badge tone="green">{tr("New")}</Badge>
                             ) : <span className="flex items-center gap-1 text-red-700"><AlertTriangle className="size-3.5" />{c.error}</span>}
                           </td>
@@ -217,7 +233,7 @@ export function ProductImportClient({ existingSkus }: { existingSkus: string[] }
               <div className="flex items-center justify-end gap-3">
                 {missingRequired && <span className="text-sm text-amber-700">{tr("Choose which column holds the SKU.")}</span>}
                 <button disabled={pending || bad > 0 || missingRequired} onClick={submit} className={btn("primary", "lg")}>
-                  {pending ? <Spinner className="size-4" /> : <Upload className="size-4" />} {" "}{tr(rows.length === 1 ? "Import {n} product" : "Import {n} products", { n: rows.length })}
+                  {pending ? <Spinner className="size-4" /> : <Upload className="size-4" />} {" "}{tr(rows.length - skipped === 1 ? "Import {n} product" : "Import {n} products", { n: rows.length - skipped })}
                 </button>
               </div>
             </>
