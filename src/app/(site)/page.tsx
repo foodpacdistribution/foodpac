@@ -2,7 +2,6 @@ import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { JsonLd } from "@/components/json-ld";
-import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { getDepots, getSettings } from "@/lib/planning";
 import { livePosters } from "@/lib/posters";
@@ -17,19 +16,20 @@ import { siteInfo } from "./site-info";
 import { ProductCard, ProductCount, ProductImage } from "./shop-ui";
 import { T, Tx } from "@/components/i18n";
 import { languageAlternates } from "@/lib/i18n/server";
+import { getShopper } from "./shopper";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { alternates: await languageAlternates("/") };
 }
 
 export default async function HomePage() {
-  const viewer = await getCurrentCustomer();
+  const { viewer, shopper } = await getShopper();
   const customer = viewer?.customer ?? null;
   const db = await getDb();
   const [featured, others, counts, recent, [depot], photos, settings, uploaded] = await Promise.all([
-    listCatalog(db, customer, { featured: true, limit: 8 }),
+    listCatalog(db, shopper, { featured: true, limit: 8 }),
     // To top up the shelf when fewer than 8 are featured (loaded alongside, not after).
-    listCatalog(db, customer, { limit: 16, inStockFirst: true }),
+    listCatalog(db, shopper, { limit: 16, inStockFirst: true }),
     categoryCounts(db),
     customer ? recentlyBought(db, customer, 4) : Promise.resolve([]),
     getDepots(db),

@@ -8,6 +8,8 @@ export const PRODUCT_FIELDS = [
   { key: "name", label: "Product name *", synonyms: ["name", "product", "product name", "item", "item name", "title", "名称", "产品名称", "商品名称", "品名", "产品"] },
   { key: "price", label: "Price per unit *", synonyms: ["price", "unit price", "price ex gst", "sell price", "wholesale price", "trade price", "list price", "价格", "单价", "批发价", "售价"] },
   { key: "cost", label: "Cost per unit", synonyms: ["cost", "cost price", "unit cost", "buy price", "purchase price", "cost ex gst", "成本", "成本价", "进价", "进货价", "采购价"] },
+  { key: "cartonPrice", label: "Carton price", synonyms: ["carton price", "ctn price", "price per carton", "carton sell price", "整箱价", "整箱卖价", "整箱售价", "箱价"] },
+  { key: "cartonCost", label: "Carton cost", synonyms: ["carton cost", "ctn cost", "cost per carton", "carton purchase price", "整箱进价", "整箱成本", "箱进价"] },
   { key: "category", label: "Category", synonyms: ["category", "group", "department", "range", "type", "分类", "类别", "类目"] },
   { key: "packSize", label: "Pack size", synonyms: ["pack size", "pack", "packing", "size", "carton size", "carton", "pack qty", "规格", "包装", "装箱"] },
   { key: "unit", label: "Sold by (unit)", synonyms: ["unit", "uom", "sold by", "sell unit", "单位"] },
@@ -30,6 +32,8 @@ export type ProductValues = {
   name?: string;
   priceCents?: number;
   costCents?: number;
+  cartonPriceCents?: number;
+  cartonCostCents?: number;
   category?: string;
   packSize?: string;
   unit?: string;
@@ -140,6 +144,12 @@ export function checkProductRow(row: ProductImportRow, opts: { pricesIncGst?: bo
     if (cents === null) return { ok: false, error: `Cost "${v("cost")}" isn't an amount` };
     out.costCents = opts.pricesIncGst && out.gst !== false ? Math.round(cents / (1 + GST_RATE)) : cents;
   }
+  for (const [k, key, label] of [["cartonPrice", "cartonPriceCents", "Carton price"], ["cartonCost", "cartonCostCents", "Carton cost"]] as const) {
+    if (!v(k)) continue;
+    const cents = parseMoney(v(k));
+    if (!cents) return { ok: false, error: `${label} "${v(k)}" isn't an amount` };
+    out[key] = opts.pricesIncGst && out.gst !== false ? Math.round(cents / (1 + GST_RATE)) : cents;
+  }
   return { ok: true, value: out };
 }
 
@@ -161,7 +171,7 @@ const csvCell = (v: string | number | boolean | null | undefined) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export const TEMPLATE_HEADERS = ["SKU", "Name", "Price", "Cost", "Category", "Pack size", "Unit", "Min qty", "Stock", "Barcode", "Description", "GST", "Featured", "Active"];
+export const TEMPLATE_HEADERS = ["SKU", "Name", "Price", "Cost", "Category", "Pack size", "Unit", "Min qty", "Stock", "Barcode", "Description", "GST", "Featured", "Active", "Carton price", "Carton cost"];
 
 export function toCsv(rows: (string | number | boolean | null | undefined)[][]) {
   // BOM so Excel opens UTF-8 (e.g. Chinese product names) correctly.

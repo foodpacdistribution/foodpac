@@ -2,7 +2,6 @@ import { Check, Download, PackageSearch } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
-import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { canSeePrices, countCatalog, listCatalog, type Sort, SORTS } from "@/lib/shop";
 import { categoryHref, categoryInfo, OG_IMAGE, SITE } from "../../content";
@@ -12,6 +11,7 @@ import { type CatalogLayout, VIEW_COOKIE } from "../../catalog-layout";
 import { cookies } from "next/headers";
 import { T } from "@/components/i18n";
 import { getT, languageAlternates } from "@/lib/i18n/server";
+import { getShopper } from "../../shopper";
 
 type Search = { q?: string; category?: string; sort?: string; stock?: string; show?: string };
 
@@ -38,15 +38,17 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 100) || undefined;
   const category = sp.category?.slice(0, 100) || undefined;
-  const viewer = await getCurrentCustomer();
-  const pricesShown = !!viewer && canSeePrices(viewer.customer);
+  const { viewer, shopper } = await getShopper();
+  // Staff see list prices too, so they can sort by them.
+  const staff = !!shopper && "staff" in shopper;
+  const pricesShown = (!!viewer && canSeePrices(viewer.customer)) || staff;
   const sort = (Object.keys(SORTS) as Sort[]).find((k) => k === sp.sort && (pricesShown || !k.startsWith("price")));
   const inStock = sp.stock === "1";
   // A batch at a time: hundreds of product photos at once would make the page slow on a phone.
   const show = Math.min(Math.max(BATCH, Math.ceil((Number(sp.show) || BATCH) / BATCH) * BATCH), 5000);
   const db = await getDb();
   const [items, found] = await Promise.all([
-    listCatalog(db, viewer?.customer ?? null, { q, category, sort, inStock, limit: show, inStockFirst: true }),
+    listCatalog(db, shopper, { q, category, sort, inStock, limit: show, inStockFirst: true }),
     countCatalog(db, { q, category, inStock }),
   ]);
   const sorts = (Object.keys(SORTS) as Sort[]).filter((k) => pricesShown || !k.startsWith("price"));
@@ -69,7 +71,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <p className={cx("text-sm text-leaf-900/60", category && !q ? "mt-4" : "mt-1")}>
           <T vars={{ n: found }}>{found === 1 ? "{n} product" : "{n} products"}</T>
           {q && category && ` in ${category}`}
-          {pricesShown && (
+          {staff && (
+            <>
+              {" · "}
+              <T>{"List prices (staff view)"}</T>
+            </>
+          )}
+          {pricesShown && !staff && (
             <>
               {" · "}
               <a href="/portal/price-list" className="inline-flex items-center gap-1 font-semibold text-leaf-700 hover:underline">
@@ -77,7 +85,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               </a>
             </>
           )}
-          {!viewer && (
+          {!viewer && !staff && (
             <>
               {" · "}
               <Link href="/login?next=%2Fproducts" className="font-semibold text-leaf-700 hover:underline">

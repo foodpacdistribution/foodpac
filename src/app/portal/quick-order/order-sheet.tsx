@@ -42,7 +42,8 @@ export function OrderSheet({ usual, catalog }: { usual: SheetItem[]; catalog: Ca
   const least = (p: CatalogItem) => (byCarton(p) ? 1 : p.minQty);
   const units = (p: CatalogItem) => (byCarton(p) ? q(p.id) * per(p)! : Math.max(q(p.id), p.minQty));
   const chosen = rows.filter((p) => q(p.id) > 0 && p.stock > 0);
-  const total = chosen.reduce((t, p) => t + (p.priceCents ?? 0) * units(p), 0);
+  // Cartons at the carton price, loose units at the unit price.
+  const total = chosen.reduce((t, p) => t + (byCarton(p) && p.cartonPriceCents !== null ? q(p.id) * p.cartonPriceCents : (p.priceCents ?? 0) * units(p)), 0);
   const sellBy = (p: CatalogItem, c: boolean) => {
     const n = per(p);
     if (!n || c === byCarton(p)) return;
@@ -167,6 +168,9 @@ export function OrderSheet({ usual, catalog }: { usual: SheetItem[]; catalog: Ca
                         <>
                           <span className="font-semibold tabular-nums">{aud(p.priceCents)}</span>
                           <span className="text-leaf-900/55"> / {tr(p.unit)}</span>
+                          {p.cartonPriceCents !== null && per(p) && (
+                            <span className="text-leaf-900/70"> · {tr("{price} / carton of {n}", { price: aud(p.cartonPriceCents), n: per(p)! })}</span>
+                          )}
                         </>
                       )}
                       {out && <span className="ml-2 text-xs font-medium text-red-600">{tr("Out of stock")}</span>}

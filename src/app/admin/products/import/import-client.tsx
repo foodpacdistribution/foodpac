@@ -24,8 +24,9 @@ import { downloadCsv as download, readSpreadsheet, type Sheet } from "@/lib/spre
 
 const TEMPLATE = toCsv([
   TEMPLATE_HEADERS,
-  ["FP-1001", "Kraft takeaway box No.8", "62.00", "48.50", "Takeaway containers", "200 pcs / carton", "carton", 1, 80, "9300000000017", "Grease-resistant kraft box", "yes", "yes", "yes"],
+  ["FP-1001", "Kraft takeaway box No.8", "62.00", "48.50", "Takeaway containers", "200 pcs / carton", "carton", 1, 80, "9300000000017", "Grease-resistant kraft box", "yes", "yes", "yes", "", ""],
   ["FP-6003", "Jasmine rice 10 kg", "27.50", "", "Pantry & dry goods", "10 kg bag", "bag", 2, 60, "", "", "no", "no", "yes"],
+  ["FP-2002", "Paper bowl 520ml white", "5.13", "3.85", "Takeaway containers", "20 packets / carton", "packet", 1, 400, "", "", "yes", "no", "yes", "98.00", "74.00"],
 ]);
 
 export function ProductImportClient({ existingSkus }: { existingSkus: string[] }) {

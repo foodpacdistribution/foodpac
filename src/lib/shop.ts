@@ -22,7 +22,7 @@ import { orderConfirmed } from "./notify";
 import { UserError } from "./planning";
 import { fillWaiting, returnStock } from "./stock-allocation";
 import { withStockContext } from "./stock-ledger";
-import { cartonSize, formatCartons } from "./stock-units";
+import { cartonPrice, cartonSize, formatCartons } from "./stock-units";
 import { applyCreditToOrder, creditBalance, releaseOrderCredit } from "./credit";
 import { firstOrderOfferFor, returnFirstOrderOffer, useFirstOrderOffer } from "./first-order-offer";
 import { nowSecondsIn, todayIn } from "./time";
@@ -51,12 +51,27 @@ export type CatalogItem = {
   /** null when the viewer can't see prices (signed out or not approved yet). */
   priceCents: number | null;
   listPriceCents: number | null;
+  /**
+   * A whole carton at this customer's price (see cartonPrice in stock-units); null when it can't be
+   * ordered by the carton or prices are hidden.
+   */
+  cartonPriceCents: number | null;
+  /** The carton's list price, to show a customer price below it. */
+  listCartonPriceCents: number | null;
   /** On the signed-in customer's own list ("My list"). */
   favourite: boolean;
+  /** Priced for signed-in staff: list prices to look at, nothing to order (staff have no cart). */
+  staffView: boolean;
 };
 
-/** Prices are shown only to signed-in, approved, active customers. */
+/** Prices are shown only to signed-in, approved, active customers (and staff, below). */
 export const canSeePrices = (c: Customer | null) => !!c && c.approved && c.active;
+
+/** Signed-in staff browsing the shop: they see list prices, but have no cart or customer prices. */
+export const STAFF_VIEWER = { staff: true } as const;
+/** Whoever is looking at the shop: a customer, staff, or a visitor (null). */
+export type Shopper = Customer | typeof STAFF_VIEWER | null;
+const isStaffViewer = (v: Shopper): v is typeof STAFF_VIEWER => !!v && "staff" in v;
 
 const catalogColumns = {
   id: products.id,
@@ -73,13 +88,20 @@ const catalogColumns = {
   featured: products.featured,
   gst: products.gst,
   priceCents: products.priceCents,
+  ownCartonCents: products.cartonPriceCents,
 };
 
 async function withPrices(
   db: DB,
-  rows: (Omit<CatalogItem, "listPriceCents" | "priceCents" | "favourite"> & { priceCents: number })[],
-  customer: Customer | null,
+  rows: (Omit<CatalogItem, "listPriceCents" | "priceCents" | "cartonPriceCents" | "listCartonPriceCents" | "favourite" | "staffView"> & { priceCents: number; ownCartonCents: number | null })[],
+  viewer: Shopper,
 ): Promise<CatalogItem[]> {
+  if (isStaffViewer(viewer))
+    return rows.map(({ ownCartonCents, ...r }) => {
+      const carton = cartonPrice(r.priceCents, cartonSize(r.packSize, r.unit), ownCartonCents);
+      return { ...r, listPriceCents: r.priceCents, cartonPriceCents: carton, listCartonPriceCents: carton, favourite: false, staffView: true };
+    });
+  const customer = viewer;
   const ids = rows.map((r) => r.id);
   // Their own prices and their list, looked up side by side.
   const [own, faves] = await Promise.all([
@@ -97,13 +119,22 @@ async function withPrices(
       : [],
   ]);
   const fave = new Set(faves.map((f) => f.productId));
-  if (!canSeePrices(customer)) return rows.map((r) => ({ ...r, priceCents: null, listPriceCents: null, favourite: fave.has(r.id) }));
-  return rows.map((r) => ({
-    ...r,
-    listPriceCents: r.priceCents,
-    priceCents: own.find((p) => p.productId === r.id)?.priceCents ?? r.priceCents,
-    favourite: fave.has(r.id),
-  }));
+  // The product's own carton price never leaves the server as is: only what this viewer pays.
+  if (!canSeePrices(customer))
+    return rows.map(({ ownCartonCents: _, ...r }) => ({ ...r, priceCents: null, listPriceCents: null, cartonPriceCents: null, listCartonPriceCents: null, favourite: fave.has(r.id), staffView: false }));
+  return rows.map(({ ownCartonCents, ...r }) => {
+    const per = cartonSize(r.packSize, r.unit);
+    const priceCents = own.find((p) => p.productId === r.id)?.priceCents ?? r.priceCents;
+    return {
+      ...r,
+      listPriceCents: r.priceCents,
+      priceCents,
+      cartonPriceCents: cartonPrice(priceCents, per, ownCartonCents),
+      listCartonPriceCents: cartonPrice(r.priceCents, per, ownCartonCents),
+      favourite: fave.has(r.id),
+      staffView: false,
+    };
+  });
 }
 
 export const SORTS = { name: "Name A–Z", "price-asc": "Price: low to high", "price-desc": "Price: high to low", newest: "Newest" } as const;
@@ -136,7 +167,7 @@ export async function countCatalog(db: DB, opts: CatalogFilter = {}) {
  */
 export async function listCatalog(
   db: DB,
-  customer: Customer | null,
+  customer: Shopper,
   opts: CatalogFilter & { sort?: Sort; limit?: number; inStockFirst?: boolean } = {},
 ) {
   const byPrice = opts.sort === "price-asc" || opts.sort === "price-desc";
@@ -156,7 +187,7 @@ export async function listCatalog(
   return priced.slice(0, opts.limit ?? 200);
 }
 
-export async function getProductBySku(db: DB, customer: Customer | null, sku: string) {
+export async function getProductBySku(db: DB, customer: Shopper, sku: string) {
   const [row] = await db
     .select(catalogColumns)
     .from(products)
@@ -300,7 +331,7 @@ export async function usualItems(db: DB, customer: Customer, limit = 40) {
 
 /**
  * `qty` is what the customer chose: whole cartons when `byCarton`, otherwise units. `units` is the
- * stock it takes. A carton costs the customer's unit price times the units in it.
+ * stock it takes. A carton is charged at the customer's carton price (`cartonPriceCents`).
  */
 export type CartLine = CatalogItem & { qty: number; byCarton: boolean; per: number | null; units: number; lineCents: number; issue: string | null };
 
@@ -329,7 +360,8 @@ export async function getCart(db: DB, customer: Customer) {
           : units < p.minQty
             ? `Minimum order is ${p.minQty}`
             : null;
-    return { ...p, qty: row.qty, byCarton, per, units, lineCents: (p.priceCents ?? 0) * units, issue };
+    const lineCents = byCarton && p.cartonPriceCents !== null ? row.qty * p.cartonPriceCents : (p.priceCents ?? 0) * units;
+    return { ...p, qty: row.qty, byCarton, per, units, lineCents, issue };
   });
 }
 
@@ -512,12 +544,13 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
         name: l.name,
         packSize: l.packSize,
         unit: l.unit,
-        unitPriceCents: l.priceCents!,
+        // A carton line keeps its carton price; its unit price is that shared out (as staff orders do).
+        unitPriceCents: l.byCarton ? Math.round(l.cartonPriceCents! / l.per!) : l.priceCents!,
         qty: l.units,
         gst: l.gst,
         lineCents: l.lineCents,
         perCarton: l.byCarton ? l.per : null,
-        cartonPriceCents: l.byCarton ? l.priceCents! * l.per! : null,
+        cartonPriceCents: l.byCarton ? l.cartonPriceCents : null,
       })),
     );
     await tx.delete(cartItems).where(eq(cartItems.customerId, customer.id));

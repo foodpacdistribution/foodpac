@@ -11,7 +11,7 @@ import Link from "@/components/link";
 import { Badge, btn, Card, CardHeader, cx, Field, inputCls } from "@/components/ui";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { defaultDeliveryFee, orderTotals } from "@/lib/order-totals";
-import { cartonSize } from "@/lib/stock-units";
+import { cartonPrice, cartonSize } from "@/lib/stock-units";
 
 /** `by: "carton"`: the quantity is whole cartons and the price is per carton. */
 type Line = { key: string; productId: string; qty: string; price: string; priceTouched: boolean; by: SellBy };
@@ -56,11 +56,11 @@ export function QuoteForm(p: QuoteFormProps) {
   const [customerId, setCustomerId] = useState(q?.customerId ?? (p.customers.some((c) => c.id === p.initialCustomerId) ? p.initialCustomerId! : ""));
   const customer = p.customers.find((c) => c.id === customerId) ?? null;
   const priceFor = (cid: string, productId: string) => p.prices[cid]?.[productId] ?? p.products.find((x) => x.id === productId)?.priceCents ?? 0;
-  /** A carton is the customer's unit price times the units in it, unless priced by hand. */
+  /** A carton at the customer's carton price (see cartonPrice), unless priced by hand. */
   const linePrice = (cid: string, productId: string, by: SellBy) => {
     const fp = p.products.find((x) => x.id === productId);
     const per = by === "carton" && fp ? cartonSize(fp.packSize, fp.unit) : null;
-    return priceFor(cid, productId) * (per ?? 1);
+    return cartonPrice(priceFor(cid, productId), per, fp?.cartonPriceCents) ?? priceFor(cid, productId);
   };
   const [lines, setLines] = useState<Line[]>(
     () =>

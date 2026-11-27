@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/json-ld";
-import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { productImageUrl } from "@/lib/product-image";
 import { getProductBySku, listCatalog } from "@/lib/shop";
@@ -12,10 +11,11 @@ import { categoryHref, OG_IMAGE, SITE } from "../../content";
 import { AddToCart } from "../../add-to-cart";
 import { BuyBar } from "./buy-bar";
 import { FavouriteButton } from "../../favourite-button";
-import { Price, ProductCard, ProductImage, StockLabel } from "../../shop-ui";
+import { CartonPriceLine, Price, ProductCard, ProductImage, StockLabel } from "../../shop-ui";
 import { cx } from "@/components/ui";
 import { T, Tx } from "@/components/i18n";
 import { getT, languageAlternates } from "@/lib/i18n/server";
+import { getShopper } from "../../shopper";
 
 export async function generateMetadata({ params }: { params: Promise<{ sku: string }> }): Promise<Metadata> {
   const { sku } = await params;
@@ -43,11 +43,11 @@ export async function generateMetadata({ params }: { params: Promise<{ sku: stri
 
 export default async function ProductPage({ params }: { params: Promise<{ sku: string }> }) {
   const { sku } = await params;
-  const viewer = await getCurrentCustomer();
+  const { viewer, shopper } = await getShopper();
   const db = await getDb();
-  const p = await getProductBySku(db, viewer?.customer ?? null, decodeURIComponent(sku));
+  const p = await getProductBySku(db, shopper, decodeURIComponent(sku));
   if (!p) notFound();
-  const related = (await listCatalog(db, viewer?.customer ?? null, { category: p.category, limit: 5, inStockFirst: true })).filter((x) => x.id !== p.id).slice(0, 4);
+  const related = (await listCatalog(db, shopper, { category: p.category, limit: 5, inStockFirst: true })).filter((x) => x.id !== p.id).slice(0, 4);
 
   const base = siteUrl();
 
@@ -122,6 +122,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
                     </span>
                     {p.listPriceCents !== null && p.priceCents < p.listPriceCents && <span className="text-sm text-leaf-900/40 line-through">{aud(p.listPriceCents)}</span>}
                   </p>
+                  <CartonPriceLine p={p} className="mt-2 block text-base font-semibold text-leaf-950" />
                   <p className="mt-2 text-xs text-leaf-900/55">
                     {p.gst ? <T vars={{ price: aud(Math.round(p.priceCents * (1 + GST_RATE))) }}>{"{price} incl. GST"}</T> : <T>{"GST free"}</T>}
                     {p.listPriceCents !== null && p.priceCents < p.listPriceCents && (
@@ -140,7 +141,15 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
                 <StockDot stock={p.stock} />
               </div>
             )}
-            {p.priceCents !== null && (
+            {p.staffView && (
+              <div className="mt-6 rounded-md border border-leaf-950/10 bg-white px-4 py-3 text-sm text-leaf-900/70">
+                <T>{"Staff view: these are list prices. Customers with their own prices see theirs."}</T>{" "}
+                <Link href="/admin/sales/new" className="font-medium text-leaf-800 underline underline-offset-2">
+                  <T>{"Create a sales order"}</T>
+                </Link>
+              </div>
+            )}
+            {p.priceCents !== null && !p.staffView && (
               <div className="mt-6 flex items-end gap-2">
                 <div className="min-w-0 flex-1">
                   <AddToCart productId={p.id} minQty={p.minQty} stock={p.stock} packSize={p.packSize} unit={p.unit} size="lg" />
@@ -153,7 +162,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
                 <T vars={{ n: p.minQty, unit: p.unit }}>{"Minimum order {n} {unit}"}</T>
               </p>
             )}
-            {!viewer && (
+            {!viewer && !p.staffView && (
               <div className="mt-6 flex flex-wrap gap-2">
                 <Link href={`/login?next=${encodeURIComponent(`/products/${p.sku}`)}`} className="inline-flex h-12 items-center rounded-md bg-leaf-800 px-6 text-sm font-semibold text-white transition-colors hover:bg-leaf-900">
                   <T>{"Sign in to order"}</T>
@@ -204,7 +213,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
               <StockLabel stock={p.stock} />
             )}
           </div>
-          {p.priceCents !== null ? (
+          {p.staffView ? null : p.priceCents !== null ? (
             <div className="w-52 shrink-0">
               <AddToCart productId={p.id} minQty={p.minQty} stock={p.stock} packSize={p.packSize} unit={p.unit} />
             </div>

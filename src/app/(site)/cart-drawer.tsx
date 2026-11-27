@@ -118,7 +118,7 @@ export function CartDrawer() {
                     <p className="shrink-0 text-sm font-semibold tabular-nums">{cart.priced ? aud(l.lineCents) : ""}</p>
                   </div>
                   <p className="mt-0.5 text-xs text-leaf-900/50">
-                    {l.priceCents !== null && `${aud(l.byCarton && l.per ? l.priceCents * l.per : l.priceCents)} / ${tr(l.byCarton ? "carton" : l.unit)}`}
+                    {l.priceCents !== null && `${aud(l.byCarton && l.cartonPriceCents !== null ? l.cartonPriceCents : l.priceCents)} / ${tr(l.byCarton ? "carton" : l.unit)}`}
                     {l.byCarton && l.per && ` · ${l.units} ${tr(l.unit)}`}
                   </p>
                   {l.issue && (

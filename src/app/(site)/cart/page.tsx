@@ -93,7 +93,7 @@ export default async function CartPage() {
                   </p>
                   {l.byCarton && l.per && (
                     <p className="mt-0.5 text-xs text-leaf-900/70">
-                      <T vars={{ n: l.qty, units: l.units, unit: l.unit, price: aud((l.priceCents ?? 0) * l.per) }}>{"{n} × carton ({units} {unit}) · {price} a carton"}</T>
+                      <T vars={{ n: l.qty, units: l.units, unit: l.unit, price: aud(l.cartonPriceCents ?? (l.priceCents ?? 0) * l.per) }}>{"{n} × carton ({units} {unit}) · {price} a carton"}</T>
                     </p>
                   )}
                   {l.issue && (

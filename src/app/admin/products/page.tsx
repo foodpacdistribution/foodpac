@@ -28,6 +28,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       unit: products.unit,
       priceCents: products.priceCents,
       costCents: products.costCents,
+      cartonPriceCents: products.cartonPriceCents,
+      cartonCostCents: products.cartonCostCents,
       gst: products.gst,
       minQty: products.minQty,
       stock: products.stock,
