@@ -3,10 +3,10 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { attempt } from "@/lib/action";
-import { cartonSize } from "@/lib/stock-units";
+import { cartonSize, perCarton } from "@/lib/stock-units";
 import { assertUser, STAFF } from "@/lib/auth/dal";
 import { type DB, getDb } from "@/lib/db";
-import { customerPrices, products } from "@/lib/db/schema";
+import { cartItems, customerPrices, orders, products, quoteItems, quotes, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
 import { MAX_IMPORT_ROWS, type ProductImportRow } from "@/lib/product-import";
 import { UserError } from "@/lib/planning";
@@ -51,7 +51,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     const priceCents = parseDollars(get("price"));
     if (!sku || !/^[A-Z0-9._-]+$/.test(sku)) throw new UserError("SKU is required (letters, numbers, - . _ only).");
     if (!name) throw new UserError("Name is required.");
-    if (priceCents === null) throw new UserError("Enter a price ex GST, e.g. 24.50.");
+    if (priceCents === null && get("price") !== "") throw new UserError("Enter a price ex GST, e.g. 24.50.");
     const costCents = get("cost") === "" ? null : parseDollars(get("cost"));
     if (get("cost") !== "" && costCents === null) throw new UserError("Enter the cost ex GST, e.g. 18.20, or leave it empty.");
     // A whole carton's price and cost: empty = a pack's × the packs in it.
@@ -59,8 +59,11 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     if (get("cartonPrice") !== "" && !cartonPriceCents) throw new UserError("Enter the carton price ex GST, e.g. 98.00, or leave it empty.");
     const cartonCostCents = get("cartonCost") === "" ? null : parseDollars(get("cartonCost"));
     if (get("cartonCost") !== "" && !cartonCostCents) throw new UserError("Enter the carton cost ex GST, e.g. 74.00, or leave it empty.");
+    if (priceCents === null && !cartonPriceCents) throw new UserError("Enter a unit price, or leave it empty and enter a carton price to sell only by the whole carton.");
+    // No unit price, only a carton's: sold by the whole carton only (unit "carton", priced per carton).
+    const cartonOnly = priceCents === null;
     // A carton price needs a carton to price: a product sold by the pack, with how many in a carton.
-    if ((cartonPriceCents || cartonCostCents) && !cartonSize(get("packSize"), get("unit") || "carton"))
+    if (!cartonOnly && (cartonPriceCents || cartonCostCents) && !cartonSize(get("packSize"), get("unit") || "carton"))
       throw new UserError("A carton price needs the product sold by the pack (unit e.g. packet, roll, sleeve) and a pack size like \"20 rolls / carton\". Set those, or leave the carton price and cost empty.");
     const int = (k: string, min: number) => {
       const n = Math.round(Number(get(k) || min));
@@ -68,20 +71,43 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       return n;
     };
     const image = await readUpload(form.get("image"), "Image");
+    const [before] = id ? await db.select({ unit: products.unit }).from(products).where(eq(products.id, id)).limit(1) : [];
+    const per = perCarton(get("packSize"));
+    // Turning a product counted in packs into one sold by the carton: its stock (typed in packs)
+    // becomes whole cartons. Orders not yet delivered hold packs, so wait until they're delivered.
+    const toCartons = cartonOnly && !!before && !/^(carton|ctn)s?$/i.test(before.unit);
+    if (toCartons) {
+      if (!per) throw new UserError("Set the pack size (e.g. \"20 rolls / carton\") so the stock counted in packs can be turned into cartons.");
+      const [{ n }] = await db
+        .select({ n: sql<number>`count(distinct ${salesOrders.id})::int` })
+        .from(salesOrderItems)
+        .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
+        .leftJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
+        .where(and(eq(salesOrderItems.productId, id!), inArray(salesOrders.status, ["pending", "confirmed"]), sql`coalesce(${orders.status}, '') <> 'delivered'`));
+      if (n > 0) throw new UserError(`This product is on ${n} order${n === 1 ? "" : "s"} not yet delivered, counted in packs. Switch it to whole cartons once they're delivered.`);
+      const [{ q }] = await db
+        .select({ q: sql<number>`count(distinct ${quotes.id})::int` })
+        .from(quoteItems)
+        .innerJoin(quotes, eq(quotes.id, quoteItems.quoteId))
+        .where(and(eq(quoteItems.productId, id!), inArray(quotes.status, ["draft", "sent"])));
+      if (q > 0) throw new UserError(`This product is on ${q} open quote${q === 1 ? "" : "s"}, counted in packs. Switch it to whole cartons once they're accepted or declined.`);
+    }
+    const packsTyped = int("stock", 0);
     const values = {
       sku,
       name,
-      priceCents,
-      costCents,
-      cartonPriceCents,
-      cartonCostCents,
+      // Sold by the carton only: the carton's price and cost are the product's.
+      priceCents: cartonOnly ? cartonPriceCents! : priceCents!,
+      costCents: cartonOnly ? (cartonCostCents ?? (costCents !== null && per && (toCartons || !id) ? costCents * per : costCents)) : costCents,
+      cartonPriceCents: cartonOnly ? null : cartonPriceCents,
+      cartonCostCents: cartonOnly ? null : cartonCostCents,
       barcode: get("barcode") || null,
       category: get("category") || "Other",
       description: get("description"),
       packSize: get("packSize"),
-      unit: get("unit") || "carton",
-      minQty: int("minQty", 1),
-      stock: int("stock", 0),
+      unit: cartonOnly ? "carton" : get("unit") || "carton",
+      minQty: toCartons ? 1 : int("minQty", 1),
+      stock: toCartons ? Math.floor(packsTyped / per!) : packsTyped,
       gst: form.get("gst") === "on",
       featured: form.get("featured") === "on",
       active: form.get("active") === "on",
@@ -98,12 +124,32 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       const tx = t as unknown as DB;
       if (!id) return (await tx.insert(products).values(values).returning({ id: products.id }))[0].id;
       const [row] = await tx.update(products).set(rest).where(eq(products.id, id)).returning({ id: products.id });
-      if (row) await setStock(tx, row.id, stock, { type: "count", note: "Stock count on the product page", by: user.id });
+      if (row)
+        await setStock(tx, row.id, stock, {
+          type: "count",
+          note: toCartons ? `Sold by the carton from now: ${packsTyped} ${before!.unit} = ${stock} cartons` : "Stock count on the product page",
+          by: user.id,
+        });
+      // Carts held packs (or cartons of packs): now cartons, rounded up.
+      if (row && toCartons) {
+        // Customers' own prices were a pack's: now a carton's.
+        await tx.update(customerPrices).set({ priceCents: sql`${customerPrices.priceCents} * ${per!}` }).where(eq(customerPrices.productId, row.id));
+        // Packs first (into cartons, rounded up), then lines already in cartons simply stop being "by the carton".
+        await tx
+          .update(cartItems)
+          .set({ qty: sql`ceil(${cartItems.qty}::numeric / ${per!})::int` })
+          .where(and(eq(cartItems.productId, row.id), eq(cartItems.byCarton, false)));
+        await tx.update(cartItems).set({ byCarton: false }).where(and(eq(cartItems.productId, row.id), eq(cartItems.byCarton, true)));
+      }
       return row?.id;
     });
     // A higher stock count may be goods that waiting customers are owed.
     if (productId) await fillWaiting(db, [productId]);
     revalidate();
+    if (toCartons) {
+      const loose = packsTyped % per!;
+      return { message: `Sold by the whole carton now: ${values.stock} cartons in stock${loose ? ` (${loose} loose ${before!.unit} not counted)` : ""}` };
+    }
     return { message: id ? "Product saved" : "Product added" };
   });
 }
