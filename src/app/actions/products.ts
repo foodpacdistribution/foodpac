@@ -3,13 +3,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { attempt } from "@/lib/action";
-import { cartonSize, perCarton } from "@/lib/stock-units";
+import { perCarton } from "@/lib/stock-units";
 import { assertUser, STAFF } from "@/lib/auth/dal";
 import { type DB, getDb } from "@/lib/db";
 import { cartItems, customerPrices, orders, products, quoteItems, quotes, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
 import { MAX_IMPORT_ROWS, type ProductImportRow } from "@/lib/product-import";
-import { UserError } from "@/lib/planning";
+import { FieldError, UserError } from "@/lib/planning";
 import { saveProductPhotoByFileName } from "@/lib/goods-photos";
 import { applyProductImport, type ProductImportResult } from "@/lib/product-import-apply";
 import { readUpload } from "@/lib/proofs";
@@ -49,25 +49,36 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     const sku = get("sku").toUpperCase();
     const name = get("name");
     const priceCents = parseDollars(get("price"));
-    if (!sku || !/^[A-Z0-9._-]+$/.test(sku)) throw new UserError("SKU is required (letters, numbers, - . _ only).");
-    if (!name) throw new UserError("Name is required.");
-    if (priceCents === null && get("price") !== "") throw new UserError("Enter a price ex GST, e.g. 24.50.");
-    const costCents = get("cost") === "" ? null : parseDollars(get("cost"));
-    if (get("cost") !== "" && costCents === null) throw new UserError("Enter the cost ex GST, e.g. 18.20, or leave it empty.");
+    if (!sku || !/^[A-Z0-9._-]+$/.test(sku)) throw new FieldError("SKU is required (letters, numbers, - . _ only).", "sku");
+    if (!name) throw new FieldError("Name is required.", "name");
+    if (priceCents === null && get("price") !== "") throw new FieldError("Enter a price ex GST, e.g. 24.50.", "price");
+    let costCents = get("cost") === "" ? null : parseDollars(get("cost"));
+    if (get("cost") !== "" && costCents === null) throw new FieldError("Enter the cost ex GST, e.g. 18.20, or leave it empty.", "cost");
     // A whole carton's price and cost: empty = a pack's × the packs in it.
-    const cartonPriceCents = get("cartonPrice") === "" ? null : parseDollars(get("cartonPrice"));
-    if (get("cartonPrice") !== "" && !cartonPriceCents) throw new UserError("Enter the carton price ex GST, e.g. 98.00, or leave it empty.");
-    const cartonCostCents = get("cartonCost") === "" ? null : parseDollars(get("cartonCost"));
-    if (get("cartonCost") !== "" && !cartonCostCents) throw new UserError("Enter the carton cost ex GST, e.g. 74.00, or leave it empty.");
-    if (priceCents === null && !cartonPriceCents) throw new UserError("Enter a unit price, or leave it empty and enter a carton price to sell only by the whole carton.");
+    let cartonPriceCents = get("cartonPrice") === "" ? null : parseDollars(get("cartonPrice"));
+    if (get("cartonPrice") !== "" && !cartonPriceCents) throw new FieldError("Enter the carton price ex GST, e.g. 98.00, or leave it empty.", "cartonPrice");
+    let cartonCostCents = get("cartonCost") === "" ? null : parseDollars(get("cartonCost"));
+    if (get("cartonCost") !== "" && !cartonCostCents) throw new FieldError("Enter the carton cost ex GST, e.g. 74.00, or leave it empty.", "cartonCost");
+    if (priceCents === null && !cartonPriceCents) throw new FieldError("Enter a unit price, or leave it empty and enter a carton price to sell only by the whole carton.", "price");
     // No unit price, only a carton's: sold by the whole carton only (unit "carton", priced per carton).
     const cartonOnly = priceCents === null;
-    // A carton price needs a carton to price: a product sold by the pack, with how many in a carton.
-    if (!cartonOnly && (cartonPriceCents || cartonCostCents) && !cartonSize(get("packSize"), get("unit") || "carton"))
-      throw new UserError("A carton price needs the product sold by the pack (unit e.g. packet, roll, sleeve) and a pack size like \"20 rolls / carton\". Set those, or leave the carton price and cost empty.");
+    if (!cartonOnly && (cartonPriceCents || cartonCostCents)) {
+      if (/^(carton|ctn)s?$/i.test(get("unit") || "carton")) {
+        // Sold by the carton already: its unit price is the carton's. The same figures again add nothing.
+        if (cartonPriceCents !== null && cartonPriceCents !== priceCents)
+          throw new FieldError("This product is sold by the carton, so its unit price already is the carton price. Leave the carton price empty, or put this price in the unit price.", "cartonPrice");
+        if (cartonCostCents !== null && costCents !== null && cartonCostCents !== costCents)
+          throw new FieldError("This product is sold by the carton, so its unit cost already is the carton cost. Leave the carton cost empty, or put this cost in the unit cost.", "cartonCost");
+        costCents = costCents ?? cartonCostCents;
+        cartonPriceCents = null;
+        cartonCostCents = null;
+      } else if (!perCarton(get("packSize")))
+        // A carton price needs a carton to price: how many packs are in one.
+        throw new FieldError("To give this product a carton price, enter how many are in a carton here, e.g. \"20 rolls / carton\".", "packSize");
+    }
     const int = (k: string, min: number) => {
       const n = Math.round(Number(get(k) || min));
-      if (!Number.isFinite(n) || n < min) throw new UserError(`${k === "minQty" ? "Minimum order" : "Stock"} must be ${min} or more.`);
+      if (!Number.isFinite(n) || n < min) throw new FieldError(`${k === "minQty" ? "Minimum order" : "Stock"} must be ${min} or more.`, k);
       return n;
     };
     const image = await readUpload(form.get("image"), "Image");
@@ -77,7 +88,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     // becomes whole cartons. Orders not yet delivered hold packs, so wait until they're delivered.
     const toCartons = cartonOnly && !!before && !/^(carton|ctn)s?$/i.test(before.unit);
     if (toCartons) {
-      if (!per) throw new UserError("Set the pack size (e.g. \"20 rolls / carton\") so the stock counted in packs can be turned into cartons.");
+      if (!per) throw new FieldError("Set the pack size (e.g. \"20 rolls / carton\") so the stock counted in packs can be turned into cartons.", "packSize");
       const [{ n }] = await db
         .select({ n: sql<number>`count(distinct ${salesOrders.id})::int` })
         .from(salesOrderItems)
@@ -116,7 +127,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       ...(form.get("removeImage") === "on" && !image ? { image: null, imageMime: null, imageAt: new Date() } : {}),
     };
     const [clash] = await db.select({ id: products.id }).from(products).where(eq(products.sku, sku)).limit(1);
-    if (clash && clash.id !== id) throw new UserError("Another product already uses that SKU.");
+    if (clash && clash.id !== id) throw new FieldError("Another product already uses that SKU.", "sku");
     // A new product's stock is its opening balance in the ledger; on an existing one, a different
     // figure is a stock count, recorded as the difference.
     const { stock, ...rest } = values;

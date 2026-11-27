@@ -18,19 +18,39 @@ export function useKeptForm<R>(fn: (prev: R | undefined, form: FormData) => Prom
   const [state, dispatch, actionPending] = useActionState<R | undefined, FormData>(fn, undefined);
   const [submitting, start] = useTransition();
   const submitted = useRef<HTMLFormElement>(null);
+  const tr = useT();
   useEffect(() => {
     if (state && (state as { ok?: boolean }).ok) submitted.current?.reset();
-  }, [state]);
+    // An error about one field: mark it, show the message under it, and put the cursor there.
+    const err = state as { ok?: boolean; error?: string; field?: string } | undefined;
+    const el = err && err.ok === false && err.field ? submitted.current?.elements.namedItem(err.field) : null;
+    if (el instanceof HTMLElement) markField(el, tr(err!.error ?? ""));
+  }, [state, tr]);
   const form = {
     pending: actionPending || submitting,
     onSubmit: (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      for (const el of e.currentTarget.querySelectorAll("[aria-invalid=true]")) clearField(el as HTMLElement);
       submitted.current = e.currentTarget;
       const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
       start(() => dispatch(fd));
     },
   };
   return [state, form] as const;
+}
+
+/** The field's own message goes under it (on its label, see globals.css), until it's changed. */
+function markField(el: HTMLElement, message: string) {
+  el.setAttribute("aria-invalid", "true");
+  el.closest("label")?.setAttribute("data-error", message);
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.focus({ preventScroll: true });
+  el.addEventListener("input", () => clearField(el), { once: true });
+}
+
+function clearField(el: HTMLElement) {
+  el.removeAttribute("aria-invalid");
+  el.closest("label")?.removeAttribute("data-error");
 }
 
 export function KeptForm({

@@ -1169,3 +1169,19 @@ dialog[open]::backdrop {
 ::view-transition-new(root) {
   animation-duration: 220ms;
 }
+
+/* A field the server said is wrong (components/client-ui.tsx markField): red, with its message under it. */
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.15);
+}
+label[data-error]::after {
+  content: attr(data-error);
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b91c1c;
+}

@@ -422,6 +422,9 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
   const [removing, setRemoving] = useState(false);
   // The price ex GST (what's saved) and incl. GST, kept in step: type either one.
   const [gstOn, setGstOn] = useState(p?.gst !== false);
+  // Pack size and unit as typed, so the stock can be entered in cartons and packs as soon as there's a carton size.
+  const [packSize, setPackSize] = useState(p?.packSize ?? "");
+  const [unit, setUnit] = useState(p?.unit ?? "carton");
   const [exPrice, setExPrice] = useState(p ? (p.priceCents / 100).toFixed(2) : "");
   const [incPrice, setIncPrice] = useState(p ? withGst(p.priceCents / 100, p.gst !== false) : "");
   useEffect(() => {
@@ -448,10 +451,10 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
         </datalist>
       </Field>
       <Field label={tr("Pack size")} hint={tr("e.g. 10 kg / carton, 500 pcs / carton")}>
-        <input name="packSize" defaultValue={p?.packSize} className={inputCls} />
+        <input name="packSize" value={packSize} onChange={(e) => setPackSize(e.target.value)} className={inputCls} />
       </Field>
       <Field label={tr("Sold by (unit)")}>
-        <input name="unit" defaultValue={p?.unit ?? "carton"} className={inputCls} />
+        <input name="unit" value={unit} onChange={(e) => setUnit(e.target.value)} className={inputCls} />
       </Field>
       <Field label={tr("List price per unit, ex GST ($, optional)")} hint={tr("Customers with their own price see that instead. Leave empty and fill in the carton price to sell only by the whole carton.")}>
         <input
@@ -519,9 +522,7 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
       <Field label={tr("Minimum order (units)")}>
         <input name="minQty" type="number" min={1} defaultValue={p?.minQty ?? 1} className={inputCls} />
       </Field>
-      <Field label={tr("Stock on hand")} hint={tr("Available to sell. Orders reserve from this.")}>
-        <input name="stock" type="number" min={0} defaultValue={p?.stock ?? 0} className={inputCls} />
-      </Field>
+      <StockInput stock={p?.stock ?? 0} per={cartonSize(packSize, unit)} unit={unit} />
       <Field label={tr("Description")} className="sm:col-span-2">
         <textarea name="description" rows={3} defaultValue={p?.description} className={cx(inputCls, "h-auto py-2")} />
       </Field>
@@ -638,6 +639,48 @@ function CartonNote({ p, className }: { p: Product; className?: string }) {
       {tr("Carton of {n}", { n: c.per })} <span className="font-semibold text-slate-700">{aud(c.price)}</span>
       {c.cost !== null && <> · {tr("cost {cost}", { cost: aud(c.cost) })}</>}
     </p>
+  );
+}
+
+/**
+ * Stock on hand: in cartons and loose packs ("17 ctn + 2 pk") for products sold by the pack with a
+ * carton size, else one number. What's saved is the total in the product's unit (the hidden field).
+ */
+function StockInput({ stock, per, unit }: { stock: number; per: number | null; unit: string }) {
+  const tr = useT();
+  const [total, setTotal] = useState(stock);
+  const [ctn, setCtn] = useState(per ? String(Math.floor(stock / per)) : "");
+  const [pk, setPk] = useState(per ? String(stock % per) : "");
+  // A different carton size: the same total, split again.
+  const [prevPer, setPrevPer] = useState(per);
+  if (per !== prevPer) {
+    setPrevPer(per);
+    setCtn(per ? String(Math.floor(total / per)) : "");
+    setPk(per ? String(total % per) : "");
+  }
+  const whole = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+  const hint = tr("Available to sell. Orders reserve from this.");
+  if (!per)
+    return (
+      <Field label={tr("Stock on hand")} hint={hint}>
+        <input name="stock" type="number" min={0} value={total} onChange={(e) => setTotal(whole(e.target.value))} className={inputCls} />
+      </Field>
+    );
+  const set = (c: string, k: string) => {
+    setCtn(c);
+    setPk(k);
+    setTotal(whole(c) * per + whole(k));
+  };
+  return (
+    <Field label={tr("Stock on hand")} hint={`${tr("{n} {unit} in all", { n: total, unit: tr(unit) })} · ${hint}`}>
+      <input type="hidden" name="stock" value={total} />
+      <span className="flex items-center gap-2">
+        <input type="number" min={0} value={ctn} onChange={(e) => set(e.target.value, pk)} aria-label={tr("Cartons")} className={cx(inputCls, "min-w-0 flex-1")} />
+        <span className="shrink-0 text-sm text-slate-500">{tr("ctn")} +</span>
+        <input type="number" min={0} value={pk} onChange={(e) => set(ctn, e.target.value)} aria-label={tr("Packs")} className={cx(inputCls, "min-w-0 flex-1")} />
+        <span className="shrink-0 text-sm text-slate-500">{tr("pk")}</span>
+      </span>
+    </Field>
   );
 }
 
