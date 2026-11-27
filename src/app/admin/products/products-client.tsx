@@ -624,18 +624,29 @@ function cartonOf(p: Pick<Product, "packSize" | "unit" | "priceCents" | "cartonP
   return { per, price: cartonPrice(p.priceCents, per, p.cartonPriceCents)!, cost: cartonCost(p.cost?.cents, per, p.cartonCostCents), own: p.cartonPriceCents != null };
 }
 
+/**
+ * What a whole carton sells for and costs, for the list: a product sold by the pack (its carton
+ * price, or the packs'), or one sold by the carton (its own price is the carton's).
+ */
+function cartonColumn(p: Product) {
+  if (CARTON_UNIT.test(p.unit.trim())) return { per: perCarton(p.packSize), price: p.priceCents, cost: p.cost ? Math.round(p.cost.cents) : null, own: true };
+  return cartonOf(p);
+}
+
 /** The carton column: its price, then its cost and margin. */
 function CartonCell({ p }: { p: Product }) {
   const tr = useT();
-  const c = cartonOf(p);
-  if (!c) return <span className="text-slate-300">—</span>;
+  const c = cartonColumn(p);
+  // Sold by the pack, but nobody has said how many are in a carton.
+  if (!c) return <span className="text-[11px] text-slate-400">{tr("No pack size")}</span>;
   return (
     <>
-      <span className={cx(!c.own && "text-slate-500")} title={c.own ? undefined : tr("A pack's price × {n}", { n: c.per })}>
+      <span className={cx(!c.own && "text-slate-500")} title={c.own ? undefined : tr("A pack's price × {n}", { n: c.per ?? 0 })}>
         {aud(c.price)}
       </span>
       <span className="block text-[11px] whitespace-nowrap text-slate-500">
-        {c.cost !== null ? tr("cost {cost}", { cost: aud(c.cost) }) : tr("no cost")} · {tr("{n} per ctn", { n: c.per })}
+        {c.cost !== null ? tr("cost {cost}", { cost: aud(c.cost) }) : tr("no cost")}
+        {c.per && <> · {tr("{n} per ctn", { n: c.per })}</>}
       </span>
       {c.cost !== null && <MarginNote p={{ priceCents: c.price, cost: { cents: c.cost, source: "manual" } }} className="block" />}
     </>
@@ -645,11 +656,11 @@ function CartonCell({ p }: { p: Product }) {
 /** On a phone card: "Carton $98.00 · cost $74.00". */
 function CartonNote({ p, className }: { p: Product; className?: string }) {
   const tr = useT();
-  const c = cartonOf(p);
+  const c = cartonColumn(p);
   if (!c) return null;
   return (
     <p className={cx("text-slate-500 tabular-nums", className)}>
-      {tr("Carton of {n}", { n: c.per })} <span className="font-semibold text-slate-700">{aud(c.price)}</span>
+      {c.per ? tr("Carton of {n}", { n: c.per }) : tr("Carton")} <span className="font-semibold text-slate-700">{aud(c.price)}</span>
       {c.cost !== null && <> · {tr("cost {cost}", { cost: aud(c.cost) })}</>}
     </p>
   );
