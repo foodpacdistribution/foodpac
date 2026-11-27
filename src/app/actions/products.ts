@@ -53,6 +53,11 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     if (priceCents === null) throw new UserError("Enter a price ex GST, e.g. 24.50.");
     const costCents = get("cost") === "" ? null : parseDollars(get("cost"));
     if (get("cost") !== "" && costCents === null) throw new UserError("Enter the cost ex GST, e.g. 18.20, or leave it empty.");
+    // A whole carton's price and cost: empty = a pack's × the packs in it.
+    const cartonPriceCents = get("cartonPrice") === "" ? null : parseDollars(get("cartonPrice"));
+    if (get("cartonPrice") !== "" && !cartonPriceCents) throw new UserError("Enter the carton price ex GST, e.g. 98.00, or leave it empty.");
+    const cartonCostCents = get("cartonCost") === "" ? null : parseDollars(get("cartonCost"));
+    if (get("cartonCost") !== "" && !cartonCostCents) throw new UserError("Enter the carton cost ex GST, e.g. 74.00, or leave it empty.");
     const int = (k: string, min: number) => {
       const n = Math.round(Number(get(k) || min));
       if (!Number.isFinite(n) || n < min) throw new UserError(`${k === "minQty" ? "Minimum order" : "Stock"} must be ${min} or more.`);
@@ -64,6 +69,8 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       name,
       priceCents,
       costCents,
+      cartonPriceCents,
+      cartonCostCents,
       barcode: get("barcode") || null,
       category: get("category") || "Other",
       description: get("description"),

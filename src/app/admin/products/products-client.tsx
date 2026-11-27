@@ -10,7 +10,7 @@ import { Badge, btn, Card, cx, EmptyState, Field, inputCls, PageHeader } from "@
 import { aud, GST_RATE } from "@/lib/money";
 import { prettyDate } from "@/lib/dates";
 import { LOW_STOCK } from "@/lib/stock";
-import { formatCartons, perCarton } from "@/lib/stock-units";
+import { cartonCost, cartonPrice, cartonSize, formatCartons, perCarton } from "@/lib/stock-units";
 import { TEMPLATE_HEADERS, toCsv } from "@/lib/product-import";
 import { useT } from "@/components/i18n";
 import { ImageInput } from "@/components/image-input";
@@ -27,6 +27,9 @@ type Product = {
   priceCents: number;
   /** The cost typed in on the product (cents ex GST). */
   costCents: number | null;
+  /** A whole carton's own price and cost, ex GST; null = a pack's × the packs in it. */
+  cartonPriceCents: number | null;
+  cartonCostCents: number | null;
   /** The cost margins are worked out from: goods received first, then the one typed in, then the last purchase order. */
   cost: { cents: number; source: "received" | "manual" | "ordered" } | null;
   gst: boolean;
@@ -244,6 +247,7 @@ export function ProductsClient({
                       {p.featured && <Badge tone="violet">{tr("Featured")}</Badge>}
                       {!p.active && <Badge>{tr("Hidden")}</Badge>}
                     </div>
+                    <CartonNote p={p} className="mt-0.5 text-xs" />
                   </div>
                 </div>
                 <div className="mt-2 flex items-center gap-1.5 border-t border-line pt-2">
@@ -264,7 +268,7 @@ export function ProductsClient({
 
           {/* Tablets and up: table. */}
           <Card className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <thead className="border-b border-line bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="w-10 px-3 py-2.5">
@@ -273,6 +277,7 @@ export function ProductsClient({
                   <th className="px-2 py-2.5 font-medium">{tr("Product")}</th>
                   <th className="px-2 py-2.5 font-medium">{tr("Category")}</th>
                   <th className="px-2 py-2.5 text-right font-medium">{tr("Price ex GST")}</th>
+                  <th className="px-2 py-2.5 text-right font-medium">{tr("Carton ex GST")}</th>
                   <th className="px-2 py-2.5 text-right font-medium">{tr("Stock")}</th>
                   <th className="px-2 py-2.5 font-medium">{tr("Receive / adjust")}</th>
                   <th className="w-20" />
@@ -303,6 +308,9 @@ export function ProductsClient({
                       {aud(p.priceCents)}
                       <MarginNote p={p} className="block" />
                       {!p.gst && <span className="block text-[11px] text-slate-400">{tr("GST free")}</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right tabular-nums">
+                      <CartonCell p={p} />
                     </td>
                     <td className={cx("px-2 py-2.5 text-right font-semibold tabular-nums", stockTone(p.stock))}>
                       {p.stock}
@@ -367,9 +375,10 @@ function Thumb({ p }: { p: Product }) {
 /** Same columns as the import template, so the file can be edited in Excel and imported back. */
 function exportCsv(products: Product[]) {
   const yn = (b: boolean) => (b ? "yes" : "no");
+  const money = (c: number | null) => (c != null ? (c / 100).toFixed(2) : "");
   const csv = toCsv([
     TEMPLATE_HEADERS,
-    ...products.map((p) => [p.sku, p.name, (p.priceCents / 100).toFixed(2), p.costCents != null ? (p.costCents / 100).toFixed(2) : "", p.category, p.packSize, p.unit, p.minQty, p.stock, p.barcode ?? "", p.description, yn(p.gst), yn(p.featured), yn(p.active)]),
+    ...products.map((p) => [p.sku, p.name, (p.priceCents / 100).toFixed(2), p.costCents != null ? (p.costCents / 100).toFixed(2) : "", p.category, p.packSize, p.unit, p.minQty, p.stock, p.barcode ?? "", p.description, yn(p.gst), yn(p.featured), yn(p.active), money(p.cartonPriceCents), money(p.cartonCostCents)]),
   ]);
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   Object.assign(document.createElement("a"), { href: url, download: `foodpac-products-${new Date().toISOString().slice(0, 10)}.csv` }).click();
@@ -489,6 +498,12 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
       >
         <input name="cost" inputMode="decimal" defaultValue={p?.costCents != null ? (p.costCents / 100).toFixed(2) : ""} className={inputCls} />
       </Field>
+      <Field label={tr("Carton price, ex GST ($, optional)")} hint={tr("For products sold by the pack with a carton size. Empty: a pack's price × the packs in a carton. Customers ordering a whole carton pay this, or their own pack price × the packs if that's lower.")}>
+        <input name="cartonPrice" inputMode="decimal" defaultValue={p?.cartonPriceCents != null ? (p.cartonPriceCents / 100).toFixed(2) : ""} placeholder={p && cartonOf(p) ? (cartonOf({ ...p, cartonPriceCents: null })!.price / 100).toFixed(2) : undefined} className={inputCls} />
+      </Field>
+      <Field label={tr("Carton cost, ex GST ($, optional)")} hint={tr("What a whole carton costs you. Empty: a pack's cost × the packs in a carton.")}>
+        <input name="cartonCost" inputMode="decimal" defaultValue={p?.cartonCostCents != null ? (p.cartonCostCents / 100).toFixed(2) : ""} placeholder={p && cartonOf({ ...p, cartonCostCents: null })?.cost != null ? (cartonOf({ ...p, cartonCostCents: null })!.cost! / 100).toFixed(2) : undefined} className={inputCls} />
+      </Field>
       <Field label={tr("Minimum order (units)")}>
         <input name="minQty" type="number" min={1} defaultValue={p?.minQty ?? 1} className={inputCls} />
       </Field>
@@ -573,6 +588,44 @@ function WaitingList({ p }: { p: Product }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** A whole carton's price and cost: its own when set, else a pack's × the packs. Null for products not sold by the pack. */
+function cartonOf(p: Pick<Product, "packSize" | "unit" | "priceCents" | "cartonPriceCents" | "cartonCostCents" | "cost">) {
+  const per = cartonSize(p.packSize, p.unit);
+  if (!per) return null;
+  return { per, price: cartonPrice(p.priceCents, per, p.cartonPriceCents)!, cost: cartonCost(p.cost?.cents, per, p.cartonCostCents), own: p.cartonPriceCents != null };
+}
+
+/** The carton column: its price, then its cost and margin. */
+function CartonCell({ p }: { p: Product }) {
+  const tr = useT();
+  const c = cartonOf(p);
+  if (!c) return <span className="text-slate-300">—</span>;
+  return (
+    <>
+      <span className={cx(!c.own && "text-slate-500")} title={c.own ? undefined : tr("A pack's price × {n}", { n: c.per })}>
+        {aud(c.price)}
+      </span>
+      <span className="block text-[11px] whitespace-nowrap text-slate-500">
+        {c.cost !== null ? tr("cost {cost}", { cost: aud(c.cost) }) : tr("no cost")} · {tr("{n} per ctn", { n: c.per })}
+      </span>
+      {c.cost !== null && <MarginNote p={{ priceCents: c.price, cost: { cents: c.cost, source: "manual" } }} className="block" />}
+    </>
+  );
+}
+
+/** On a phone card: "Carton $98.00 · cost $74.00". */
+function CartonNote({ p, className }: { p: Product; className?: string }) {
+  const tr = useT();
+  const c = cartonOf(p);
+  if (!c) return null;
+  return (
+    <p className={cx("text-slate-500 tabular-nums", className)}>
+      {tr("Carton of {n}", { n: c.per })} <span className="font-semibold text-slate-700">{aud(c.price)}</span>
+      {c.cost !== null && <> · {tr("cost {cost}", { cost: aud(c.cost) })}</>}
+    </p>
   );
 }
 

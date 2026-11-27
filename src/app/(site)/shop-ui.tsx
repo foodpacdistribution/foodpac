@@ -4,6 +4,7 @@ import { ViewTransition } from "react";
 import { cx } from "@/components/ui";
 import { aud } from "@/lib/money";
 import { productImageUrl } from "@/lib/product-image";
+import { cartonSize } from "@/lib/stock-units";
 import type { CatalogItem } from "@/lib/shop";
 import { AddToCart } from "./add-to-cart";
 import { FavouriteButton } from "./favourite-button";
@@ -74,7 +75,7 @@ export function StockLabel({ stock, className }: { stock: number; className?: st
   );
 }
 
-export function Price({ p, signedIn }: { p: Pick<CatalogItem, "priceCents" | "listPriceCents" | "unit" | "gst">; signedIn: boolean }) {
+export function Price({ p, signedIn }: { p: Pick<CatalogItem, "priceCents" | "listPriceCents" | "cartonPriceCents" | "packSize" | "unit" | "gst">; signedIn: boolean }) {
   if (p.priceCents === null) {
     return signedIn ? (
       <p className="text-sm text-leaf-900/60"><T>{"Price shown once your account is approved"}</T></p>
@@ -89,8 +90,21 @@ export function Price({ p, signedIn }: { p: Pick<CatalogItem, "priceCents" | "li
       <span className="text-base font-semibold tracking-tight tabular-nums sm:text-[17px]">{aud(p.priceCents)}</span>
       <span className="text-xs whitespace-nowrap text-leaf-900/60"> / <T>{p.unit}</T></span>
       {special && <span className="ml-1.5 text-xs text-leaf-900/45 line-through">{aud(p.listPriceCents)}</span>}
+      <CartonPriceLine p={p} className="block text-xs text-leaf-900/70" />
       <span className="block text-[11px] text-leaf-900/50">{p.gst ? <T>{"+ GST"}</T> : <T>{"GST free"}</T>}{special && <T>{" · your price"}</T>}</span>
     </p>
+  );
+}
+
+/** "$98.00 / carton of 20", for products that can be ordered by the whole carton. */
+export function CartonPriceLine({ p, className }: { p: Pick<CatalogItem, "cartonPriceCents" | "packSize" | "unit">; className?: string }) {
+  if (p.cartonPriceCents === null) return null;
+  const per = cartonSize(p.packSize, p.unit);
+  if (!per) return null;
+  return (
+    <span className={cx("tabular-nums", className)}>
+      <T vars={{ price: aud(p.cartonPriceCents), n: per }}>{"{price} / carton of {n}"}</T>
+    </span>
   );
 }
 
@@ -112,7 +126,7 @@ export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; sig
           className={cx(p.hasImage ? "aspect-[5/4]" : "aspect-[2/1]", "group-data-[view=list]/view:aspect-auto group-data-[view=list]/view:h-full group-data-[view=list]/view:min-h-20")}
         />
       </Link>
-      <FavouriteButton productId={p.id} sku={p.sku} favourite={p.favourite} signedIn={signedIn} variant="float" className="absolute top-2 right-2 z-10 group-data-[view=list]/view:hidden" />
+      {!p.staffView && <FavouriteButton productId={p.id} sku={p.sku} favourite={p.favourite} signedIn={signedIn} variant="float" className="absolute top-2 right-2 z-10 group-data-[view=list]/view:hidden" />}
       <div className="flex min-w-0 flex-1 flex-col px-0.5 pt-3 pb-1 group-data-[view=list]/view:px-3 group-data-[view=list]/view:py-2.5 sm:group-data-[view=list]/view:py-3">
         <Link href={href} className="line-clamp-2 text-sm leading-snug font-medium text-leaf-950 underline-offset-[3px] decoration-leaf-950/30 hover:underline sm:text-[15px]">
           {p.name}
@@ -137,7 +151,7 @@ export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; sig
             <Price p={p} signedIn={signedIn} />
             <StockLabel stock={p.stock} />
           </div>
-          {p.priceCents !== null && (
+          {p.priceCents !== null && !p.staffView && (
             <div className="mt-3 group-data-[view=list]/view:mt-0 group-data-[view=list]/view:w-[8.75rem] group-data-[view=list]/view:shrink-0 sm:group-data-[view=list]/view:w-48">
               <AddToCart productId={p.id} minQty={p.minQty} stock={p.stock} packSize={p.packSize} unit={p.unit} />
             </div>

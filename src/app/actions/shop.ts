@@ -187,6 +187,7 @@ export type CartSnapshot = {
     per: number | null;
     units: number;
     priceCents: number | null;
+    cartonPriceCents: number | null;
     lineCents: number;
     issue: string | null;
   }[];
@@ -225,6 +226,7 @@ export async function cartSnapshot(): Promise<CartSnapshot | null> {
       per: l.per,
       units: l.units,
       priceCents: l.priceCents,
+      cartonPriceCents: l.cartonPriceCents,
       lineCents: l.lineCents,
       issue: l.issue,
     })),

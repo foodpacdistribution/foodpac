@@ -19,6 +19,24 @@ export function cartonSize(packSize: string | null | undefined, unit: string): n
 }
 
 /**
+ * What a whole carton costs a customer: the product's own carton price, but never more than their
+ * pack price × the packs in it (a customer on a lower pack price keeps it by the carton too).
+ * Null when the product can't be ordered by the carton.
+ */
+export function cartonPrice(packPriceCents: number, per: number | null, ownCartonCents: number | null | undefined): number | null {
+  if (!per) return null;
+  const byPacks = packPriceCents * per;
+  return ownCartonCents != null && ownCartonCents > 0 ? Math.min(ownCartonCents, byPacks) : byPacks;
+}
+
+/** What a whole carton costs us: the carton cost typed in, else a pack's cost × the packs. */
+export function cartonCost(packCostCents: number | null | undefined, per: number | null, ownCartonCents: number | null | undefined): number | null {
+  if (!per) return null;
+  if (ownCartonCents != null && ownCartonCents > 0) return ownCartonCents;
+  return packCostCents != null ? Math.round(packCostCents * per) : null;
+}
+
+/**
  * An order line as the customer bought it: cartons at the carton price for lines ordered by the
  * carton, otherwise the product's own unit. `qty` on a line is always in stock units (packs), so
  * picking, stock and returns don't need to know; `units` is that count for carton lines.

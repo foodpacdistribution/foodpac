@@ -636,6 +636,13 @@ export const products = pgTable(
      * goods received yet: the average cost of what came in counts first (see lib/costs).
      */
     costCents: integer("cost_cents"),
+    /**
+     * A whole carton's list price and cost, in cents ex GST, for products sold by the pack with a
+     * carton size: often less than a pack's × the packs in it. Null = the pack's × the packs.
+     * A customer is charged the lower of this and their own pack price × the packs (lib/stock-units).
+     */
+    cartonPriceCents: integer("carton_price_cents"),
+    cartonCostCents: integer("carton_cost_cents"),
     gst: boolean("gst").notNull().default(true),
     minQty: integer("min_qty").notNull().default(1),
     /** On hand, not yet reserved by an order. Reserved when an order is placed, given back if it's cancelled. */

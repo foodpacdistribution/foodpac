@@ -52,6 +52,8 @@ export async function applyProductImport(
           name: v.name!,
           priceCents: v.priceCents!,
           costCents: v.costCents ?? null,
+          cartonPriceCents: v.cartonPriceCents ?? null,
+          cartonCostCents: v.cartonCostCents ?? null,
           category: v.category ?? "Other",
           packSize: v.packSize ?? "",
           unit: v.unit ?? "carton",

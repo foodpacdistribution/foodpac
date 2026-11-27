@@ -39,7 +39,7 @@ export async function orderFormData(db: DB, opts: { customerId?: string; user?: 
       .where(opts.user ? myCustomers(opts.user) : undefined)
       .orderBy(asc(customers.name)),
     db
-      .select({ id: products.id, sku: products.sku, name: products.name, packSize: products.packSize, unit: products.unit, priceCents: products.priceCents, gst: products.gst, stock: products.stock, minQty: products.minQty, active: products.active })
+      .select({ id: products.id, sku: products.sku, name: products.name, packSize: products.packSize, unit: products.unit, priceCents: products.priceCents, cartonPriceCents: products.cartonPriceCents, gst: products.gst, stock: products.stock, minQty: products.minQty, active: products.active })
       .from(products)
       .orderBy(sql`${products.active} desc`, asc(products.name)),
     db

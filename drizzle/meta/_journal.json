@@ -323,6 +323,13 @@
       "when": 1795735589332,
       "tag": "0045_must_change_password",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1795741584501,
+      "tag": "0046_carton_prices",
+      "breakpoints": true
     }
   ]
 }

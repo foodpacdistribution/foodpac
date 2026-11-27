@@ -12,7 +12,7 @@ import { Badge, btn, Card, CardHeader, cx, Field, inputCls } from "@/components/
 import type { PaymentMethod, PaymentTerms } from "@/lib/db/schema";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { defaultDeliveryFee, orderTotals, waitingFor } from "@/lib/order-totals";
-import { cartonSize, formatCartons } from "@/lib/stock-units";
+import { cartonPrice, cartonSize, formatCartons } from "@/lib/stock-units";
 import { minutesToInput } from "@/lib/time";
 
 export type FormCustomer = {
@@ -27,7 +27,7 @@ export type FormCustomer = {
   /** An unused first-order offer (taken off on the server if this is their first order). */
   firstOrderOffer?: { minCents: number; offCents: number } | null;
 };
-export type FormProduct = { id: string; sku: string; name: string; packSize: string; unit: string; priceCents: number; gst: boolean; stock: number; minQty: number; active: boolean; waiting: number };
+export type FormProduct = { id: string; sku: string; name: string; packSize: string; unit: string; priceCents: number; cartonPriceCents: number | null; gst: boolean; stock: number; minQty: number; active: boolean; waiting: number };
 
 /** `by: "carton"`: the quantity is whole cartons and the price is per carton. */
 export type SellBy = "unit" | "carton";
@@ -124,11 +124,11 @@ export function OrderForm(p: OrderFormProps) {
   const [customerId, setCustomerId] = useState(o?.customerId ?? start0?.id ?? "");
   const customer = p.customers.find((c) => c.id === customerId) ?? null;
   const priceFor = (cid: string, productId: string) => p.prices[cid]?.[productId] ?? p.products.find((x) => x.id === productId)?.priceCents ?? 0;
-  /** A carton costs the customer's unit price times the units in it (staff can change it on the line). */
+  /** A carton at the customer's carton price (see cartonPrice); staff can change it on the line. */
   const linePrice = (cid: string, productId: string, by: SellBy) => {
     const fp = p.products.find((x) => x.id === productId);
     const per = by === "carton" && fp ? cartonSize(fp.packSize, fp.unit) : null;
-    return priceFor(cid, productId) * (per ?? 1);
+    return cartonPrice(priceFor(cid, productId), per, fp?.cartonPriceCents) ?? priceFor(cid, productId);
   };
 
   const [lines, setLines] = useState<Line[]>(

@@ -36,3 +36,10 @@ describe("customer logins in Chinese", () => {
     expect(translate(zh, "Portal logins created for 120 customers")).toBe("已为 120 个客户开通登录账号");
   });
 });
+
+describe("carton prices in Chinese", () => {
+  it("translates the carton price line and form", () => {
+    expect(translate(zh, "{price} / carton of {n}", { price: "$98.00", n: 20 })).toBe("$98.00 / 箱（20）");
+    expect(translate(zh, "Carton price, ex GST ($, optional)")).toBe("整箱价，不含GST（$，选填）");
+  });
+});
