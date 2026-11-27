@@ -63,6 +63,7 @@ describe("createCustomerLogins", () => {
   it("creates the logins with the starting password, and only once", async () => {
     const r = await createCustomerLogins(db, { password: "12345678", apply: true });
     expect(r.created).toBe(2);
+    expect(r.logins.map((l) => l.email).sort()).toEqual(["mica@example.com", "orders@noodle.test"]);
     const [mica] = await db.select().from(users).where(eq(users.email, "mica@example.com"));
     expect(mica.role).toBe("customer");
     expect(mica.name).toBe("Sushi Mica");

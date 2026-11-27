@@ -3,6 +3,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { attempt } from "@/lib/action";
+import { cartonSize } from "@/lib/stock-units";
 import { assertUser, STAFF } from "@/lib/auth/dal";
 import { type DB, getDb } from "@/lib/db";
 import { customerPrices, products } from "@/lib/db/schema";
@@ -58,6 +59,9 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     if (get("cartonPrice") !== "" && !cartonPriceCents) throw new UserError("Enter the carton price ex GST, e.g. 98.00, or leave it empty.");
     const cartonCostCents = get("cartonCost") === "" ? null : parseDollars(get("cartonCost"));
     if (get("cartonCost") !== "" && !cartonCostCents) throw new UserError("Enter the carton cost ex GST, e.g. 74.00, or leave it empty.");
+    // A carton price needs a carton to price: a product sold by the pack, with how many in a carton.
+    if ((cartonPriceCents || cartonCostCents) && !cartonSize(get("packSize"), get("unit") || "carton"))
+      throw new UserError("A carton price needs the product sold by the pack (unit e.g. packet, roll, sleeve) and a pack size like \"20 rolls / carton\". Set those, or leave the carton price and cost empty.");
     const int = (k: string, min: number) => {
       const n = Math.round(Number(get(k) || min));
       if (!Number.isFinite(n) || n < min) throw new UserError(`${k === "minQty" ? "Minimum order" : "Stock"} must be ${min} or more.`);

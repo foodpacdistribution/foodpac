@@ -82,6 +82,48 @@ export async function sendEmailResult(msg: Email): Promise<{ ok: true; id: strin
   }
 }
 
+/**
+ * Many emails at once (welcome emails to every customer): Resend's batch endpoint, 100 a request,
+ * a pause between requests to stay under its rate limit. Says which addresses failed and why.
+ * Never throws, like sendEmailResult.
+ */
+export async function sendEmailBatch(msgs: Email[], opts: { pauseMs?: number } = {}): Promise<{ sent: number; failed: { to: string; error: string }[] }> {
+  const key = resendKey();
+  const failed: { to: string; error: string }[] = [];
+  if (!key) return { sent: 0, failed: msgs.map((m) => ({ to: String(m.to), error: "Email isn't set up (RESEND_API_KEY is missing)." })) };
+  let sent = 0;
+  for (let i = 0; i < msgs.length; i += 100) {
+    const chunk = msgs.slice(i, i + 100);
+    if (i > 0) await new Promise((r) => setTimeout(r, opts.pauseMs ?? 1000));
+    try {
+      const res = await fetch(`${RESEND_URL}/batch`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(chunk.map((m) => ({ from: from(), to: m.to, subject: m.subject, html: m.html, text: m.text, ...(m.replyTo ? { reply_to: m.replyTo } : {}) }))),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (res.ok) {
+        sent += chunk.length;
+        console.info(`[email] batch of ${chunk.length} sent ("${chunk[0].subject}")`);
+        continue;
+      }
+      const body = await res.text();
+      let message = body.slice(0, 300);
+      try {
+        message = (JSON.parse(body) as { message?: string }).message ?? message;
+      } catch {}
+      const error = explainResendError(res.status, message);
+      console.warn(`[email] batch of ${chunk.length} refused (${res.status}): ${message}`);
+      for (const m of chunk) failed.push({ to: String(m.to), error });
+    } catch (err) {
+      const error = (err as Error).name === "TimeoutError" ? "Resend didn't answer in time." : "Couldn't reach Resend.";
+      console.warn(`[email] batch of ${chunk.length} failed: ${(err as Error).name}`);
+      for (const m of chunk) failed.push({ to: String(m.to), error });
+    }
+  }
+  return { sent, failed };
+}
+
 /** The From address emails go out with. */
 export const senderAddress = () => from();
 

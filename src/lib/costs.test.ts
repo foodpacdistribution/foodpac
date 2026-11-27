@@ -25,6 +25,9 @@ beforeAll(async () => {
       { sku: "MANUAL", name: "Manual cost", priceCents: 1000, costCents: 650 },
       { sku: "ORDERED", name: "Ordered only", priceCents: 1000 },
       { sku: "NONE", name: "No cost", priceCents: 1000 },
+      // $3.85 a pack, but bought by the carton of 20 for $74: $3.70 a pack.
+      { sku: "CARTON", name: "Bowl", priceCents: 513, costCents: 385, cartonCostCents: 7400, packSize: "20 packets / carton", unit: "packet" },
+      { sku: "CTNONLY", name: "Carton cost only", priceCents: 513, cartonCostCents: 7400, packSize: "20 packets / carton", unit: "packet" },
     ])
     .returning();
   for (const p of ps) ids[p.sku] = p.id;
@@ -59,6 +62,14 @@ describe("productCosts", () => {
     const costs = await productCosts(db, TODAY, [ids.MANUAL]);
     expect([...costs.keys()]).toEqual([ids.MANUAL]);
     expect((await productCosts(db, TODAY, [])).size).toBe(0);
+  });
+});
+
+describe("costs from a carton cost", () => {
+  it("shares a carton's cost out over its packs", async () => {
+    const c = await productCosts(db, TODAY, [ids.CARTON, ids.CTNONLY]);
+    expect(c.get(ids.CARTON)).toEqual({ cents: 370, source: "manual" });
+    expect(c.get(ids.CTNONLY)).toEqual({ cents: 370, source: "manual" });
   });
 });
 

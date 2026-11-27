@@ -330,6 +330,20 @@
       "when": 1795741584501,
       "tag": "0046_carton_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795746758184,
+      "tag": "0047_invoice_name_matches",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795746908265,
+      "tag": "0048_overdue_reminders",
+      "breakpoints": true
     }
   ]
 }

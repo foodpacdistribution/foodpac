@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, Plus, ShoppingCart } from "lucide-react";
 import type { Metadata } from "next";
 import { T, Tx } from "@/components/i18n";
 import Link from "@/components/link";
@@ -42,9 +42,14 @@ export default async function PurchaseOrdersPage({ searchParams }: { searchParam
         title={<T>{"Purchase Orders"}</T>}
         subtitle={<T>{"What we've ordered from suppliers. Goods go into stock when they're booked in on a goods receipt."}</T>}
         actions={
-          <Link href="/admin/purchase-orders/new" className={btn("primary")}>
-            <Plus className="size-4" /> <T>{"New purchase order"}</T>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/inventory/reorder" className={btn("secondary")}>
+              <ShoppingCart className="size-4" /> <T>{"Reorder suggestions"}</T>
+            </Link>
+            <Link href="/admin/purchase-orders/new" className={btn("primary")}>
+              <Plus className="size-4" /> <T>{"New purchase order"}</T>
+            </Link>
+          </div>
         }
       />
       <div className="mb-3 flex flex-wrap gap-2">

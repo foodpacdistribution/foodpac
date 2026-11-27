@@ -11,7 +11,8 @@ import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/cust
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
 import { locateCustomersLater } from "@/lib/customer-locations";
 import { type DB, getDb } from "@/lib/db";
-import { accountApproved } from "@/lib/notify";
+import { accountApproved, loginWelcomes } from "@/lib/notify";
+import { emailEnabled } from "@/lib/email";
 import { customers, type PaymentTerms, users } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
 import { isSalesStage } from "@/lib/sales-stage";
@@ -96,16 +97,22 @@ export async function removeCustomerLogin(customerId: string) {
 }
 
 /** Portal logins for every customer with an email and none yet, all with one starting password. Without `apply`, only shows who would get one. */
-export async function createAllCustomerLogins(password: string, apply: boolean) {
-  return attempt<BulkLoginResult>(async () => {
+export async function createAllCustomerLogins(password: string, apply: boolean, emailThem = false) {
+  return attempt<BulkLoginResult & { emailOn: boolean }>(async () => {
     await assertUser(STAFF);
     const db = await getDb();
     const r = await createCustomerLogins(db, { password: String(password ?? ""), apply: !!apply });
+    const emailOn = emailEnabled();
     if (apply) {
       revalidatePath("/admin/customers");
-      return { message: `Portal logins created for ${r.created} customers`, data: r };
+      // Each customer hears where to sign in and with what; after the response, as hundreds can take a while.
+      if (emailThem && emailOn && r.logins.length) {
+        const pw = String(password);
+        after(() => loginWelcomes(r.logins, pw));
+      }
+      return { message: emailThem && emailOn && r.logins.length ? `Portal logins created for ${r.created} customers, emailing them now` : `Portal logins created for ${r.created} customers`, data: { ...r, emailOn } };
     }
-    return { data: r };
+    return { data: { ...r, emailOn } };
   });
 }
 

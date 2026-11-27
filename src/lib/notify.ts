@@ -4,7 +4,7 @@ import { type DB, getDb } from "./db";
 import { customers, favourites, quoteItems, quotes, salesOrderItems, salesOrders, users } from "./db/schema";
 import { prettyDate } from "./dates";
 import { asSold } from "./stock-units";
-import { esc, itemTable, layout, mailto, note, officeEmail, rows, sendEmail, sendEmailResult, statementTable } from "./email";
+import { esc, itemTable, layout, mailto, note, officeEmail, rows, sendEmail, sendEmailBatch, sendEmailResult, statementTable } from "./email";
 import { accountStatement } from "./invoices";
 import { aud, PAYMENT_METHOD_LABEL } from "./money";
 import { getSettings } from "./planning";
@@ -219,6 +219,110 @@ export async function accountApproved(customerId: string) {
       button: { label: list ? "See your list" : "Start ordering", url },
     }),
     text: `Welcome aboard, ${c.name}.\n\nYour trade account is approved. Sign in to see your prices and order online: ${url}${list ? `\n\n${list}` : ""}${offer ? `\n\n${offer}` : ""}`,
+  });
+}
+
+/**
+ * A payment reminder for an account customer with overdue invoices: their open invoices (overdue
+ * ones marked), what's overdue and how to pay. Replies go to the business email.
+ */
+export async function overdueReminder(db: DB, customerId: string, today: string): Promise<{ sent: true } | { sent: false; reason: string }> {
+  const [[c], s, to] = await Promise.all([
+    db.select({ name: customers.name }).from(customers).where(eq(customers.id, customerId)).limit(1),
+    getSettings(db),
+    customerEmail(db, customerId),
+  ]);
+  if (!c) return { sent: false, reason: "Customer not found." };
+  if (!to) return { sent: false, reason: "no email address" };
+  const st = await accountStatement(db, customerId, today);
+  if (!st.overdueCents) return { sent: false, reason: "nothing overdue" };
+  const site = siteInfo(s);
+  const replyTo = site.email || officeEmail();
+  const day = (d: Date) => new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, day: "numeric", month: "short", year: "numeric" }).format(d);
+  const due = (d: string | null) => (d ? prettyDate(d, { day: "numeric", month: "short", year: "numeric" }) : "On receipt");
+  const overdue = st.invoices.filter((r) => r.overdue);
+  const refs = overdue.map((r) => r.number).join(", ");
+  const table = statementTable(
+    st.invoices.map((r) => ({ number: esc(r.number), issued: esc(r.invoicedAt ? day(r.invoicedAt) : "—"), due: esc(due(r.dueDate)), amount: aud(r.totalCents), overdue: r.overdue, current: false })),
+    aud(st.owingCents),
+  );
+  const bank = s.bankDetails ? note(`<strong>How to pay</strong><br>${esc(s.bankDetails).replace(/\n/g, "<br>")}<br>Please use the invoice number${overdue.length > 1 ? "s" : ""} (<strong>${esc(refs)}</strong>) as the reference.`) : "";
+  const r = await sendEmailResult({
+    to,
+    subject: `Payment reminder: ${aud(st.overdueCents)} overdue`,
+    html: layout({
+      site,
+      preview: `${aud(st.overdueCents)} is past its due date on your account.`,
+      heading: "Payment reminder",
+      body:
+        `<p style="margin:0">Hi ${esc(c.name)}, ${overdue.length === 1 ? "an invoice on your account is" : `${overdue.length} invoices on your account are`} past the due date: <strong style="color:#b42318">${aud(st.overdueCents)} overdue</strong>. If you've already paid, thank you, and please ignore this email.</p>` +
+        table +
+        bank +
+        `<p style="margin:16px 0 0;color:#5f7268">付款提醒：您的账户有 ${aud(st.overdueCents)} 已过付款期限。如已付款，请忽略此邮件，谢谢。</p>`,
+      button: { label: "See your invoices", url: `${emailSiteUrl()}/portal/invoices` },
+      footer: "Questions about your account? Reply to this email.",
+    }),
+    text: [
+      `Hi ${c.name},`,
+      "",
+      `${aud(st.overdueCents)} on your account is past the due date. If you've already paid, thank you, and please ignore this email.`,
+      "",
+      ...st.invoices.map((i) => `${i.number}  due ${due(i.dueDate)}${i.overdue ? " (overdue)" : ""}  ${aud(i.totalCents)}`),
+      `Total owing ${aud(st.owingCents)}`,
+      ...(s.bankDetails ? ["", "How to pay:", s.bankDetails, `Reference: ${refs}`] : []),
+      "",
+      `付款提醒：您的账户有 ${aud(st.overdueCents)} 已过付款期限。如已付款，请忽略此邮件，谢谢。`,
+    ].join("\n"),
+    ...(replyTo ? { replyTo } : {}),
+  });
+  return r.ok ? { sent: true } : { sent: false, reason: r.error };
+}
+
+/** The welcome email for a portal login made by the office: where to sign in, with what, and that the password must be changed first. */
+export function loginWelcomeEmail(site: typeof SITE, l: { name: string; email: string }, password: string) {
+  const url = `${emailSiteUrl()}/login`;
+  return {
+    to: l.email,
+    subject: "Your Foodpac online ordering login · 您的 Foodpac 网上订货账号",
+    html: layout({
+      site,
+      preview: "You can now order online. Your login details are inside.",
+      heading: `Welcome, ${l.name}`,
+      body:
+        `<p style="margin:0">You can now see your prices, order online and follow your deliveries at ${esc(url.replace(/\/login$/, ""))}. Sign in with:</p>` +
+        `<p style="margin:12px 0 0">Email: <strong>${esc(l.email)}</strong><br>Starting password: <strong>${esc(password)}</strong></p>` +
+        `<p style="margin:12px 0 0">The first time you sign in you'll be asked to choose your own password.</p>` +
+        `<p style="margin:16px 0 0;color:#5f7268">您现在可以在网上查看价格、下单和追踪配送。登录邮箱：${esc(l.email)}，初始密码：${esc(password)}。第一次登录时需要先设置您自己的密码。</p>`,
+      button: { label: "Sign in", url },
+    }),
+    text:
+      `Welcome, ${l.name}.\n\nYou can now see your prices, order online and follow your deliveries. Sign in at ${url} with:\n\nEmail: ${l.email}\nStarting password: ${password}\n\nThe first time you sign in you'll be asked to choose your own password.\n\n` +
+      `您现在可以在网上查看价格、下单和追踪配送。登录邮箱：${l.email}，初始密码：${password}。第一次登录时需要先设置您自己的密码。`,
+  };
+}
+
+/**
+ * Welcome emails for logins the office just made, then a note to the office of who got one and
+ * who didn't (an email isn't set up, or an address was refused), so no customer is left not knowing.
+ */
+export async function loginWelcomes(logins: { name: string; email: string }[], password: string) {
+  if (!logins.length) return;
+  const site = await business();
+  const r = await sendEmailBatch(logins.map((l) => loginWelcomeEmail(site, l, password)));
+  const office = officeEmail();
+  if (!office) return;
+  const failed = r.failed.length
+    ? `<p style="margin:12px 0 0"><strong>${r.failed.length} not sent:</strong></p><ul style="margin:6px 0 0;padding-left:18px">${r.failed.map((f) => `<li>${esc(f.to)}: ${esc(f.error)}</li>`).join("")}</ul>`
+    : "";
+  await sendEmail({
+    to: office,
+    subject: `Welcome emails: ${r.sent} sent${r.failed.length ? `, ${r.failed.length} not sent` : ""}`,
+    html: layout({
+      site,
+      heading: "Customer login emails",
+      body: `<p style="margin:0">${r.sent} customers were emailed their login and starting password.</p>${failed}`,
+    }),
+    text: `${r.sent} customers were emailed their login and starting password.${r.failed.length ? `\n\n${r.failed.length} not sent:\n${r.failed.map((f) => `${f.to}: ${f.error}`).join("\n")}` : ""}`,
   });
 }
 

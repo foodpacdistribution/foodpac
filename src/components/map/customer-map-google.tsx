@@ -47,7 +47,7 @@ function Clusters({ pins, onSelect }: { pins: CustomerPin[]; onSelect: (s: Selec
   return clusters.map((c) => {
     const n = c.points.length;
     if (n === 1) {
-      const p = c.points[0];
+      const p = c.points[0];  
       return (
         <AdvancedMarker
           key={c.key}

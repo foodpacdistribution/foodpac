@@ -14,6 +14,9 @@ import { stripeEnabled } from "@/lib/stripe";
 import { databaseUrl } from "@/lib/db/url";
 import { emailDomainStatus, officeEmail, resendKeyHasExtra, senderAddress } from "@/lib/email";
 import { customersDueRestock } from "@/lib/restock";
+import { customersOverdue } from "@/lib/overdue";
+import { aud } from "@/lib/money";
+import { todayIn } from "@/lib/time";
 import { EmailCard } from "./email-card";
 import { cookies } from "next/headers";
 import { T } from "@/components/i18n";
@@ -27,20 +30,23 @@ export default async function SettingsPage() {
   const me = await requireUser(["admin"]);
   const saved = (await cookies()).get(THEME_COOKIE)?.value;
   const db = await getDb();
-  const [s, userRows, depotRows, keyRows, feedRows, emailDomain, restockDue] = await Promise.all([
-    getSettings(db),
+  const s0 = await getSettings(db);
+  const [s, userRows, depotRows, keyRows, feedRows, emailDomain, restockDue, overdue] = await Promise.all([
+    Promise.resolve(s0),
     db.select({ id: users.id, name: users.name, email: users.email, role: users.role, extraRoles: users.extraRoles, driverId: users.driverId }).from(users).where(ne(users.role, "customer")).orderBy(asc(users.role), asc(users.name)),
     db.select().from(depots).orderBy(asc(depots.createdAt)),
     db.select().from(apiKeys).orderBy(desc(apiKeys.createdAt)),
     db.select().from(orderFeeds).orderBy(asc(orderFeeds.createdAt)),
     emailDomainStatus(),
     customersDueRestock(db),
+    customersOverdue(db, todayIn(s0.timezone)),
   ]);
 
   return (
     <SettingsClient
       settings={s}
       restockDue={restockDue.map((c) => c.name)}
+      overdue={overdue.map((c) => `${c.name} ${aud(c.overdueCents)}`)}
       meId={me.id}
       users={userRows}
       depots={depotRows.map((d) => ({ id: d.id, name: d.name, address: d.address, located: d.lat !== null, active: d.active }))}

@@ -52,6 +52,8 @@ export const settings = pgTable("settings", {
   notifyCustomers: boolean("notify_customers").notNull().default(false),
   /** Email regular customers when they reach their usual reorder day without ordering (lib/restock). */
   restockReminders: boolean("restock_reminders").notNull().default(false),
+  /** Email account customers with overdue invoices, once a week while they're overdue (lib/overdue). */
+  overdueReminders: boolean("overdue_reminders").notNull().default(false),
   /** Online shop. Money is in cents, ex GST. */
   deliveryFeeCents: integer("delivery_fee_cents").notNull().default(1500),
   freeDeliveryOverCents: integer("free_delivery_over_cents").notNull().default(30000),
@@ -168,6 +170,8 @@ export const customers = pgTable("customers", {
   restockEmails: boolean("restock_emails").notNull().default(true),
   /** When the last "time to reorder" email went: one per gap between orders. */
   restockRemindedAt: timestamp("restock_reminded_at", { withTimezone: true }),
+  /** The day the last overdue-invoice reminder went (one a week while anything is overdue). */
+  overdueRemindedOn: date("overdue_reminded_on", { mode: "string" }),
   /**
    * Where the address is, for the customer map. `geocodedAddress` is the address these were
    * found for: when it no longer matches `address`, the customer is placed again.
@@ -1345,6 +1349,18 @@ export const shippedInvoices = pgTable("shipped_invoices", {
   lines: integer("lines").notNull(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
+});
+
+/**
+ * How a name on the old system's invoices was matched by hand: that product, or left out
+ * (`productId` null). The next invoice with that name is matched the same way, so a name is only
+ * picked once. Keyed by the name with case, spaces and punctuation taken out (lib/shipped-stock).
+ */
+export const invoiceNameMatches = pgTable("invoice_name_matches", {
+  nameKey: text("name_key").primaryKey(),
+  productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ---------------------------------------------------------------------------

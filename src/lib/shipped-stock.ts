@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { products, shippedInvoices } from "./db/schema";
+import { invoiceNameMatches, products, shippedInvoices } from "./db/schema";
 import { UserError } from "./planning";
 import { withStockContext } from "./stock-ledger";
 import { perCarton } from "./stock-units";
@@ -21,8 +21,8 @@ type CatalogProduct = Candidate & { unit: string; packSize: string; stock: numbe
 export type ShippedLine = ShippedGoodsLine & {
   key: string;
   product?: Candidate & { unit: string; perCarton: number | null };
-  /** How the product was found: the same name, or picked by hand. */
-  match?: "name" | "picked";
+  /** How the product was found: the same name, picked by hand, or as it was picked last time. */
+  match?: "name" | "picked" | "remembered";
   /** A product with a very similar name: only used once someone confirms it (by picking it). */
   suggestion?: Candidate;
   /** Products with names most like this line's, for picking by hand. */
@@ -54,7 +54,7 @@ export type ShippedResult = {
 };
 
 /** Letters and digits only, so wrapping, spacing and punctuation don't matter. */
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, "");
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, "");
 
 /** A similar name is suggested when it's this alike, and clearly more alike than the next best. */
 const SIMILAR = 0.9;
@@ -152,6 +152,8 @@ export async function takeOffShipped(db: DB, invoices: ShippedInvoiceIn[], picks
     .from(products);
   const byId = new Map(catalog.map((p) => [p.id, p]));
   const match = productMatcher(catalog);
+  // Names matched by hand before (a product, or null: left out), so each is only picked once.
+  const remembered = new Map((await db.select().from(invoiceNameMatches)).map((r) => [r.nameKey, r.productId]));
 
   const numbers = [...new Set(invoices.map((i) => i.number))];
   const before = new Set(
@@ -169,13 +171,25 @@ export async function takeOffShipped(db: DB, invoices: ShippedInvoiceIn[], picks
       base.candidates = found.candidates;
       let product: CatalogProduct | undefined = found.product;
       let how: ShippedLine["match"] = product ? "name" : undefined;
+      const addCandidate = (p: CatalogProduct) => {
+        if (!base.candidates.some((c) => c.id === p.id)) base.candidates = [{ id: p.id, sku: p.sku, name: p.name }, ...base.candidates];
+      };
       if (key in picks) {
         const id = picks[key];
         if (id === null) return { ...base, skipped: true };
         product = byId.get(id);
         if (!product) return { ...base, error: "That product no longer exists: pick another" };
         how = "picked";
-        if (!base.candidates.some((c) => c.id === product!.id)) base.candidates = [{ id: product.id, sku: product.sku, name: product.name }, ...base.candidates];
+        addCandidate(product);
+      } else if (!product && remembered.has(norm(g.name))) {
+        // Matched by hand on an earlier invoice: the same again (still shown, so it can be changed).
+        const id = remembered.get(norm(g.name));
+        if (id === null) return { ...base, skipped: true, match: "remembered" };
+        product = byId.get(id!);
+        if (product) {
+          how = "remembered";
+          addCandidate(product);
+        }
       }
       if (!product) return { ...base, suggestion: found.suggestion, error: found.error };
       const shown = { id: product.id, sku: product.sku, name: product.name, unit: product.unit, perCarton: perCarton(product.packSize) };
@@ -221,6 +235,14 @@ export async function takeOffShipped(db: DB, invoices: ShippedInvoiceIn[], picks
     if (unresolved) throw new UserError(`${unresolved} lines still need a product. Pick one or leave the line out.`);
     await db.transaction(async (t) => {
       const tx = t as unknown as DB;
+      // What was picked by hand is remembered for the next invoices with the same names.
+      const picked = new Map<string, string | null>();
+      for (const r of live) for (const l of r.lines) if (l.key in picks && (l.skipped || l.match === "picked")) picked.set(norm(l.name), l.skipped ? null : l.product!.id);
+      for (const [nameKey, productId] of picked)
+        await tx
+          .insert(invoiceNameMatches)
+          .values({ nameKey, productId, updatedBy: opts.by ?? null })
+          .onConflictDoUpdate({ target: invoiceNameMatches.nameKey, set: { productId, updatedBy: opts.by ?? null, updatedAt: new Date() } });
       for (const r of live) {
         // Claiming the number first: another person saving the same invoice at the same time gets nothing.
         const lines = r.lines.filter((l) => l.units && l.product);
