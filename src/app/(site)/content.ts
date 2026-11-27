@@ -1,4 +1,4 @@
-import { Coffee, Package, ShoppingBag, SprayCan, Utensils, Wheat } from "lucide-react";
+import { Coffee, Package, ShoppingBag, Snowflake, SprayCan, Utensils, Wheat } from "lucide-react";
 
 // Everything a customer reads on the public website lives here, so the wording,
 // product ranges and contact details can be changed without touching the layout.
@@ -16,6 +16,7 @@ export const CATEGORIES = [
   { icon: Utensils, title: "Cutlery & napkins", text: "Wooden and plastic cutlery, napkins, portion cups and serving essentials." },
   { icon: SprayCan, title: "Cleaning & hygiene", text: "Gloves, sanitiser, chemicals and paper towel to keep the kitchen compliant." },
   { icon: Wheat, title: "Pantry & dry goods", text: "Sauces, oils, condiments and dry staples so one delivery covers more of your list." },
+  { icon: Snowflake, title: "Frozen food", text: "Dim sims, dumplings, edamame, smoked salmon and other frozen lines for the kitchen." },
 ];
 
 export const STEPS = [

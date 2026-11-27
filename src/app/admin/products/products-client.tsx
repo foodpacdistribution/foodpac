@@ -66,7 +66,7 @@ export function ProductsClient({
   const tr = useT();
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [q, setQ] = useState(initialQuery);
-  const [filter, setFilter] = useState<"all" | "instock" | "low" | "waiting" | "inactive">("all");
+  const [filter, setFilter] = useState<"all" | "instock" | "low" | "out" | "waiting" | "inactive">("all");
   const [showWaiting, setShowWaiting] = useState<Product | null>(null);
   const [category, setCategory] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -77,7 +77,7 @@ export function ProductsClient({
     const s = deferredQ.trim().toLowerCase();
     return products.filter(
       (p) =>
-        (filter === "all" || (filter === "instock" ? p.stock > 0 : filter === "low" ? p.active && p.stock <= LOW_STOCK : filter === "waiting" ? p.waiting.length > 0 : !p.active)) &&
+        (filter === "all" || (filter === "instock" ? p.stock > 0 : filter === "low" ? p.active && p.stock <= LOW_STOCK : filter === "out" ? p.active && p.stock <= 0 : filter === "waiting" ? p.waiting.length > 0 : !p.active)) &&
         (!category || p.category === category) &&
         (!s || p.name.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s) || p.barcode?.includes(s)),
     );
@@ -86,6 +86,8 @@ export function ProductsClient({
   const paged = usePaged(shown, `${deferredQ}|${filter}|${category}`);
   const low = products.filter((p) => p.active && p.stock <= LOW_STOCK).length;
   const hidden = products.filter((p) => !p.active).length;
+  // Still in the shop with nothing to sell: discontinued lines can be selected here and hidden.
+  const out = products.filter((p) => p.active && p.stock <= 0).length;
   const inStock = products.filter((p) => p.stock > 0).length;
   const waitingCount = products.filter((p) => p.waiting.length > 0).length;
   const usedCategories = useMemo(() => [...new Set(products.map((p) => p.category))].sort(), [products]);
@@ -145,10 +147,10 @@ export function ProductsClient({
           ))}
         </select>
         <div className="flex flex-wrap gap-1">
-          {(["all", "instock", "low", "waiting", "inactive"] as const).map((f) =>
-            f === "waiting" && !waitingCount ? null : (
+          {(["all", "instock", "low", "out", "waiting", "inactive"] as const).map((f) =>
+            (f === "waiting" && !waitingCount) || (f === "out" && !out) ? null : (
               <button key={f} onClick={() => setFilter(f)} className={cx(btn(filter === f ? "primary" : "ghost", "sm"), f === "waiting" && filter !== f && "text-red-600")}>
-                {f === "all" ? tr(`All (${products.length})`) : f === "instock" ? tr("In stock ({n})", { n: inStock }) : f === "low" ? tr(`Low stock (${low})`) : f === "waiting" ? tr("Waiting for stock ({n})", { n: waitingCount }) : tr(`Hidden (${hidden})`)}
+                {f === "all" ? tr(`All (${products.length})`) : f === "instock" ? tr("In stock ({n})", { n: inStock }) : f === "low" ? tr(`Low stock (${low})`) : f === "out" ? tr("Out of stock ({n})", { n: out }) : f === "waiting" ? tr("Waiting for stock ({n})", { n: waitingCount }) : tr(`Hidden (${hidden})`)}
               </button>
             ),
           )}
