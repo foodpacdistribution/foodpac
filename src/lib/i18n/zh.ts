@@ -3263,6 +3263,8 @@ export const ZH: Record<string, string> = {
   "{price} / carton of {n}": "{price} / 箱（{n}）",
   "List prices (staff view)": "标准价（员工视图）",
   "Frozen food": "冷冻食品",
+  "No pack size": "未设规格",
+  "Carton": "整箱",
   "{n} cartons in all": "共 {n} 箱",
   "{n} loose packs don't make a carton and won't be counted": "{n} 包散货凑不成一箱，不会计入",
   "This product is sold by the carton, so its unit price is a carton's. To sell single packs too, change the unit to what one pack is (e.g. packet, roll). To sell only whole cartons, leave the unit price empty.": "此产品按箱卖，单价就是每箱的价格。如果也要单包卖，请把销售单位改成一包的叫法（例如 packet、roll）；如果只按整箱卖，请把单价留空。",
