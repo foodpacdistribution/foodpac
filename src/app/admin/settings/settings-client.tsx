@@ -40,6 +40,7 @@ const TIMEZONES = [
 export function SettingsClient({
   settings: s,
   restockDue,
+  overdue,
   users,
   depots,
   meId,
@@ -49,6 +50,8 @@ export function SettingsClient({
   settings: Settings;
   /** Customers a reorder reminder would go to today. */
   restockDue: string[];
+  /** Customers with overdue invoices now, with what's overdue. */
+  overdue: string[];
   users: U[];
   depots: Depot[];
   meId: string;
@@ -145,6 +148,16 @@ export function SettingsClient({
                   {restockDue.length === 0
                     ? tr("Nobody is due a reminder today.")
                     : tr("Due today: {names}", { names: restockDue.slice(0, 6).join(", ") + (restockDue.length > 6 ? ` +${restockDue.length - 6}` : "") })}
+                </p>
+                <label className="flex items-center gap-2 pt-2">
+                  <input type="checkbox" name="overdueReminders" defaultChecked={s.overdueReminders} /> {" "}{tr("Remind account customers about overdue invoices")}</label>
+                <p className="text-xs text-slate-500">
+                  {tr("Each morning, a customer with invoices past their due date gets their statement and your payment details: when an invoice first falls overdue, then once a week until it's paid. The office gets a list of who was reminded.")}
+                </p>
+                <p className="text-xs text-slate-600">
+                  {overdue.length === 0
+                    ? tr("Nobody has an overdue invoice.")
+                    : tr("Overdue now: {names}", { names: overdue.slice(0, 6).join(", ") + (overdue.length > 6 ? ` +${overdue.length - 6}` : "") })}
                 </p>
               </div>
               <FormError message={state && !state.ok ? state.error : null} />

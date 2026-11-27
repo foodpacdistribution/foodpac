@@ -5,8 +5,8 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { DB } from "./db";
 import { schema } from "./db";
-import { inventoryMovements, products, shippedInvoices, users } from "./db/schema";
-import { shippedUnits, takeOffShipped, type ShippedInvoiceIn } from "./shipped-stock";
+import { inventoryMovements, invoiceNameMatches, products, shippedInvoices, users } from "./db/schema";
+import { norm, shippedUnits, takeOffShipped, type ShippedInvoiceIn } from "./shipped-stock";
 
 vi.mock("server-only", () => ({}));
 
@@ -132,5 +132,33 @@ describe("takeOffShipped", () => {
   it("takes whole cartons off a product sold by the carton", async () => {
     await takeOffShipped(db, [inv("INV6", [{ name: "QUOKKA ultra soft facial tissue hard box 餐巾纸 2ply/200sheets*54box/ctn", qty: 3, unit: "CTN", per: 1 }])], {}, { apply: true });
     expect(await stockOf("TISSUE")).toBe(2);
+  });
+
+  it("remembers a name picked by hand, and a line left out, for the next invoices", async () => {
+    const [{ id: rice }] = await db.select({ id: products.id }).from(products).where(eq(products.sku, "RICE"));
+    // The old system calls it something else: picked by hand once…
+    const first = inv("INV20", [
+      { name: "Obento sushi rice 10 kilo bag", qty: 1, unit: "BAG", per: 1 },
+      { name: "Delivery charge", qty: 1, unit: "EA", per: 1 },
+    ]);
+    await takeOffShipped(db, [first], { "INV20#0": rice, "INV20#1": null }, { apply: true, by: userId });
+    const before = await stockOf("RICE");
+    // …and matched the same way on the next invoice, without asking.
+    const next = inv("INV21", [
+      { name: "OBENTO Sushi Rice 10 kilo bag", qty: 2, unit: "BAG", per: 1 },
+      { name: "delivery  charge", qty: 1, unit: "EA", per: 1 },
+    ]);
+    const r = await takeOffShipped(db, [next], {}, { apply: false });
+    expect(r.unresolved).toBe(0);
+    expect(r.invoices[0].lines[0]).toMatchObject({ match: "remembered", units: 2, product: { sku: "RICE" } });
+    expect(r.invoices[0].lines[1]).toMatchObject({ match: "remembered", skipped: true });
+    await takeOffShipped(db, [next], {}, { apply: true, by: userId });
+    expect(await stockOf("RICE")).toBe(before - 2);
+  });
+
+  it("still takes the product with the very same name over a remembered one", async () => {
+    await db.insert(invoiceNameMatches).values({ nameKey: norm("Obento Sushi Rice 10KG"), productId: (await db.select({ id: products.id }).from(products).where(eq(products.sku, "OIL")))[0].id });
+    const r = await takeOffShipped(db, [inv("INV22", [{ name: "Obento Sushi Rice 10KG", qty: 1, unit: "BAG", per: 1 }])], {}, { apply: false });
+    expect(r.invoices[0].lines[0]).toMatchObject({ match: "name", product: { sku: "RICE" } });
   });
 });

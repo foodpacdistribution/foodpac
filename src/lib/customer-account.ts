@@ -142,7 +142,13 @@ export async function openAccount(db: DB, by: { id: string; role: Role }, input:
 const EMAIL_IN_TEXT = /[^\s@,;:<>()"']+@[^\s@,;:<>()"']+\.[^\s@,;:<>()"']+/;
 
 export type BulkLoginSkip = { id: string; code: string; name: string; email: string | null; reason: "no-email" | "email-used" | "email-shared" };
-export type BulkLoginResult = { create: { id: string; code: string; name: string; email: string }[]; skipped: BulkLoginSkip[]; created: number };
+export type BulkLoginResult = {
+  create: { id: string; code: string; name: string; email: string }[];
+  skipped: BulkLoginSkip[];
+  created: number;
+  /** The logins actually made (someone given one meanwhile keeps theirs), for the welcome emails. */
+  logins: { name: string; email: string }[];
+};
 
 /**
  * Portal logins for every active customer that has an email and no login yet, all with one
@@ -152,12 +158,12 @@ export type BulkLoginResult = { create: { id: string; code: string; name: string
  */
 export async function createCustomerLogins(db: DB, opts: { password: string; apply: boolean }): Promise<BulkLoginResult> {
   if (opts.apply && opts.password.length < 8) throw new UserError("Password must be at least 8 characters.");
-  const [rows, logins] = await Promise.all([
+  const [rows, existing] = await Promise.all([
     db.select({ id: customers.id, code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.active, true)).orderBy(customers.name),
     db.select({ email: users.email, customerId: users.customerId }).from(users),
   ]);
-  const hasLogin = new Set(logins.map((l) => l.customerId).filter(Boolean));
-  const used = new Set(logins.map((l) => l.email.trim().toLowerCase()));
+  const hasLogin = new Set(existing.map((l) => l.customerId).filter(Boolean));
+  const used = new Set(existing.map((l) => l.email.trim().toLowerCase()));
   const wanting = rows.filter((c) => !hasLogin.has(c.id)).map((c) => ({ ...c, login: c.email?.match(EMAIL_IN_TEXT)?.[0].toLowerCase() ?? null }));
   const shared = new Map<string, number>();
   for (const c of wanting) if (c.login) shared.set(c.login, (shared.get(c.login) ?? 0) + 1);
@@ -173,6 +179,7 @@ export async function createCustomerLogins(db: DB, opts: { password: string; app
   }
 
   let created = 0;
+  const logins: BulkLoginResult["logins"] = [];
   if (opts.apply && create.length) {
     // Hashed a few at a time: scrypt is slow on purpose.
     const values: (typeof users.$inferInsert)[] = [];
@@ -184,10 +191,11 @@ export async function createCustomerLogins(db: DB, opts: { password: string; app
     await db.transaction(async (tx) => {
       for (let i = 0; i < values.length; i += 200) {
         // Someone given a login (or signing up) meanwhile keeps theirs.
-        const r = await tx.insert(users).values(values.slice(i, i + 200)).onConflictDoNothing().returning({ id: users.id });
+        const r = await tx.insert(users).values(values.slice(i, i + 200)).onConflictDoNothing().returning({ name: users.name, email: users.email });
         created += r.length;
+        logins.push(...r);
       }
     });
   }
-  return { create, skipped, created };
+  return { create, skipped, created, logins };
 }

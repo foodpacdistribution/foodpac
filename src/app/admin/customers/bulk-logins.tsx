@@ -19,8 +19,9 @@ const REASON: Record<BulkLoginSkip["reason"], string> = {
  */
 export function BulkLoginsForm({ onClose }: { onClose: (message?: string) => void }) {
   const tr = useT();
-  const [preview, setPreview] = useState<BulkLoginResult | null>(null);
+  const [preview, setPreview] = useState<(BulkLoginResult & { emailOn: boolean }) | null>(null);
   const [password, setPassword] = useState("");
+  const [emailThem, setEmailThem] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
 
@@ -35,7 +36,7 @@ export function BulkLoginsForm({ onClose }: { onClose: (message?: string) => voi
   const create = () =>
     start(async () => {
       setError(null);
-      const r = await createAllCustomerLogins(password, true);
+      const r = await createAllCustomerLogins(password, true, emailThem && !!preview?.emailOn);
       if (!r.ok) return setError(r.error);
       onClose(r.message);
     });
@@ -80,6 +81,18 @@ export function BulkLoginsForm({ onClose }: { onClose: (message?: string) => voi
           <input value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" spellCheck={false} className={inputCls} />
         </Field>
       )}
+      {n > 0 &&
+        (preview.emailOn ? (
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={emailThem} onChange={(e) => setEmailThem(e.target.checked)} className="mt-0.5" />
+            <span>
+              {tr("Email each customer their login and starting password")}
+              <span className="block text-xs text-slate-500">{tr("In English and Chinese, with a Sign in button. The office gets a list of who was emailed.")}</span>
+            </span>
+          </label>
+        ) : (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">{tr("Email isn't set up, so customers won't be emailed: tell them their login yourself.")}</p>
+        ))}
       <FormError message={error} />
       <div className="flex justify-end gap-2">
         <button type="button" className={btn("secondary")} onClick={() => onClose()}>

@@ -86,7 +86,7 @@ export function ShippedClient() {
 
   const live = result?.invoices.filter((i) => !i.done) ?? [];
   const done = result?.invoices.filter((i) => i.done) ?? [];
-  const toCheck = live.flatMap((inv) => inv.lines.filter((l) => l.error || l.skipped || l.match === "picked").map((l) => ({ inv, l })));
+  const toCheck = live.flatMap((inv) => inv.lines.filter((l) => l.error || l.skipped || l.match === "picked" || l.match === "remembered").map((l) => ({ inv, l })));
   const suggested = toCheck.filter(({ l }) => l.suggestion && !(l.key in picks));
   const acceptSuggestions = () => {
     const next = { ...picks };
@@ -183,7 +183,7 @@ export function ShippedClient() {
                   <p className="text-xs text-slate-500">
                     {result.unresolved > 0
                       ? tr("{n} lines need a product: pick one, or leave the line out.", { n: result.unresolved })
-                      : tr("Lines picked by hand or left out.")}
+                      : tr("Lines picked by hand or left out. What you pick is remembered for the next invoices.")}
                   </p>
                 </div>
                 {suggested.length > 0 && (
@@ -226,6 +226,7 @@ export function ShippedClient() {
                           ))}
                           <option value={SKIP}>{tr("Leave this line out")}</option>
                         </select>
+                        {l.match === "remembered" && !(l.key in picks) && <p className="mt-1 text-xs text-emerald-700">{tr("As picked last time")}</p>}
                         {l.suggestion && <p className="mt-1 text-xs text-amber-700">{tr("Suggested: {name}", { name: `${l.suggestion.name} (${l.suggestion.sku})` })}</p>}
                         {l.error && <p className="mt-1 text-xs font-medium text-red-600">{tr(l.error)}</p>}
                         {l.units !== undefined && l.product && (
