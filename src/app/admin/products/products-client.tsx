@@ -10,7 +10,7 @@ import { Badge, btn, Card, cx, EmptyState, Field, inputCls, PageHeader } from "@
 import { aud, GST_RATE } from "@/lib/money";
 import { prettyDate } from "@/lib/dates";
 import { LOW_STOCK } from "@/lib/stock";
-import { cartonCost, cartonPrice, cartonSize, formatCartons, perCarton } from "@/lib/stock-units";
+import { cartonCost, cartonPrice, cartonSize, formatCartons } from "@/lib/stock-units";
 import { TEMPLATE_HEADERS, toCsv } from "@/lib/product-import";
 import { useT } from "@/components/i18n";
 import { ImageInput } from "@/components/image-input";
@@ -243,7 +243,7 @@ export function ProductsClient({
                       <MarginNote p={p} />
                       <span className={cx("text-xs font-semibold tabular-nums", stockTone(p.stock))}>
                         {tr("Stock")} {p.stock}
-                        {perCarton(p.packSize) && p.stock > 0 && <span className="font-normal text-slate-500"> ({formatCartons(p.stock, perCarton(p.packSize))})</span>}
+                        {cartonSize(p.packSize, p.unit) && p.stock > 0 && <span className="font-normal text-slate-500"> ({formatCartons(p.stock, cartonSize(p.packSize, p.unit))})</span>}
                       </span>
                       {p.waiting.length > 0 && <WaitingChip p={p} onClick={() => setShowWaiting(p)} />}
                       {p.featured && <Badge tone="violet">{tr("Featured")}</Badge>}
@@ -316,7 +316,7 @@ export function ProductsClient({
                     </td>
                     <td className={cx("px-2 py-2.5 text-right font-semibold tabular-nums", stockTone(p.stock))}>
                       {p.stock}
-                      {perCarton(p.packSize) && p.stock > 0 && <span className="block text-[11px] font-normal whitespace-nowrap text-slate-500">{formatCartons(p.stock, perCarton(p.packSize))}</span>}
+                      {cartonSize(p.packSize, p.unit) && p.stock > 0 && <span className="block text-[11px] font-normal whitespace-nowrap text-slate-500">{formatCartons(p.stock, cartonSize(p.packSize, p.unit))}</span>}
                       {p.waiting.length > 0 && (
                         <span className="mt-0.5 block">
                           <WaitingChip p={p} onClick={() => setShowWaiting(p)} />
@@ -351,7 +351,11 @@ export function ProductsClient({
           <ProductForm
             product={editing === "new" ? null : editing}
             categories={categories}
-            onDone={() => setEditing(null)}
+            onDone={(message) => {
+              setEditing(null);
+              // Most saves speak for themselves; a product switched to whole cartons says what its stock became.
+              if (message?.startsWith("Sold by the whole carton")) setToast({ id: Date.now(), tone: "ok", text: tr(message) });
+            }}
           />
         )}
       </Modal>
@@ -411,7 +415,7 @@ function StockAdjust({ id, onResult }: { id: string; onResult: (t: ToastMessage)
   );
 }
 
-function ProductForm({ product: p, categories, onDone }: { product: Product | null; categories: string[]; onDone: () => void }) {
+function ProductForm({ product: p, categories, onDone }: { product: Product | null; categories: string[]; onDone: (message?: string) => void }) {
   const tr = useT();
   const [state, form] = useKeptForm(saveProduct);
   const [photo, setPhoto] = useState<string | null>(p?.imageUrl ?? null);
@@ -421,7 +425,7 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
   const [exPrice, setExPrice] = useState(p ? (p.priceCents / 100).toFixed(2) : "");
   const [incPrice, setIncPrice] = useState(p ? withGst(p.priceCents / 100, p.gst !== false) : "");
   useEffect(() => {
-    if (state?.ok) onDone();
+    if (state?.ok) onDone(state.message);
   }, [state, onDone]);
   return (
     <KeptForm form={form} className="grid gap-4 sm:grid-cols-2">
@@ -449,10 +453,9 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
       <Field label={tr("Sold by (unit)")}>
         <input name="unit" defaultValue={p?.unit ?? "carton"} className={inputCls} />
       </Field>
-      <Field label={tr("List price per unit, ex GST ($)")} hint={tr("Customers with their own price see that instead.")}>
+      <Field label={tr("List price per unit, ex GST ($, optional)")} hint={tr("Customers with their own price see that instead. Leave empty and fill in the carton price to sell only by the whole carton.")}>
         <input
           name="price"
-          required
           inputMode="decimal"
           value={exPrice}
           onChange={(e) => {
@@ -500,7 +503,14 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
       >
         <input name="cost" inputMode="decimal" defaultValue={p?.costCents != null ? (p.costCents / 100).toFixed(2) : ""} className={inputCls} />
       </Field>
-      <Field label={tr("Carton price, ex GST ($, optional)")} hint={tr("For products sold by the pack with a carton size. Empty: a pack's price × the packs in a carton. Customers ordering a whole carton pay this, or their own pack price × the packs if that's lower.")}>
+      <Field
+        label={tr("Carton price, ex GST ($, optional)")}
+        hint={
+          exPrice.trim()
+            ? tr("For products sold by the pack with a carton size. Empty: a pack's price × the packs in a carton. Customers ordering a whole carton pay this, or their own pack price × the packs if that's lower.")
+            : tr("No unit price: the product is sold only by the whole carton, at this price. Stock counted in packs becomes whole cartons when you save.")
+        }
+      >
         <input name="cartonPrice" inputMode="decimal" defaultValue={p?.cartonPriceCents != null ? (p.cartonPriceCents / 100).toFixed(2) : ""} placeholder={p && cartonOf(p) ? (cartonOf({ ...p, cartonPriceCents: null })!.price / 100).toFixed(2) : undefined} className={inputCls} />
       </Field>
       <Field label={tr("Carton cost, ex GST ($, optional)")} hint={tr("What a whole carton costs you. Empty: a pack's cost × the packs in a carton.")}>
