@@ -27,6 +27,16 @@ import type { Job, Objective, Problem, RouteEval, Vehicle } from "./vrp/types";
 
 export class UserError extends Error {}
 
+/** A mistake in one field of a form: the form marks that field (by its name) and puts the cursor in it. */
+export class FieldError extends UserError {
+  constructor(
+    message: string,
+    readonly field: string,
+  ) {
+    super(message);
+  }
+}
+
 export async function getSettings(db: DB) {
   const [s] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
   return s;
