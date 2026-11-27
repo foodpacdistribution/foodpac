@@ -14,6 +14,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   headers: async () => [{ source: "/((?!_next/image).*)", headers: securityHeaders }],
+  // The contact form is a section of the home page; /contact is where people look for it.
+  redirects: async () => [{ source: "/contact", destination: "/#contact", permanent: true }],
   // The commit this build is from, in the browser code as well, so an open page can tell when a
   // newer version has gone live (lib/stale-build.ts, /api/version).
   env: { NEXT_PUBLIC_BUILD: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev" },
