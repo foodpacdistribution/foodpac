@@ -110,14 +110,20 @@ export function Modal({
   title,
   children,
   wide,
+  stayOpen,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   wide?: boolean;
+  /** A form being filled in: only its close button (or saving) closes it, not a click outside or Esc. */
+  stayOpen?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // A click outside closes the window only if it also started outside: selecting text in a field
+  // and letting go past the window's edge isn't a click outside.
+  const downOutside = useRef(false);
   // Shown while open and while closing; what it showed last, so closing doesn't blank it first.
   const [shown, setShown] = useState(open);
   const [kept, setKept] = useState({ title, children });
@@ -156,7 +162,7 @@ export function Modal({
   }, [open]);
 
   const dragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPhone() || (e.target as HTMLElement).closest("button")) return;
+    if (stayOpen || !isPhone() || (e.target as HTMLElement).closest("button")) return;
     drag.current = { y: e.clientY, t: performance.now(), dy: 0 };
     e.currentTarget.setPointerCapture(e.pointerId);
     if (ref.current) ref.current.style.transition = "none";
@@ -186,11 +192,18 @@ export function Modal({
         onClose();
       }}
       onCancel={(e) => {
-        // Esc: animate away like the other ways of closing.
+        // Esc: animate away like the other ways of closing (not for a form being filled in).
         e.preventDefault();
-        onClose();
+        if (!stayOpen) onClose();
       }}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => {
+        downOutside.current = e.target === ref.current;
+      }}
+      onClick={(e) => {
+        const outside = e.target === ref.current && downOutside.current;
+        downOutside.current = false;
+        if (outside && !stayOpen) onClose();
+      }}
       className={cx(
         // The animation replays each time showModal() makes the dialog visible. On phones it's a
         // sheet that slides up from the bottom edge, within thumb reach; elsewhere a centred window.

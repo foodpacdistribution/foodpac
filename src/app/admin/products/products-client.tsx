@@ -346,7 +346,7 @@ export function ProductsClient({
           </Card>
         </>
       )}
-      <Modal wide open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? tr("Add product") : tr("Edit product")}>
+      <Modal wide stayOpen open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? tr("Add product") : tr("Edit product")}>
         {editing !== null && (
           <ProductForm
             product={editing === "new" ? null : editing}
