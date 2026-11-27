@@ -43,3 +43,10 @@ describe("carton prices in Chinese", () => {
     expect(translate(zh, "Carton price, ex GST ($, optional)")).toBe("整箱价，不含GST（$，选填）");
   });
 });
+
+describe("selling by the carton or the pack, in Chinese", () => {
+  it("says what the stock became either way", () => {
+    expect(translate(zh, "Sold by the whole carton now: 6 cartons in stock")).toBe("已改为只按整箱卖：库存 6 箱");
+    expect(translate(zh, "Sold by the roll now: 180 roll in stock")).toBe("已改为按 roll 卖：库存 180 roll");
+  });
+});
