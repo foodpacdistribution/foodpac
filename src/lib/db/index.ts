@@ -96,7 +96,19 @@ async function init(): Promise<DB> {
   (await import("node:fs")).mkdirSync(dataDir, { recursive: true });
   const client = new PGlite(dataDir);
   const lite = drizzle(client, { schema });
-  await migrate(lite, { migrationsFolder: "drizzle" });
+  try {
+    await migrate(lite, { migrationsFolder: "drizzle" });
+  } catch (err) {
+    // A damaged data folder (e.g. the dev server killed mid-write) fails on its first query with
+    // just "Aborted()". Newer PGlite versions can't open it either; it holds demo data only.
+    if (/\bAborted\(\)/.test(String((err as { cause?: unknown })?.cause ?? err))) {
+      throw new Error(
+        `The local demo database in ${dataDir} is damaged and can't be opened. Stop the dev server and run \`npm run reset-local\` to start it afresh, or set PGLITE_DIR to a new folder.`,
+        { cause: err },
+      );
+    }
+    throw err;
+  }
   const db = lite as unknown as DB;
   await ensureSettingsRow(db);
   const { seedDemo, seedShopDemo } = await import("./seed");
