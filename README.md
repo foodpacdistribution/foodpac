@@ -45,7 +45,10 @@ Open http://localhost:3000. The first request creates an embedded Postgres datab
 | `john@demo.local` / `demo1234` (also `mia@`, `sam@`) | Driver (open on a phone) |
 | `customer@demo.local` / `demo1234` | Customer (shop + portal) |
 
-To start from scratch: stop the dev server, run `npm run reset-local`, and start it again.
+To start from scratch: stop the dev server, run `npm run reset-local`, and start it again. Do the
+same if pages fail with "The local demo database … is damaged": the folder can no longer be opened
+(it holds demo data only). To keep it for a look later, start with `PGLITE_DIR=.data/pglite-new npm run dev`
+instead, which builds a fresh one beside it.
 
 ## How routes are calculated
 
