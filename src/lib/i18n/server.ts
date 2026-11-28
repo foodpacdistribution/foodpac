@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
+import { siteUrl } from "@/lib/site-url";
 import { isLocale, loadZh, type Locale, LOCALE_COOKIE, translate, URL_LOCALE_HEADER, zhPath } from "./index";
 
 /**
@@ -27,6 +28,15 @@ export const getLocale = cache(async (): Promise<Locale> => {
 export async function languageAlternates(path: string) {
   const zh = (await getUrlLocale()) === "zh";
   return { canonical: zh ? zhPath(path) : path, languages: { "en-AU": path, "zh-CN": zhPath(path), "x-default": path } };
+}
+
+/**
+ * Full addresses in the page's own language, for structured data: on a /zh page every link goes to
+ * its /zh twin, so the Chinese page's breadcrumbs don't send Google to the English pages.
+ */
+export async function pageUrl() {
+  const [zh, base] = [(await getUrlLocale()) === "zh", siteUrl()];
+  return (path: string) => `${base}${zh ? zhPath(path) : path}`;
 }
 
 /** Translator for server code that needs a plain string (metadata, emails…). */

@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/json-ld";
 import { getDb } from "@/lib/db";
 import { listCategories } from "@/lib/shop";
-import { siteUrl } from "@/lib/site-url";
-import { CATEGORIES, categoryHref, categoryInfo, categorySlug, OG_IMAGE, SITE } from "../../../content";
+import { CATEGORIES, categoryHref, categoryInfo, categorySlug, SITE } from "../../../content";
 import ProductsPage from "../../products/page";
-import { getT, languageAlternates } from "@/lib/i18n/server";
+import { getT, languageAlternates, pageUrl } from "@/lib/i18n/server";
+import { shareCard } from "../../../share-card";
 
 // Each category has its own address, title and description, which is what search engines list
 // (and pick sitelinks from). Filters and sorting still go through /products.
@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates,
-    openGraph: { title: `${title} · ${SITE.name}`, description, url: alternates.canonical, images: [OG_IMAGE] },
+    openGraph: await shareCard({ title: `${title} · ${SITE.name}`, description, url: alternates.canonical }),
     ...(stocked ? {} : { robots: { index: false, follow: true } }),
   };
 }
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoryPage({ params, searchParams }: Props) {
   const name = await categoryFor((await params).slug);
   if (!name) notFound();
-  const base = siteUrl();
+  const [url, tr] = await Promise.all([pageUrl(), getT()]);
   return (
     <>
       <JsonLd
@@ -52,9 +52,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           "@context": "https://schema.org",
           "@type": "BreadcrumbList",
           itemListElement: [
-            { "@type": "ListItem", position: 1, name: "Home", item: base },
-            { "@type": "ListItem", position: 2, name: "Products", item: `${base}/products` },
-            { "@type": "ListItem", position: 3, name, item: `${base}${categoryHref(name)}` },
+            { "@type": "ListItem", position: 1, name: tr("Home"), item: url("/") },
+            { "@type": "ListItem", position: 2, name: tr("Products"), item: url("/products") },
+            { "@type": "ListItem", position: 3, name: tr(name), item: url(categoryHref(name)) },
           ],
         }}
       />

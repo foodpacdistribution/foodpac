@@ -3,14 +3,12 @@ import { Archivo, Inter } from "next/font/google";
 import { I18nProvider } from "@/components/i18n";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { siteUrl } from "@/lib/site-url";
+import { SITE_DESCRIPTION } from "./(site)/site-info";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 // Headlines: a plain, sturdy grotesque that reads like carton print rather than a startup landing page.
 const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
-
-const description =
-  "Wholesale food packaging, takeaway containers, cups, cleaning supplies and dry goods for cafés, restaurants and takeaway shops across Brisbane and South East Queensland. Order online at your trade prices and track every delivery.";
 
 // Icons (favicon.ico, icon.png, apple-icon.png) and the link-preview image (opengraph-image.png)
 // are picked up from files in this folder.
@@ -21,7 +19,7 @@ export const maxDuration = 60;
 /** Site-wide title and description, in the page's language (/zh pages are indexed in Chinese). */
 export async function generateMetadata(): Promise<Metadata> {
   const [tr, locale] = await Promise.all([getT(), getLocale()]);
-  const desc = tr(description);
+  const desc = tr(SITE_DESCRIPTION);
   return {
     metadataBase: new URL(siteUrl()),
     title: { default: tr("Foodpac Distribution — Wholesale Food Packaging & Supplies, Brisbane"), template: "%s · Foodpac Distribution" },
@@ -30,7 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
     // Set GOOGLE_SITE_VERIFICATION to the code from Google Search Console ("HTML tag" method).
     ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
     openGraph: { type: "website", siteName: "Foodpac Distribution", locale: locale === "zh" ? "zh_CN" : "en_AU", url: "/", title: "Foodpac Distribution", description: desc },
-    twitter: { card: "summary_large_image", title: "Foodpac Distribution", description: desc },
+    // Title, description and picture come from each page's openGraph (a title set here would
+    // override every page's own, so shared product links all read "Foodpac Distribution").
+    twitter: { card: "summary_large_image" },
   };
 }
 

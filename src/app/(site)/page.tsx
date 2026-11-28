@@ -12,14 +12,17 @@ import { HeroCarousel } from "./hero-carousel";
 import { categoryCounts, stockedCategories } from "./live-categories";
 import { PosterSlide, UploadedPosterSlide } from "./posters";
 import { Contact, HowItWorks } from "./sections";
-import { siteInfo } from "./site-info";
+import { postalAddress, siteInfo, SITE_DESCRIPTION } from "./site-info";
+import { shareCard } from "./share-card";
 import { ProductCard, ProductCount, ProductImage } from "./shop-ui";
 import { T, Tx } from "@/components/i18n";
-import { languageAlternates } from "@/lib/i18n/server";
+import { getT, languageAlternates } from "@/lib/i18n/server";
 import { getShopper } from "./shopper";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { alternates: await languageAlternates("/") };
+  const [alternates, tr] = await Promise.all([languageAlternates("/"), getT()]);
+  // Its own address in the preview (the site-wide one is the English home page's, also on /zh).
+  return { alternates, openGraph: await shareCard({ title: SITE.name, description: tr(SITE_DESCRIPTION), url: alternates.canonical }) };
 }
 
 export default async function HomePage() {
@@ -92,7 +95,7 @@ export default async function HomePage() {
         ],
         knowsLanguage: ["en", "zh"],
         openingHours: site.openingHours,
-        ...(address ? { address: { "@type": "PostalAddress", streetAddress: address, addressRegion: "QLD", addressCountry: "AU" } } : {}),
+        ...(address ? { address: postalAddress(address) } : {}),
         ...(depot ? { geo: { "@type": "GeoCoordinates", latitude: depot.lat, longitude: depot.lng } } : {}),
         ...(site.phone ? { telephone: site.phone } : {}),
         ...(site.email ? { email: site.email } : {}),

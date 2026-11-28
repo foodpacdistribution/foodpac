@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { canSeePrices, countCatalog, listCatalog, type Sort, SORTS } from "@/lib/shop";
-import { categoryHref, categoryInfo, OG_IMAGE, SITE } from "../../content";
+import { categoryHref, categoryInfo, SITE } from "../../content";
 import { ProductCard } from "../../shop-ui";
 import { CatalogView, ProductGrid, SortSelect, ViewToggle } from "../../catalog-view";
 import { type CatalogLayout, VIEW_COOKIE } from "../../catalog-layout";
@@ -12,6 +12,7 @@ import { cookies } from "next/headers";
 import { T } from "@/components/i18n";
 import { getT, languageAlternates } from "@/lib/i18n/server";
 import { getShopper } from "../../shopper";
+import { shareCard } from "../../share-card";
 
 type Search = { q?: string; category?: string; sort?: string; stock?: string; show?: string };
 
@@ -30,7 +31,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     title: tr("All products"),
     description,
     alternates,
-    openGraph: { title: `${tr("All products")} · Foodpac Distribution`, description, url: alternates.canonical, images: [OG_IMAGE] },
+    openGraph: await shareCard({ title: `${tr("All products")} · ${SITE.name}`, description, url: alternates.canonical }),
   };
 }
 
