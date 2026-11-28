@@ -21,6 +21,10 @@ export const SITE = {
 
 export type SiteInfo = typeof SITE;
 
+/** The site-wide description (search results, link previews), translated on /zh pages. */
+export const SITE_DESCRIPTION =
+  "Wholesale food packaging, takeaway containers, cups, cleaning supplies and dry goods for cafés, restaurants and takeaway shops across Brisbane and South East Queensland. Order online at your trade prices and track every delivery.";
+
 /**
  * The site's link-preview picture (app/opengraph-image.png). A page that sets its own `openGraph`
  * replaces the site-wide one, picture included, so pages without a picture of their own name this.
@@ -40,4 +44,14 @@ export function siteInfo(s: { contactPhone: string; contactEmail: string; contac
     // The machine-readable hours only match the written-in ones; custom hours are left out for Google.
     openingHours: hours === SITE.hours ? SITE.openingHours : [],
   };
+}
+
+/**
+ * An Australian address as schema.org wants it: "81 Pentex St, Salisbury QLD 4107" becomes street,
+ * suburb, state and postcode, so Google can match it to the map. Anything else stays one line.
+ */
+export function postalAddress(address: string) {
+  const m = address.trim().match(/^(.+?),\s*([^,]+?)\s+(QLD|NSW|VIC|SA|WA|TAS|NT|ACT)\s+(\d{4})(?:,?\s*Australia)?$/i);
+  if (!m) return { "@type": "PostalAddress", streetAddress: address.trim(), addressRegion: "QLD", addressCountry: "AU" };
+  return { "@type": "PostalAddress", streetAddress: m[1].trim(), addressLocality: m[2].trim(), addressRegion: m[3].toUpperCase(), postalCode: m[4], addressCountry: "AU" };
 }

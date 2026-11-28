@@ -9,8 +9,9 @@ import { aud } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { siteUrl } from "@/lib/site-url";
 import { formatMinutesClock, todayIn } from "@/lib/time";
-import { OG_IMAGE, SITE } from "../content";
+import { SITE } from "../content";
 import { weekdays } from "../weekdays";
+import { shareCard } from "../share-card";
 
 /**
  * Where and when we deliver (/delivery, /zh/delivery): the days, cut-off and fees from Settings,
@@ -29,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
     { name: SITE.name, area: tr(SITE.serviceArea) },
   );
   const alternates = await languageAlternates("/delivery");
-  return { title, description, alternates, openGraph: { title: `${title} · ${SITE.name}`, description, url: alternates.canonical, images: [OG_IMAGE] } };
+  return { title, description, alternates, openGraph: await shareCard({ title: `${title} · ${SITE.name}`, description, url: alternates.canonical }) };
 }
 
 export default async function DeliveryPage() {

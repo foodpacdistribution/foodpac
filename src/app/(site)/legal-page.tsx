@@ -4,7 +4,8 @@ import { getDb } from "@/lib/db";
 import { getLocale, languageAlternates } from "@/lib/i18n/server";
 import { getSettings } from "@/lib/planning";
 import { LEGAL, LEGAL_PATH, LEGAL_UPDATED, type LegalKey } from "./legal-content";
-import { OG_IMAGE, SITE, siteInfo } from "./site-info";
+import { SITE, siteInfo } from "./site-info";
+import { shareCard } from "./share-card";
 
 export async function legalMetadata(key: LegalKey): Promise<Metadata> {
   const doc = LEGAL[key][await getLocale()];
@@ -13,7 +14,7 @@ export async function legalMetadata(key: LegalKey): Promise<Metadata> {
     title: doc.title,
     description: doc.description,
     alternates,
-    openGraph: { title: `${doc.title} · ${SITE.name}`, description: doc.description, url: alternates.canonical, images: [OG_IMAGE] },
+    openGraph: await shareCard({ title: `${doc.title} · ${SITE.name}`, description: doc.description, url: alternates.canonical }),
   };
 }
 

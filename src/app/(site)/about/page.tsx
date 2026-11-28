@@ -8,9 +8,10 @@ import { getSettings } from "@/lib/planning";
 import { listCategories } from "@/lib/shop";
 import { siteUrl } from "@/lib/site-url";
 import { formatMinutesClock } from "@/lib/time";
-import { CATEGORIES, categoryHref, OG_IMAGE, SITE, STEPS } from "../content";
+import { CATEGORIES, categoryHref, SITE, STEPS } from "../content";
 import { siteInfo } from "../site-info";
 import { weekdays } from "../weekdays";
+import { shareCard } from "../share-card";
 
 /**
  * Who Foodpac is, what it supplies, where and when it delivers, and how ordering works, in plain
@@ -30,7 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: tr("About us"),
     description,
     alternates,
-    openGraph: { title: `${tr("About us")} · ${SITE.name}`, description, url: alternates.canonical, images: [OG_IMAGE] },
+    openGraph: await shareCard({ title: `${tr("About us")} · ${SITE.name}`, description, url: alternates.canonical }),
   };
 }
 

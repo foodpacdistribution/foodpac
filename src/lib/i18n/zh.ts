@@ -163,6 +163,7 @@ export const ZH: Record<string, string> = {
   "Open a free trade account for your café, restaurant or takeaway: your own trade prices, order online any time, and planned weekday delivery across South East Queensland.": "为您的咖啡馆、餐厅或外卖店免费开通批发账户:专属批发价,随时在线下单,工作日按计划配送,覆盖昆士兰东南部。",
   "We couldn't find that page": "找不到这个页面",
   "The link may be old or mistyped. Everything we stock is in the shop.": "链接可能已过期或输入有误。我们所有的商品都在商城里。",
+  "Home": "首页",
   "Home page": "首页",
   "{n} address(es) could not be found.": "有 {n} 个地址找不到。",
   "{n} could only be placed approximately.": "有 {n} 个只能定位到大致位置。",

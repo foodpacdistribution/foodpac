@@ -7,6 +7,7 @@ import { T } from "@/components/i18n";
 import { getT, languageAlternates } from "@/lib/i18n/server";
 import { getDb } from "@/lib/db";
 import { readLeaveBehindRef } from "@/lib/leave-behind";
+import { shareCard } from "../share-card";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tr = await getT();
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: tr("Open a trade account"),
     description,
     alternates,
-    openGraph: { title: `${tr("Open a trade account")} · Foodpac Distribution`, description, url: alternates.canonical },
+    openGraph: await shareCard({ title: `${tr("Open a trade account")} · Foodpac Distribution`, description, url: alternates.canonical }),
   };
 }
 

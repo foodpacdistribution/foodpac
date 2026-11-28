@@ -14,8 +14,9 @@ import { FavouriteButton } from "../../favourite-button";
 import { CartonPriceLine, Price, ProductCard, ProductImage, StockLabel } from "../../shop-ui";
 import { cx } from "@/components/ui";
 import { T, Tx } from "@/components/i18n";
-import { getT, languageAlternates } from "@/lib/i18n/server";
+import { getT, languageAlternates, pageUrl } from "@/lib/i18n/server";
 import { getShopper } from "../../shopper";
+import { shareCard } from "../../share-card";
 
 export async function generateMetadata({ params }: { params: Promise<{ sku: string }> }): Promise<Metadata> {
   const { sku } = await params;
@@ -33,11 +34,12 @@ export async function generateMetadata({ params }: { params: Promise<{ sku: stri
       unit: tr(p.unit),
       area: tr(SITE.serviceArea),
     });
+  const alternates = await languageAlternates(`/products/${encodeURIComponent(p.sku)}`);
   return {
     title: pack ? `${p.name} · ${pack}` : p.name,
     description,
-    alternates: await languageAlternates(`/products/${encodeURIComponent(p.sku)}`),
-    openGraph: { title: p.name, description, images: [p.hasImage ? productImageUrl(p) : OG_IMAGE] },
+    alternates,
+    openGraph: await shareCard({ title: p.name, description, url: alternates.canonical, images: [p.hasImage ? productImageUrl(p) : OG_IMAGE] }),
   };
 }
 
@@ -50,6 +52,8 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
   const related = (await listCatalog(db, shopper, { category: p.category, limit: 5, inStockFirst: true })).filter((x) => x.id !== p.id).slice(0, 4);
 
   const base = siteUrl();
+  const [url, tr] = await Promise.all([pageUrl(), getT()]);
+  const self = url(`/products/${encodeURIComponent(p.sku)}`);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -60,9 +64,9 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
             {
               "@type": "BreadcrumbList",
               itemListElement: [
-                { "@type": "ListItem", position: 1, name: "Home", item: base },
-                { "@type": "ListItem", position: 2, name: p.category, item: `${base}${categoryHref(p.category)}` },
-                { "@type": "ListItem", position: 3, name: p.name, item: `${base}/products/${encodeURIComponent(p.sku)}` },
+                { "@type": "ListItem", position: 1, name: tr("Home"), item: url("/") },
+                { "@type": "ListItem", position: 2, name: tr(p.category), item: url(categoryHref(p.category)) },
+                { "@type": "ListItem", position: 3, name: p.name, item: self },
               ],
             },
             // Not marked up as a Product: Google requires a Product to carry a public price (an
@@ -71,8 +75,8 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
             // markup that the page doesn't show is a price mismatch. The page itself, with its photo:
             {
               "@type": "WebPage",
-              "@id": `${base}/products/${encodeURIComponent(p.sku)}`,
-              url: `${base}/products/${encodeURIComponent(p.sku)}`,
+              "@id": self,
+              url: self,
               name: p.name,
               ...(p.description.trim() ? { description: p.description.trim() } : {}),
               ...(p.hasImage ? { primaryImageOfPage: { "@type": "ImageObject", url: `${base}${productImageUrl(p)}` } } : {}),
