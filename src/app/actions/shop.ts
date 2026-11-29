@@ -15,10 +15,10 @@ import { accountRequested, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { getSettings, UserError } from "@/lib/planning";
 import { canSeePrices, cancelOrder, getCart, placeOrder, quote } from "@/lib/shop";
-import { refundOrExpire } from "@/lib/payments";
+import { openCardSession, refundOrExpire } from "@/lib/payments";
 import { readUnsubscribeToken } from "@/lib/restock";
 import { readLeaveBehindRef } from "@/lib/leave-behind";
-import { createCheckoutSession, stripeEnabled } from "@/lib/stripe";
+import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
 import { geocodeOrderIds } from "@/lib/sync";
 import { locateCustomersLater } from "@/lib/customer-locations";
 import { inputToMinutes } from "@/lib/time";
@@ -327,11 +327,9 @@ export async function checkout(_prev: unknown, form: FormData) {
     revalidatePath("/admin/sales");
 
     if (so.paymentMethod === "card" && so.paymentStatus !== "paid") {
-      const h = await headers();
-      const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
-      const session = await createCheckoutSession({ id: so.id, number: so.number, totalCents: so.totalCents - so.creditAppliedCents, email: customer.email ?? user.email }, origin);
-      await db.update(salesOrders).set({ stripeSessionId: session.id }).where(eq(salesOrders.id, so.id));
-      redirect(session.url);
+      // Opened now either way, so its 30-minute expiry releases the stock if the customer walks away.
+      const session = await openCardSession(so, customer.email ?? user.email, await requestOrigin());
+      redirect(stripeEmbedded() ? `/checkout/pay?order=${so.id}` : session.url!);
     }
     // Redirect from the action: re-rendering /checkout with the now-empty cart would bounce to /cart.
     redirect(`/checkout/done?order=${so.id}`);
@@ -434,24 +432,44 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
   });
 }
 
-/** Starts a fresh Stripe Checkout for a card order that's still waiting for payment. */
+/** Where a card order that's still waiting for payment gets paid: our payment page, or Stripe's. */
 export async function payPendingOrder(salesOrderId: string) {
   return attempt<{ redirect: string }>(async () => {
-    const { user, customer } = await assertCustomer();
-    if (!stripeEnabled()) throw new UserError("Card payments aren't available right now.");
-    const db = await getDb();
-    const [so] = await db
-      .select()
-      .from(salesOrders)
-      .where(and(eq(salesOrders.id, salesOrderId), eq(salesOrders.customerId, customer.id)))
-      .limit(1);
-    if (!so || so.status !== "pending" || so.paymentMethod !== "card" || so.paymentStatus === "paid") throw new UserError("This order doesn't need paying.");
-    const h = await headers();
-    const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
-    const session = await createCheckoutSession({ id: so.id, number: so.number, totalCents: so.totalCents - so.creditAppliedCents, email: customer.email ?? user.email }, origin);
-    await db.update(salesOrders).set({ stripeSessionId: session.id }).where(eq(salesOrders.id, so.id));
-    return { data: { redirect: session.url } };
+    const { user, customer, so } = await payableOrder(salesOrderId);
+    if (stripeEmbedded()) return { data: { redirect: `/checkout/pay?order=${so.id}` } };
+    const session = await openCardSession(so, customer.email ?? user.email, await requestOrigin());
+    return { data: { redirect: session.url! } };
   });
+}
+
+/** The payment page's card form: the client secret of the order's open Stripe Checkout. */
+export async function cardCheckoutSecret(salesOrderId: string) {
+  return attempt<{ clientSecret: string; sessionId: string }>(async () => {
+    if (!stripeEmbedded()) throw new UserError("Card payments aren't available right now.");
+    const { user, customer, so } = await payableOrder(salesOrderId);
+    const session = await openCardSession(so, customer.email ?? user.email, await requestOrigin());
+    if (!session.client_secret) throw new Error(`Stripe session ${session.id} has no client secret`);
+    return { data: { clientSecret: session.client_secret, sessionId: session.id } };
+  });
+}
+
+/** The signed-in customer's own card order, still waiting for payment. */
+async function payableOrder(salesOrderId: string) {
+  const { user, customer } = await assertCustomer();
+  if (!stripeEnabled()) throw new UserError("Card payments aren't available right now.");
+  const db = await getDb();
+  const [so] = await db
+    .select()
+    .from(salesOrders)
+    .where(and(eq(salesOrders.id, salesOrderId), eq(salesOrders.customerId, customer.id)))
+    .limit(1);
+  if (!so || so.status !== "pending" || so.paymentMethod !== "card" || so.paymentStatus === "paid") throw new UserError("This order doesn't need paying.");
+  return { user, customer, so };
+}
+
+async function requestOrigin() {
+  const h = await headers();
+  return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
 }
 
 /** Customers keep their own contact details up to date. The business name stays with staff, since orders are matched on it. */

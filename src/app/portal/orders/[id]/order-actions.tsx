@@ -28,7 +28,11 @@ export function OrderActions({ id, canCancel, canPay }: { id: string; canCancel:
           onClick={() =>
             start(async () => {
               const r = await payPendingOrder(id);
-              if (r.ok && r.data) window.location.href = r.data.redirect;
+              // Our own payment page opens in place; Stripe's hosted page is another site.
+              if (r.ok && r.data) {
+                if (r.data.redirect.startsWith("/")) router.push(r.data.redirect);
+                else window.location.href = r.data.redirect;
+              }
               else if (!r.ok) setToast({ id: Date.now(), text: r.error, tone: "warn" });
             })
           }

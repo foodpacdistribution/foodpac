@@ -14,7 +14,7 @@ import { todayIn } from "@/lib/time";
 import { lastOrder } from "@/app/portal/orders/data";
 import { RepeatOrder } from "@/app/portal/repeat-order";
 import { ProductCard, ProductImage } from "../shop-ui";
-import { CartQty } from "./cart-line";
+import { CartLineRow, CartQty } from "./cart-line";
 import { RollingAmount } from "../cart-badge";
 import { T, Tx } from "@/components/i18n";
 
@@ -80,7 +80,7 @@ export default async function CartPage() {
           <section className="border-y border-leaf-950/10">
             {lines.map((l) => (
               // Phones: photo and name on the first line, quantity and line total under the name.
-              <div key={l.id} className="grid grid-cols-[4.5rem_1fr] items-center gap-x-4 gap-y-3 border-b border-leaf-950/8 py-5 last:border-0 sm:flex sm:gap-x-5">
+              <CartLineRow key={l.id} className="border-b border-leaf-950/8 last:border-0" innerClassName="grid grid-cols-[4.5rem_1fr] items-center gap-x-4 gap-y-3 py-5 sm:flex sm:gap-x-5">
                 <Link href={`/products/${encodeURIComponent(l.sku)}`} className="shrink-0 overflow-hidden rounded-lg">
                   <ProductImage p={l} sizes="80px" className="size-[4.5rem] sm:size-20" />
                 </Link>
@@ -106,7 +106,7 @@ export default async function CartPage() {
                   <CartQty productId={l.id} qty={l.qty} minQty={l.minQty} unit={l.unit} per={l.per} byCarton={l.byCarton} />
                   <p className="text-right font-semibold tabular-nums sm:w-24">{aud(l.lineCents)}</p>
                 </div>
-              </div>
+              </CartLineRow>
             ))}
           </section>
           <aside className="h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-36">

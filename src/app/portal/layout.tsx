@@ -52,7 +52,10 @@ export default async function PortalLayout({ children }: { children: React.React
         </div>
       )}
       <main className="print-plain mx-auto w-full max-w-5xl px-4 py-6">
-        <ViewTransition>{children}</ViewTransition>
+        {/* Crossfade between pages only: live refreshes and saves update in place, without a flash. */}
+        <ViewTransition update={{ nav: "auto", default: "none" }} default="none">
+          {children}
+        </ViewTransition>
       </main>
       <LiveRefresh scope="customer" />
     </div>

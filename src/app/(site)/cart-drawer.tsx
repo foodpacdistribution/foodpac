@@ -9,7 +9,7 @@ import { useT } from "@/components/i18n";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { aud } from "@/lib/money";
-import { CartQty } from "./cart/cart-line";
+import { CartLineRow, CartQty } from "./cart/cart-line";
 import { RollingAmount } from "./cart-badge";
 import { ProductImage } from "./shop-ui";
 
@@ -104,9 +104,10 @@ export function CartDrawer() {
             </Link>
           </div>
         ) : (
-          <ul className={cx("divide-y divide-leaf-950/8 px-5 transition-opacity", loading && "opacity-70")}>
+          // No dimming while it reloads after a change: the line already shows the new amount.
+          <ul className="divide-y divide-leaf-950/8 px-5">
             {cart.lines.map((l) => (
-              <li key={l.id} className="flex gap-4 py-5">
+              <CartLineRow as="li" key={l.id} innerClassName="flex gap-4 py-5">
                 <Link href={`/products/${encodeURIComponent(l.sku)}`} className="shrink-0 overflow-hidden rounded-lg">
                   <ProductImage p={{ ...l, imageAt: new Date(l.imageAt) }} sizes="64px" className="size-16" />
                 </Link>
@@ -130,7 +131,7 @@ export function CartDrawer() {
                     <CartQty productId={l.id} qty={l.qty} minQty={l.minQty} unit={l.unit} per={l.per} byCarton={l.byCarton} onChanged={load} />
                   </div>
                 </div>
-              </li>
+              </CartLineRow>
             ))}
           </ul>
         )}
