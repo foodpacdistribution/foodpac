@@ -6,6 +6,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const stripeEnabled = () => !!process.env.STRIPE_SECRET_KEY;
 
+/**
+ * With the publishable key as well, the card form is shown on our own page (/checkout/pay,
+ * Stripe's embedded Checkout) instead of sending the customer off to checkout.stripe.com.
+ */
+export const stripeEmbedded = () => stripeEnabled() && !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+
 async function stripe<T>(path: string, params?: Record<string, string>, method: "GET" | "POST" = "POST"): Promise<T> {
   const res = await fetch(`https://api.stripe.com/v1/${path}`, {
     method,
@@ -18,10 +24,22 @@ async function stripe<T>(path: string, params?: Record<string, string>, method: 
   return json as T;
 }
 
-export type StripeSession = { id: string; url: string; payment_status: "paid" | "unpaid" | "no_payment_required"; payment_intent: string | null; metadata: Record<string, string> };
+export type StripeSession = {
+  id: string;
+  status: "open" | "complete" | "expired";
+  ui_mode: "hosted_page" | "embedded_page" | "elements" | "form";
+  /** Hosted page only. */
+  url: string | null;
+  /** Embedded form only: what the browser mounts it with. */
+  client_secret: string | null;
+  expires_at: number;
+  payment_status: "paid" | "unpaid" | "no_payment_required";
+  payment_intent: string | null;
+  metadata: Record<string, string>;
+};
 
 /** One Checkout line for the whole order (the itemised breakdown lives on our invoice), so Stripe charges exactly our total. */
-export async function createCheckoutSession(o: { id: string; number: string; totalCents: number; email: string | null }, origin: string) {
+export async function createCheckoutSession(o: { id: string; number: string; totalCents: number; email: string | null; locale?: "en" | "zh" }, origin: string) {
   const params: Record<string, string> = {
     mode: "payment",
     "line_items[0][quantity]": "1",
@@ -31,12 +49,24 @@ export async function createCheckoutSession(o: { id: string; number: string; tot
     client_reference_id: o.id,
     "metadata[sales_order_id]": o.id,
     "payment_intent_data[metadata][sales_order_id]": o.id,
-    success_url: `${origin}/checkout/done?order=${o.id}&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/checkout/done?order=${o.id}&cancelled=1`,
+    ...(stripeEmbedded()
+      ? {
+          ui_mode: "embedded_page",
+          // Cards finish on our page (the form calls onComplete); only payment methods that have
+          // to leave for their bank come back through return_url.
+          redirect_on_completion: "if_required",
+          return_url: `${origin}/checkout/done?order=${o.id}&session_id={CHECKOUT_SESSION_ID}`,
+        }
+      : {
+          success_url: `${origin}/checkout/done?order=${o.id}&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${origin}/checkout/done?order=${o.id}&cancelled=1`,
+        }),
     // Unpaid sessions expire after 30 minutes and the reserved stock is released (webhook).
     expires_at: String(Math.floor(Date.now() / 1000) + 31 * 60),
   };
   if (o.email) params.customer_email = o.email;
+  // The card form in the language the customer reads the site in.
+  if (o.locale) params.locale = o.locale;
   return stripe<StripeSession>("checkout/sessions", params);
 }
 

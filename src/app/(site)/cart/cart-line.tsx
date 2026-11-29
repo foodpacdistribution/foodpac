@@ -1,15 +1,42 @@
 "use client";
 
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { useTransition } from "react";
+import { createContext, use, useOptimistic, useTransition } from "react";
 import { setCartQty } from "@/app/actions/shop";
-import { cx, Spinner } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { SellBy } from "../sell-by";
+
+/** Lets a line's Remove button fold the whole line away at once (called inside its save). */
+const Folding = createContext<((gone: boolean) => void) | null>(null);
+
+/**
+ * One line of the cart (page or panel). Taking it out folds it away straight away, rather than
+ * leaving it there until the cart has been saved and reloaded.
+ */
+export function CartLineRow({ as: Tag = "div", className, innerClassName, children }: { as?: "div" | "li"; className?: string; innerClassName?: string; children: React.ReactNode }) {
+  // Optimistic: folded while the removal is being saved; it comes back by itself if that fails.
+  const [gone, setGone] = useOptimistic(false);
+  return (
+    <Folding value={setGone}>
+      <Tag
+        aria-hidden={gone || undefined}
+        className={cx("grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]", gone ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]", className)}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className={innerClassName}>{children}</div>
+        </div>
+      </Tag>
+    </Folding>
+  );
+}
 
 /**
  * Quantity on a cart line: whole cartons when `byCarton`, otherwise units. Products with a carton
  * size can switch between the two, keeping about the same amount of goods.
+ *
+ * The new number shows at once and is saved behind it, so taps don't wait on the server (and
+ * nothing flickers to a spinner); if saving fails, it goes back to what's saved.
  */
 export function CartQty({
   productId,
@@ -26,40 +53,44 @@ export function CartQty({
   unit: string;
   per: number | null;
   byCarton: boolean;
-  /** After the change is saved (the cart panel reloads its lines). */
-  onChanged?: () => void;
+  /** After the change is saved (the cart panel reloads its lines). Awaited, so the new number stays up until the reloaded line has it. */
+  onChanged?: () => void | Promise<void>;
 }) {
   const tr = useT();
-  const [pending, start] = useTransition();
-  const set = (n: number, carton = byCarton) =>
+  const fold = use(Folding);
+  const [, start] = useTransition();
+  const [shown, show] = useOptimistic({ qty, byCarton });
+  const set = (n: number, carton = shown.byCarton) =>
     start(async () => {
+      show({ qty: n, byCarton: carton });
+      if (n === 0) fold?.(true);
       await setCartQty(productId, n, carton);
-      onChanged?.();
+      await onChanged?.();
     });
-  const least = byCarton ? 1 : minQty;
+  const least = shown.byCarton ? 1 : minQty;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {per && (
         <SellBy
           unit={unit}
           per={per}
-          byCarton={byCarton}
+          byCarton={shown.byCarton}
           onChange={(c) => {
-            if (c === byCarton || pending) return;
-            set(c ? Math.max(1, Math.round(qty / per)) : Math.max(minQty, qty * per), c);
+            if (c === shown.byCarton) return;
+            set(c ? Math.max(1, Math.round(shown.qty / per)) : Math.max(minQty, shown.qty * per), c);
           }}
         />
       )}
-      <div className={cx("flex h-9 items-center rounded-md border border-leaf-950/15 bg-white", pending && "opacity-60")}>
-        <button type="button" aria-label={tr("Less")} disabled={pending || qty <= least} onClick={() => set(qty - 1)} className="grid size-9 place-items-center disabled:opacity-30">
+      <div className="flex h-9 items-center rounded-md border border-leaf-950/15 bg-white">
+        <button type="button" aria-label={tr("Less")} disabled={shown.qty <= least} onClick={() => set(shown.qty - 1)} className="grid size-9 place-items-center disabled:opacity-30">
           <Minus className="size-3.5" />
         </button>
-        <span className="w-8 text-center text-sm font-semibold tabular-nums">{pending ? <Spinner className="size-3" /> : qty}</span>
-        <button type="button" aria-label={tr("More")} disabled={pending} onClick={() => set(qty + 1)} className="grid size-9 place-items-center">
+        <span className="w-8 text-center text-sm font-semibold tabular-nums">{shown.qty}</span>
+        <button type="button" aria-label={tr("More")} onClick={() => set(shown.qty + 1)} className="grid size-9 place-items-center">
           <Plus className="size-3.5" />
         </button>
       </div>
-      <button type="button" aria-label={tr("Remove")} disabled={pending} onClick={() => set(0)} className="grid size-9 place-items-center rounded-md text-leaf-900/40 hover:bg-red-50 hover:text-red-600">
+      <button type="button" aria-label={tr("Remove")} onClick={() => set(0)} className="grid size-9 place-items-center rounded-md text-leaf-900/40 hover:bg-red-50 hover:text-red-600">
         <Trash2 className="size-4" />
       </button>
     </div>

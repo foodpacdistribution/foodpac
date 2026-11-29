@@ -18,8 +18,9 @@ export async function POST(req: Request) {
     if (session.payment_status === "paid") await markCardPaid(db, orderId);
   } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
     const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, orderId)).limit(1);
-    // Only release the stock if the order never got paid (and is still waiting for it).
-    if (so && so.status === "pending" && so.paymentStatus === "unpaid") {
+    // Only release the stock if the order never got paid (and is still waiting for it), and only
+    // for its current checkout: an older one closed when the customer started paying again doesn't count.
+    if (so && so.status === "pending" && so.paymentStatus === "unpaid" && so.stripeSessionId === session.id) {
       await cancelOrder(db, orderId);
       await db.update(salesOrders).set({ paymentStatus: "failed" }).where(eq(salesOrders.id, orderId));
     }

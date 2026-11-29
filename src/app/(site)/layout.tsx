@@ -88,9 +88,10 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       </header>
 
 
-      {/* On a link click the new page rises in as the old one fades (other updates just crossfade);
-          the header and footer stay put. Links carry the "nav" type (components/link.tsx). */}
-      <ViewTransition update={{ nav: "page-nav", default: "auto" }}>
+      {/* On a link click the new page rises in as the old one fades; the header and footer stay put.
+          Links carry the "nav" type (components/link.tsx). Anything else (the page refreshing after
+          a cart change, a filter) just updates in place: a crossfade there made the page flash. */}
+      <ViewTransition update={{ nav: "page-nav", default: "none" }} default="none">
         <div className="flex-1">{children}</div>
       </ViewTransition>
 

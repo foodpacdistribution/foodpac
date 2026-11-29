@@ -3346,6 +3346,12 @@ export const ZH: Record<string, string> = {
   "Current password: the starting password we gave you.": "当前密码：就是我们给您的初始密码。",
   "Choose a password that's different from the starting one.": "新密码不能和初始密码一样。",
   "Choose your own password first: Profile → Password.": "请先设置您自己的密码：个人资料 → 密码。",
+  // On-site card payment page
+  "Card details go straight to Stripe over an encrypted connection. We never see or store them.": "卡号经加密直接发送给 Stripe，我们不会看到或保存您的卡信息。",
+  "Your items are held for 30 minutes while you pay.": "付款期间为您保留商品 30 分钟。",
+  "The card form didn't load. Check your connection and try again.": "付款表单没有加载成功。请检查网络后重试。",
+  "Loading the card form…": "正在加载付款表单…",
+  "{n} × carton ({units} {unit})": "{n} 箱（{units} {unit}）",
 };
 
 /** Messages with a variable part. */

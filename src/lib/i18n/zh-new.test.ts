@@ -50,3 +50,10 @@ describe("selling by the carton or the pack, in Chinese", () => {
     expect(translate(zh, "Sold by the roll now: 180 roll in stock")).toBe("已改为按 roll 卖：库存 180 roll");
   });
 });
+
+describe("the on-site card payment page in Chinese", () => {
+  it("translates the notes and the carton line", () => {
+    expect(translate(zh, "Your items are held for 30 minutes while you pay.")).toBe("付款期间为您保留商品 30 分钟。");
+    expect(translate(zh, "{n} × carton ({units} {unit})", { n: 2, units: 40, unit: "packet" })).toBe("2 箱（40 packet）");
+  });
+});

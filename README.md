@@ -17,7 +17,7 @@ Order, payment, warehouse, delivery and proof-of-delivery status are stored sepa
 
 - **Prices** are worked out on the server for the signed-in customer: their own price (Back office → Customers → Price list) or the list price. Guests and unapproved accounts see no prices. Prices are ex GST; GST (10%) applies to taxable lines and the delivery fee.
 - **Stock** is reserved with a conditional update when the order is placed (no overselling) and returned when an order is cancelled or an unpaid card checkout expires (30 min).
-- **Payment methods:** card (Stripe Checkout, only when `STRIPE_SECRET_KEY` is set), bank transfer, and pay by invoice for customers with invoice terms (Net 7/14/30) within their credit limit.
+- **Payment methods:** card (Stripe Checkout, only when `STRIPE_SECRET_KEY` is set; with `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` too, the card form is on our own page at `/checkout/pay` instead of Stripe's), bank transfer, and pay by invoice for customers with invoice terms (Net 7/14/30) within their credit limit.
 - **Checkout** checks delivery days and the order cut-off (Settings → Online shop), the minimum order and the free-delivery threshold. A double-click can't place the order twice (idempotency key).
 - **Customers** can register themselves at `/register`; staff approve them under Customers. Orders imported or synced for a customer's name or phone are linked to their account automatically.
 - **Customer tracking** shows the van live only for the last leg to that customer (never other customers' stops), plus the photo, signature, recipient and how far from the address the driver confirmed delivery.
