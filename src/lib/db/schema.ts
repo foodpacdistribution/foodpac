@@ -82,6 +82,8 @@ export const settings = pgTable("settings", {
   salesMinMarginPct: integer("sales_min_margin_pct").notNull().default(15),
   /** Price match: the price suggested is this many percent under the competitor's (0 = match it). */
   priceMatchBeatPct: real("price_match_beat_pct").notNull().default(0),
+  /** The Xero account sales go to, in the invoice export (lib/xero). 200 is Sales in Xero's standard chart of accounts. */
+  xeroAccount: text("xero_account").notNull().default("200"),
 });
 
 export const depots = pgTable("depots", {
@@ -848,6 +850,8 @@ export const salesOrders = pgTable(
     /** Last time the final invoice was emailed to the customer, and to which address. */
     invoiceSentAt: timestamp("invoice_sent_at", { withTimezone: true }),
     invoiceSentTo: text("invoice_sent_to"),
+    /** When the invoice went into a Xero export file, or was marked as already in Xero. Before `invoicedAt` = finalised again since. */
+    xeroExportedAt: timestamp("xero_exported_at", { withTimezone: true }),
     /** Store credit used to pay part (or all) of this order. Amount due = total − this. */
     creditAppliedCents: integer("credit_applied_cents").notNull().default(0),
     /**

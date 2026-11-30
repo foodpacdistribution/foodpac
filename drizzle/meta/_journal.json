@@ -351,6 +351,13 @@
       "when": 1796003728036,
       "tag": "0049_sales_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796007251892,
+      "tag": "0050_xero_export",
+      "breakpoints": true
     }
   ]
 }
