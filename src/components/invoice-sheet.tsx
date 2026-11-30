@@ -1,7 +1,8 @@
 import type { SiteInfo } from "@/app/(site)/site-info";
 import { prettyDate } from "@/lib/dates";
 import type { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { aud, GST_RATE, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
+import { invoiceFigures } from "@/lib/invoice-figures";
+import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { asSold } from "@/lib/stock-units";
 import { Logo } from "./brand";
 import { PrintButton } from "./print-button";
@@ -69,12 +70,10 @@ export function InvoicePaper({
   const proforma = so.invoiceStatus === "proforma";
   const cancelled = so.status === "cancelled";
   const title = cancelled ? "Cancelled invoice" : proforma ? "Proforma invoice" : "Invoice";
-  const dueCents = cancelled || so.paymentStatus !== "unpaid" ? 0 : so.totalCents - so.creditAppliedCents;
   const due = so.dueDate ? prettyDate(so.dueDate, { day: "numeric", month: "long", year: "numeric" }) : "On receipt";
   const contact = [site.phone, site.email].filter(Boolean).join(" · ");
-  const lines = items.map((it) => ({ it, sold: asSold(it), taxCents: it.gst ? Math.round(it.lineCents * GST_RATE) : 0 }));
+  const { lines, totals } = invoiceFigures(so, items);
   const totalQty = lines.reduce((t, l) => t + l.sold.qty, 0);
-  const gstFreeCents = 0;
 
   const facts: [string, React.ReactNode][] = [
     ["Invoice #", <span key="n" className="font-semibold">{so.number}</span>],
@@ -84,13 +83,6 @@ export function InvoicePaper({
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
     ["Delivery method", "Delivery"],
     ["Delivery terms", prettyDate(so.deliveryDate, { weekday: "short", day: "numeric", month: "short", year: "numeric" })],
-  ];
-  const totals: [string, number, boolean?][] = [
-    ["Sub Total", so.subtotalCents],
-    ["GST (10%)", so.gstCents],
-    ["GST Free (0%)", gstFreeCents],
-    ["Additional Charges", so.deliveryFeeCents],
-    ["Discount On Total Price", 0],
   ];
   const label = "text-[10.5px] font-semibold tracking-wide text-neutral-500 uppercase";
   const th = "py-2 px-1.5 text-[10.5px] font-semibold tracking-wide text-neutral-600 uppercase";
@@ -222,28 +214,15 @@ export function InvoicePaper({
 
         <div className="keep mt-4 flex justify-end">
           <dl className="w-[88mm] max-w-full text-[12.5px]">
-            {totals.map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-4 px-2 py-[3px] text-neutral-700">
-                <dt>{k}</dt>
-                <dd className="tabular-nums">{money(v)}</dd>
+            {totals.map((t) => (
+              <div
+                key={t.label}
+                className={t.strong ? "mt-1.5 flex justify-between gap-4 border-t border-neutral-300 px-2 pt-2 text-[15px] font-semibold" : "flex justify-between gap-4 px-2 py-[3px] text-neutral-700"}
+              >
+                <dt>{t.label}</dt>
+                <dd className="tabular-nums">{t.strong ? aud(t.cents) : t.cents < 0 ? `−${money(-t.cents)}` : money(t.cents)}</dd>
               </div>
             ))}
-            <div className="mt-1.5 flex justify-between gap-4 border-t border-neutral-300 px-2 pt-2 text-[15px] font-semibold">
-              <dt>Invoice Amount</dt>
-              <dd className="tabular-nums">{aud(so.totalCents)}</dd>
-            </div>
-            {so.creditAppliedCents > 0 && (
-              <div className="flex justify-between gap-4 px-2 py-[3px] text-neutral-700">
-                <dt>Paid with store credit</dt>
-                <dd className="tabular-nums">−{aud(so.creditAppliedCents)}</dd>
-              </div>
-            )}
-            {!cancelled && (
-              <div className="mt-1 flex justify-between gap-4 px-2 py-1 text-[15px] font-semibold">
-                <dt>{so.paymentStatus === "paid" ? "Amount Due (paid in full)" : "Amount Due"}</dt>
-                <dd className="tabular-nums">{aud(dueCents)}</dd>
-              </div>
-            )}
           </dl>
         </div>
 

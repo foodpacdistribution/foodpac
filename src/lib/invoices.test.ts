@@ -106,6 +106,9 @@ describe("emailing the final invoice", () => {
     expect(body.html).toContain("Statement of account");
     expect(body.html).toContain("(this invoice)");
     expect(body.text).toMatch(/Total owing \$/);
+    // The invoice itself is attached.
+    expect(body.attachments.map((a: { filename: string }) => a.filename)).toEqual([`Invoice ${so.number}.pdf`]);
+    expect(Buffer.from(body.attachments[0].content, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     expect(await get(so.id)).toMatchObject({ invoiceSentTo: "accounts@lucky.test" });
     expect((await get(so.id)).invoiceSentAt).toBeInstanceOf(Date);
   });

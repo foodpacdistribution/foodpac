@@ -26,7 +26,7 @@ export const officeEmail = () => process.env.OFFICE_EMAIL?.trim() || null;
 export const DEFAULT_FROM = "Foodpac Distribution <orders@foodpacdistribution.com.au>";
 const from = () => process.env.EMAIL_FROM?.trim() || DEFAULT_FROM;
 
-export type Email = { to: string | string[]; subject: string; html: string; text: string; replyTo?: string };
+export type Email = { to: string | string[]; subject: string; html: string; text: string; replyTo?: string; attachments?: { filename: string; content: Buffer }[] };
 
 /** Turns Resend's refusal into words staff can act on. */
 export function explainResendError(status: number, message: string) {
@@ -49,8 +49,16 @@ export async function sendEmailResult(msg: Email): Promise<{ ok: true; id: strin
     const res = await fetch(RESEND_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: from(), to: msg.to, subject: msg.subject, html: msg.html, text: msg.text, ...(msg.replyTo ? { reply_to: msg.replyTo } : {}) }),
-      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({
+        from: from(),
+        to: msg.to,
+        subject: msg.subject,
+        html: msg.html,
+        text: msg.text,
+        ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+        ...(msg.attachments?.length ? { attachments: msg.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) } : {}),
+      }),
+      signal: AbortSignal.timeout(msg.attachments?.length ? 30_000 : 10_000),
     });
     const body = await res.text();
     if (!res.ok) {

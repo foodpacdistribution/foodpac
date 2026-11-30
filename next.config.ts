@@ -23,7 +23,10 @@ const nextConfig: NextConfig = {
   // behind it), which phones feel most. The code already follows its rules (react-hooks lint).
   reactCompiler: true,
   // Embedded Postgres (WASM) for local dev must not be bundled.
-  serverExternalPackages: ["@electric-sql/pglite"],
+  // pdfkit reads its own font files from disk.
+  serverExternalPackages: ["@electric-sql/pglite", "pdfkit"],
+  // Read at run time by lib/invoice-pdf.ts (emailed invoices).
+  outputFileTracingIncludes: { "/admin/sales/**": ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"] },
   images: {
     // Only our own logo files, product photos and home page posters are optimised (no query strings).
     localPatterns: [

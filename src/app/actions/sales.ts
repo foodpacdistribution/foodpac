@@ -19,6 +19,7 @@ import { inputToMinutes, todayIn } from "@/lib/time";
 import { prettyDate } from "@/lib/dates";
 import { refundOrExpire } from "@/lib/payments";
 import { getSettings, UserError } from "@/lib/planning";
+import { reportError } from "@/lib/report-error";
 import { cancelOrder, confirmOrder, deliveryDates } from "@/lib/shop";
 import { pruneEmptyRoutes } from "@/lib/shipments";
 import { fillWaiting, returnStock } from "@/lib/stock-allocation";
@@ -80,6 +81,65 @@ export async function emailSaleInvoice(id: string) {
     if (!r.sent) throw new UserError(r.reason);
     revalidate(id);
     return { message: `Invoice ${so.number} emailed to ${r.to}` };
+  });
+}
+
+/** What happened to each order of a batch: how many went through, and why the others didn't. */
+export type BatchResult = { done: number; failed: { number: string; reason: string }[] };
+
+/** One step over several orders: an order that can't is reported and doesn't stop the rest. */
+async function each(ids: string[], step: (db: DB, so: typeof salesOrders.$inferSelect) => Promise<void>): Promise<BatchResult> {
+  const db = await getDb();
+  const rows = await db.select().from(salesOrders).where(inArray(salesOrders.id, ids));
+  const place = new Map(ids.map((id, i) => [id, i]));
+  rows.sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0));
+  const result: BatchResult = { done: 0, failed: [] };
+  for (const so of rows) {
+    try {
+      await step(db, so);
+      result.done++;
+      revalidatePath(`/portal/orders/${so.id}`);
+    } catch (err) {
+      if (!(err instanceof UserError)) {
+        console.error(err);
+        await reportError(err, { area: "Invoices", detail: `Order ${so.number}` });
+      }
+      result.failed.push({ number: so.number, reason: err instanceof UserError ? err.message : "Something went wrong. Please try again." });
+    }
+  }
+  revalidate();
+  return result;
+}
+
+/** Makes several proformas final at once. Ones that can't be (not confirmed yet, cancelled) are reported. */
+export async function finaliseMany(ids: string[]) {
+  return attempt<BatchResult>(async () => {
+    await assertUser(STAFF);
+    return { data: await each(ids.slice(0, 200), async (db, so) => void (await finaliseInvoice(db, so.id))) };
+  });
+}
+
+/** How many invoices emailMany takes: the list sends a few at a time, so it can show progress. */
+const EMAILS_PER_CALL = 5;
+
+/**
+ * Emails several final invoices, never one that has already been emailed (the order's own page
+ * sends those again), so a batch that's retried doesn't write to a customer twice.
+ */
+export async function emailMany(ids: string[]) {
+  return attempt<BatchResult>(async () => {
+    await assertUser(STAFF);
+    let first = true;
+    return {
+      data: await each(ids.slice(0, EMAILS_PER_CALL), async (db, so) => {
+        if (so.invoiceSentAt) return;
+        // Resend takes two emails a second.
+        if (!first) await new Promise((r) => setTimeout(r, 600));
+        first = false;
+        const r = await sendInvoice(db, so.id);
+        if (!r.sent) throw new UserError(r.reason);
+      }),
+    };
   });
 }
 
