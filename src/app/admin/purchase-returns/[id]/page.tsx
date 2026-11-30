@@ -17,6 +17,7 @@ import { GRN_STATUS, money, PAY_METHOD_LABEL, qtyText, RESOLUTION_LABEL, RETURN_
 import { refundPosition } from "@/lib/purchasing/returns";
 import { todayIn } from "@/lib/time";
 import { DispatchForm, ReturnButtons, SupplierResponseForm } from "./return-steps";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Purchase Return" };
 
@@ -44,7 +45,7 @@ export default async function PurchaseReturnPage({ params }: { params: Promise<{
     refundPosition(db, id),
   ]);
   const who = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   const today = todayIn(s.timezone);
   const answered = r.supplierStatus !== "pending";
   const accepted = r.supplierStatus === "accepted" || r.supplierStatus === "partially_accepted";

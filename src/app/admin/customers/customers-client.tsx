@@ -50,8 +50,11 @@ export function CustomersClient({
   customers,
   isAdmin,
   sales,
+  startFilter,
 }: {
   customers: Customer[];
+  /** The filter to open with, from the page address. */
+  startFilter?: string;
   isAdmin: boolean;
   /** Sales staff: open accounts and edit customers, terms and credit included; not the account code, switching customers off or importing. */
   sales?: boolean;
@@ -64,7 +67,7 @@ export function CustomersClient({
   const [staging, setStaging] = useState<Customer | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>(() => FILTERS.find(([f]) => f === startFilter)?.[0] ?? "all");
   const deferredQ = useDeferredValue(q);
   // Hundreds of customers: draw them a page at a time, starting again when the search changes.
   const [limit, setLimit] = useState(PAGE);
@@ -79,7 +82,7 @@ export function CustomersClient({
     return customers.filter(
       (c) =>
         (filter === "all" ||
-          (filter === "approval" && !c.approved) ||
+          (filter === "approval" && !c.approved && c.active) ||
           (filter === "portal" && !!c.login) ||
           (filter === "unpaid" && c.unpaidCents > 0) ||
           (filter === "inactive" && !c.active)) &&
@@ -88,7 +91,7 @@ export function CustomersClient({
   }, [customers, deferredQ, filter]);
   const counts = {
     all: customers.length,
-    approval: customers.filter((c) => !c.approved).length,
+    approval: customers.filter((c) => !c.approved && c.active).length,
     portal: customers.filter((c) => c.login).length,
     unpaid: customers.filter((c) => c.unpaidCents > 0).length,
     inactive: customers.filter((c) => !c.active).length,

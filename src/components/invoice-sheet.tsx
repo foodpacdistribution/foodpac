@@ -5,6 +5,7 @@ import { invoiceFigures } from "@/lib/invoice-figures";
 import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { asSold } from "@/lib/stock-units";
 import { Logo } from "./brand";
+import { T } from "./i18n";
 import { PrintButton } from "./print-button";
 
 /**
@@ -287,7 +288,7 @@ export function InvoiceSheet(props: InvoiceProps) {
   return (
     <div className="invoice-page">
       <div className="no-print mx-auto mb-4 flex w-full max-w-[210mm] items-center justify-between gap-3">
-        <p className="text-xs text-leaf-900/60">A4 · choose “Save as PDF” in the print window for a PDF copy.</p>
+        <p className="text-xs text-leaf-900/60"><T>{"A4 · choose “Save as PDF” in the print window for a PDF copy."}</T></p>
         <PrintButton className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-leaf-700 px-4 text-sm font-semibold text-white" label="Print / save PDF" />
       </div>
       <InvoicePaper {...props} />

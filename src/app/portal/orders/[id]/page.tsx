@@ -17,6 +17,7 @@ import { StageBadge, StageSteps } from "../../stage";
 import { OrderActions } from "./order-actions";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -38,7 +39,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
   ]);
   const d = so.deliveryOrderId ? delivery.get(so.deliveryOrderId) : null;
   const canCancel = so.status !== "cancelled" && so.fulfilment === "new" && (!d || d.stage === "received" || d.stage === "scheduled");
-  const placed = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" }).format(so.createdAt);
+  const placed = (await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" })).format(so.createdAt);
 
   return (
     <>
@@ -52,12 +53,12 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
         <OrderActions id={so.id} canCancel={canCancel} canPay={so.status === "pending" && so.paymentMethod === "card" && so.paymentStatus !== "paid" && stripeEnabled()} />
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
         <Status label={<T>{"Order"}</T>}>
           <OrderPill s={so.status} />
         </Status>
         <Status label={<T>{"Payment"}</T>}>
-          <PaymentPill s={so.paymentStatus} />
+          {isPartPaid(so) ? <Pill tone="amber"><T>{"Part paid"}</T></Pill> : <PaymentPill s={so.paymentStatus} />}
         </Status>
         <Status label={<T>{"Warehouse"}</T>}>{so.status === "cancelled" ? <Pill tone="slate">—</Pill> : <WarehousePill s={so.fulfilment} />}</Status>
         <Status label={<T>{"Delivery"}</T>}>{d ? <StageBadge stage={d.stage} /> : <Pill tone="slate">{so.status === "cancelled" ? "—" : <T>{"Waiting"}</T>}</Pill>}</Status>
@@ -161,7 +162,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
 
 function Status({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 px-4 py-3">
+    <div className="rounded-2xl bg-white/70 px-3.5 py-2.5 ring-1 ring-leaf-950/8 sm:px-4 sm:py-3">
       <p className="text-[11px] font-semibold uppercase tracking-wider text-leaf-900/45">{<Tx>{label}</Tx>}</p>
       <div className="mt-1.5">{children}</div>
     </div>

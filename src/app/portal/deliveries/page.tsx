@@ -12,6 +12,7 @@ import { listPortalOrders } from "@/lib/portal";
 import { formatClock, todayIn } from "@/lib/time";
 import { StageBadge, StageSteps } from "../stage";
 import { T, Tx } from "@/components/i18n";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Deliveries" };
 
@@ -26,7 +27,7 @@ export default async function PortalDeliveries() {
 
   const current = rows.filter((o) => o.deliveryDate >= today && o.stage !== "delivered" && o.stage !== "failed");
   const past = rows.filter((o) => !current.includes(o));
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, hour: "numeric", minute: "2-digit" });
+  const fmt = await dateFormat({ timeZone: s.timezone, hour: "numeric", minute: "2-digit" });
 
   return (
     <>
@@ -77,7 +78,7 @@ function Section({ title, empty, children }: { title: React.ReactNode; empty: st
   return (
     <section className="mt-8">
       <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-leaf-900/50">{<Tx>{title}</Tx>}</h2>
-      <div className="mt-3 space-y-3">{children.length ? children : <p className="text-sm text-leaf-900/50">{empty}</p>}</div>
+      <div className="mt-3 space-y-3">{children.length ? children : <p className="text-sm text-leaf-900/50"><T>{empty}</T></p>}</div>
     </section>
   );
 }

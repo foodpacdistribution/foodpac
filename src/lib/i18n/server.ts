@@ -45,3 +45,10 @@ export async function getT() {
   const dict = locale === "zh" ? await loadZh() : null;
   return (text: string, vars?: Record<string, string | number>) => translate(dict, text, vars);
 }
+
+/** Formats moments ("6 Dec 2026, 2:44 pm") for the page being shown, in its language. */
+export async function dateFormat(opts: Intl.DateTimeFormatOptions) {
+  const tr = await getT();
+  const f = new Intl.DateTimeFormat("en-AU", opts);
+  return { format: (d: Date) => tr(f.format(d)) };
+}

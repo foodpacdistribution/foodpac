@@ -8,7 +8,8 @@ import { dueSql } from "@/lib/sale-payments";
 
 export const metadata: Metadata = { title: "Customers" };
 
-export default async function CustomersPage() {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { filter } = await searchParams;
   // Sales staff see the customers too, without changing them.
   const me = await requireUser(PIPELINE);
   const db = await getDb();
@@ -31,6 +32,7 @@ export default async function CustomersPage() {
     <CustomersClient
       isAdmin={me.role === "admin"}
       sales={me.role === "sales"}
+      startFilter={typeof filter === "string" ? filter : undefined}
       customers={rows.map((c) => ({
         ...c,
         createdAt: undefined,

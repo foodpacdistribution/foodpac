@@ -10,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { customerReturns, type CustomerReturnStatus, customers, salesOrders } from "@/lib/db/schema";
 import { money } from "@/lib/purchasing/labels";
 import { getSettings } from "@/lib/planning";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Customer Returns" };
 
@@ -35,7 +36,7 @@ export default async function CustomerReturnsPage({ searchParams }: { searchPara
       .limit(300),
     getSettings(db),
   ]);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
 
   return (
     <>

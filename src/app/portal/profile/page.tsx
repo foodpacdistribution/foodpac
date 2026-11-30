@@ -30,12 +30,12 @@ export default async function ProfilePage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
-        <span className="grid size-14 place-items-center rounded-2xl bg-leaf-700 font-display text-xl font-semibold text-white">{initials(c.name)}</span>
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-leaf-700 font-display text-xl font-semibold text-white">{initials(c.name)}</span>
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight">{c.name}</h1>
           <p className="text-sm text-leaf-900/60">
             <T>{"Customer code"}</T> <span className="font-mono font-semibold text-leaf-950">{c.code}</span> · {c.approved ? <T>{"Approved trade account"}</T> : <T>{"Waiting for approval"}</T>} · <T>{PAYMENT_TERMS_LABEL[c.paymentTerms]}</T>
-            {c.creditLimitCents !== null && ` · credit limit ${aud(c.creditLimitCents)}`}
+            {c.creditLimitCents !== null && <> · <T vars={{ amount: aud(c.creditLimitCents) }}>{"credit limit {amount}"}</T></>}
           </p>
         </div>
       </div>

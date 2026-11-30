@@ -10,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { customerCreditAccounts, customerCreditTransactions, customers, users } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
 import { money, toCents } from "@/lib/purchasing/labels";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Store Credit" };
 
@@ -31,7 +32,7 @@ export default async function CustomerCreditPage() {
       .limit(100),
     getSettings(db),
   ]);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   const outstanding = accounts.reduce((t, r) => t + toCents(r.a.balance), 0) / 100;
   const holders = accounts.filter((r) => r.a.balance > 0);
 

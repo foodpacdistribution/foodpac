@@ -13,6 +13,7 @@ import { CreditHistory } from "@/components/credit-history";
 import { creditAccount, creditHistory } from "@/lib/credit";
 import { money } from "@/lib/purchasing/labels";
 import { T, Tx } from "@/components/i18n";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -30,17 +31,26 @@ export default async function InvoicesPage() {
     .orderBy(desc(salesOrders.createdAt))
     .limit(200);
   const [credit, creditRows] = await Promise.all([creditAccount(db, c.id), creditHistory(db, c.id, 100)]);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
   const unpaid = rows.filter((r) => r.paymentStatus === "unpaid");
   // Store credit used and payments received come off what's owed.
   const due = amountDue;
   const owing = unpaid.reduce((t, r) => t + due(r), 0);
   const overdue = unpaid.filter((r) => r.dueDate && r.dueDate < today);
 
+  const statusPill = (r: (typeof rows)[number]) =>
+    r.paymentStatus === "unpaid" && r.dueDate && r.dueDate < today ? (
+      <Pill tone="red"><T>{"Overdue"}</T></Pill>
+    ) : isPartPaid(r) ? (
+      <Pill tone="amber"><T>{"Part paid"}</T></Pill>
+    ) : (
+      <PaymentPill s={r.paymentStatus} />
+    );
+
   return (
     <>
       <h1 className="font-display text-2xl font-semibold tracking-tight"><T>{"Invoices & payments"}</T></h1>
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <Stat label={<T>{"Owing"}</T>} value={aud(owing)} hint={`${unpaid.length} unpaid invoice${unpaid.length === 1 ? "" : "s"}`} />
         <Stat label={<T>{"Overdue"}</T>} value={aud(overdue.reduce((t, r) => t + due(r), 0))} hint={overdue.length ? `${overdue.length} past due` : "Nothing overdue"} warn={overdue.length > 0} />
         <Stat
@@ -60,7 +70,38 @@ export default async function InvoicesPage() {
           <CreditHistory staff={false} rows={creditRows.map((t) => ({ ...t, by: null, when: fmt.format(t.createdAt) }))} />
         </section>
       )}
-      <div className="mt-5 overflow-x-auto rounded-2xl bg-white/70 ring-1 ring-leaf-950/8">
+      {/* Phones: one row per invoice, with the amount and status in view (the table needs sideways scrolling). */}
+      <ul className="mt-5 divide-y divide-leaf-950/8 overflow-hidden rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 sm:hidden">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <Link href={`/portal/orders/${r.id}/invoice`} className="flex items-start justify-between gap-3 px-4 py-3">
+              <span className="min-w-0">
+                <span className="block font-semibold text-leaf-700">{r.number}</span>
+                <span className="block text-xs text-leaf-900/55">
+                  <Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt), { day: "numeric", month: "short", year: "numeric" })}</Tx>
+                  {r.invoiceStatus === "proforma" && <> · <T>{"Proforma"}</T></>}
+                </span>
+                {r.dueDate && r.paymentStatus === "unpaid" && (
+                  <span className="block text-xs text-leaf-900/55">
+                    <T>{"Due"}</T> <Tx>{prettyDate(r.dueDate, { day: "numeric", month: "short", year: "numeric" })}</Tx>
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block font-semibold tabular-nums">{aud(r.totalCents)}</span>
+                {isPartPaid(r) && (
+                  <span className="block text-xs text-leaf-900/55">
+                    <T vars={{ amount: aud(due(r)) }}>{"{amount} to pay"}</T>
+                  </span>
+                )}
+                <span className="mt-1 block">{statusPill(r)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+        {!rows.length && <li className="px-4 py-10 text-center text-sm text-leaf-900/50"><T>{"No invoices yet."}</T></li>}
+      </ul>
+      <div className="mt-5 hidden overflow-x-auto rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 sm:block">
         <table className="w-full min-w-[560px] text-sm">
           <thead className="bg-leaf-50/60 text-left text-xs text-leaf-900/60">
             <tr>
@@ -79,14 +120,14 @@ export default async function InvoicesPage() {
                     {r.number}
                   </Link>
                   <span className="block text-xs text-leaf-900/50">
-                    {<Tx>{prettyDate((r.invoicedAt ?? r.createdAt).toISOString().slice(0, 10))}</Tx>}
+                    {<Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt))}</Tx>}
                     {r.invoiceStatus === "proforma" && <>{" · "}<T>{"Proforma"}</T></>}
                   </span>
                 </td>
                 <td className="px-2 py-3 text-leaf-900/70"><Tx>{PAYMENT_METHOD_LABEL[r.paymentMethod]}</Tx></td>
-                <td className="px-2 py-3 text-leaf-900/70">{r.dueDate ? prettyDate(r.dueDate) : "—"}</td>
+                <td className="px-2 py-3 text-leaf-900/70">{r.dueDate ? <Tx>{prettyDate(r.dueDate)}</Tx> : "—"}</td>
                 <td className="px-2 py-3">
-                  {r.paymentStatus === "unpaid" && r.dueDate && r.dueDate < today ? <Pill tone="red"><T>{"Overdue"}</T></Pill> : <PaymentPill s={r.paymentStatus} />}
+                  {statusPill(r)}
                 </td>
                 <td className="px-4 py-3 text-right font-medium tabular-nums">
                   {aud(r.totalCents)}

@@ -7,6 +7,7 @@ import { movements, stockOverview } from "@/lib/purchasing/inventory";
 import { MOVEMENT_LABEL } from "@/lib/purchasing/labels";
 import { getSettings } from "@/lib/planning";
 import { InventoryClient } from "./inventory-client";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Inventory" };
 
@@ -18,7 +19,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const type = sp.type && sp.type in MOVEMENT_LABEL ? (sp.type as MovementType) : undefined;
   const db = await getDb();
   const [stock, ledger, s] = await Promise.all([stockOverview(db), tab === "ledger" ? movements(db, { productId, type }) : Promise.resolve([]), getSettings(db)]);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   return (
     <InventoryClient
       tab={tab}

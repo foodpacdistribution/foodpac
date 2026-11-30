@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, gte, lte, ne, or, sql } from "drizzle-orm";
-import { Boxes, CheckCircle2, Circle, Clock, Map as MapIcon, Package, PackageCheck, PackageX, Radio, ShoppingBag, TriangleAlert, Truck, Upload } from "lucide-react";
+import { Boxes, CheckCircle2, Circle, Clock, FileSpreadsheet, FileText, Inbox, Mail, Map as MapIcon, Package, PackageCheck, PackageX, Radio, Scale, ShoppingBag, TriangleAlert, Truck, Upload, UserCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { DeliveryMap, type MapStop } from "@/components/map";
@@ -23,6 +23,7 @@ import { intlLocale } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/server";
 import { needsAttention } from "@/lib/orders";
 import { missedDelivery } from "@/lib/staff-orders";
+import { officeTodo } from "@/lib/office-todo";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -36,7 +37,7 @@ export default async function DashboardPage() {
   await restoreDeliveries(db, s.timezone);
   // Everything that doesn't need the plan goes in one batch: each extra round trip to the
   // database is felt on every visit.
-  const [view, dayOrders, depotList, newSales, upcoming, events, low, missed] = await Promise.all([
+  const [view, dayOrders, depotList, newSales, upcoming, events, low, missed, todo] = await Promise.all([
     getPlanView(db, today),
     db.select().from(orders).where(and(eq(orders.deliveryDate, today), ne(orders.source, "quick_route"))),
     getDepots(db),
@@ -80,6 +81,7 @@ export default async function DashboardPage() {
       .where(missedDelivery(today))
       .orderBy(asc(salesOrders.deliveryDate), asc(salesOrders.number))
       .limit(5),
+    officeTodo(db, today),
   ]);
   // How many units customers are waiting for, per running-low product.
   const [live, waitingRows] = await Promise.all([
@@ -154,6 +156,17 @@ export default async function DashboardPage() {
     })),
   );
 
+  // The office's own work, most pressing first; only what there is to do is shown.
+  const office: { n: number; label: string; href: string; icon: typeof Upload; urgent?: boolean; note?: string }[] = [
+    { n: todo.overdue, label: "Overdue invoices", href: "/admin/sales?view=overdue", icon: TriangleAlert, urgent: true, note: aud(todo.overdueCents) },
+    { n: todo.approvals, label: "Accounts to approve", href: "/admin/customers?filter=approval", icon: UserCheck, urgent: true },
+    { n: todo.enquiries, label: "New enquiries", href: "/admin/enquiries", icon: Inbox, urgent: true },
+    { n: todo.priceMatches, label: "Price matches to approve", href: "/admin/price-matches", icon: Scale, urgent: true },
+    { n: todo.toInvoice, label: "Delivered, to invoice", href: "/admin/sales?view=delivered", icon: FileText },
+    { n: todo.toEmail, label: "Invoices to email", href: "/admin/sales?view=email", icon: Mail },
+    { n: todo.toXero, label: "Invoices for Xero", href: "/admin/xero", icon: FileSpreadsheet },
+  ].filter((x) => x.n > 0);
+
   return (
     <>
       <PageHeader
@@ -201,6 +214,24 @@ export default async function DashboardPage() {
           hint={activeDrivers ? `${activeDrivers} driver(s) on the road` : <T>{plan ? "Planned finish" : "No plan yet"}</T>}
         />
       </div>
+
+      {office.length > 0 && (
+        <section aria-label="Office to-do" className="mt-4">
+          <h2 className="mb-2 text-sm font-semibold text-slate-900"><T>{"For the office"}</T></h2>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+            {office.map((x) => (
+              <Link key={x.label} href={x.href} className={cx("flex items-center gap-3 rounded-xl border bg-white px-3 py-2.5 shadow-card transition-colors", x.urgent ? "border-red-200 hover:bg-red-50/60" : "border-line hover:bg-slate-50")}>
+                <x.icon className={cx("size-4 shrink-0", x.urgent ? "text-red-600" : "text-blue-600")} />
+                <span className="min-w-0 flex-1 text-sm leading-tight text-slate-800">
+                  <T>{x.label}</T>
+                  {x.note && <span className="block text-xs text-slate-500 tabular-nums">{x.note}</span>}
+                </span>
+                <span className={cx("text-lg font-semibold tabular-nums", x.urgent ? "text-red-700" : "text-slate-900")}>{x.n}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0 space-y-4">
