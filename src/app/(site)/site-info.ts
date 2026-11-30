@@ -15,8 +15,8 @@ export const SITE = {
   openingHours: ["Mo-Fr 06:00-16:00"],
   /** The business's other official pages (Google Business Profile, Facebook, Instagram, LinkedIn…), for Google's knowledge panel. */
   sameAs: [] as string[],
-  /** Printed on tax invoices. Required in Australia once you're registered for GST. */
-  abn: "",
+  /** Printed on tax invoices and shown on the website and emails. An ABN set in Settings replaces it. */
+  abn: "76 691 771 730",
 };
 
 export type SiteInfo = typeof SITE;

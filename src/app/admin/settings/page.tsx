@@ -23,6 +23,7 @@ import { T } from "@/components/i18n";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Card, CardHeader } from "@/components/ui";
 import { isTheme, THEME_COOKIE } from "@/lib/theme";
+import { SITE } from "@/app/(site)/site-info";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -65,7 +66,7 @@ export default async function SettingsPage() {
           <ThemeSwitch current={isTheme(saved) ? saved : "light"} />
         </div>
       </Card>
-      <BusinessDetailsCard contactPhone={s.contactPhone} contactEmail={s.contactEmail} contactAddress={s.contactAddress} abn={s.abn} openingHours={s.openingHours} />
+      <BusinessDetailsCard contactPhone={s.contactPhone} contactEmail={s.contactEmail} contactAddress={s.contactAddress} abn={s.abn || SITE.abn} openingHours={s.openingHours} />
       <EmailCard sender={senderAddress()} office={officeEmail()} domain={emailDomain} keyHasExtra={resendKeyHasExtra()} myEmail={me.email} />
       <ShopSettingsCard
         deliveryFeeCents={s.deliveryFeeCents}

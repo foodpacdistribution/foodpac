@@ -41,7 +41,8 @@ ${ranges}
 
 ## Contact
 - Hours: ${site.hours}
-${site.phone ? `- Phone: ${site.phone}\n` : ""}${site.email ? `- Email: ${site.email}\n` : ""}${site.address ? `- Address: ${site.address}\n` : ""}- Contact form: ${base}/#contact
+${site.phone ? `- Phone: ${site.phone}\n` : ""}${site.email ? `- Email: ${site.email}\n` : ""}${site.address ? `- Address: ${site.address}\n` : ""}- Company: ${site.legalName}${site.abn ? `, ABN ${site.abn}` : ""}
+- Contact form: ${base}/#contact
 
 ## Pages
 - [About us](${base}/about) · [关于我们 (中文)](${base}/zh/about)

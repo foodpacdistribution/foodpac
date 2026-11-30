@@ -213,7 +213,7 @@ ${opts.body}${button}
 ${opts.footer ? `<p style="margin:26px 0 0;font-size:13px;color:${C.muted}">${opts.footer}</p>` : ""}
 </td></tr>
 <tr><td style="background:${C.green};border-radius:0 0 18px 18px;padding:22px 32px;font-family:${FONT};font-size:12px;line-height:1.7;color:#c9d8ce">
-<strong style="color:#ffffff;font-size:13px">${esc(site.name)}</strong><br>
+<strong style="color:#ffffff;font-size:13px">${esc(site.legalName)}</strong>${site.abn ? ` &nbsp;·&nbsp; ABN ${esc(site.abn)}` : ""}<br>
 ${esc(site.tagline)} Serving ${esc(site.serviceArea)} &nbsp;·&nbsp; ${esc(site.hours)}<br>
 ${contact ? `${contact}<br>` : ""}<a href="${esc(base)}" style="color:#ffffff;text-decoration:underline">${esc(base.replace(/^https?:\/\//, ""))}</a>
 </td></tr>

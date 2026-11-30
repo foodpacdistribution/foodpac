@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { SITE } from "@/app/(site)/content";
+import { siteInfo } from "@/app/(site)/site-info";
 import { Logo } from "@/components/brand";
 import { PrintButton } from "@/components/print-button";
 import { btn } from "@/components/ui";
@@ -43,6 +43,7 @@ export default async function DocketPage({ params }: { params: Promise<{ id: str
       .where(eq(routeStops.routeId, id))
       .orderBy(asc(routeStops.seq)),
   ]);
+  const site = siteInfo(s);
   const depot = depotFor(depotList, driver.depotId);
   const orderIds = stops.map((x) => x.order.id);
   const items = orderIds.length
@@ -69,7 +70,8 @@ export default async function DocketPage({ params }: { params: Promise<{ id: str
             <Logo className="h-14" />
             <div>
               <p className="text-xl font-bold tracking-tight"><T>{"Shipment docket"}</T></p>
-              <p className="text-slate-600">{SITE.name}</p>
+              <p className="text-slate-600">{site.legalName}</p>
+              {site.abn && <p className="text-xs text-slate-500">ABN {site.abn}</p>}
             </div>
           </div>
           <div className="text-right">
