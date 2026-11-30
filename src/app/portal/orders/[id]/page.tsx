@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { aud, PAYMENT_METHOD_LABEL } from "@/lib/money";
+import { amountDue, aud, isPartPaid, PAYMENT_METHOD_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { deliveryStatuses } from "@/lib/portal";
 import { stripeEnabled } from "@/lib/stripe";
@@ -120,6 +120,8 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
             <Row label={<T>{"GST"}</T>} value={aud(so.gstCents)} />
             <Row label={<T>{"Total"}</T>} value={aud(so.totalCents)} strong />
             {so.creditAppliedCents > 0 && <Row label={<T>{"Paid with store credit"}</T>} value={`−${aud(so.creditAppliedCents)}`} />}
+            {so.paidCents > 0 && <Row label={<T>{"Payments received"}</T>} value={`−${aud(so.paidCents)}`} />}
+            {isPartPaid(so) && <Row label={<T>{"Amount due"}</T>} value={aud(amountDue(so))} strong />}
           </dl>
         </section>
         <section className="space-y-4">

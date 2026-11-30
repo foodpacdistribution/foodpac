@@ -4,6 +4,7 @@ import type { DB } from "./db";
 import { customers, deliveryEvents, deliveryProofs, products, salesOrderItems, salesOrders } from "./db/schema";
 import { productImageUrl } from "./product-image";
 import { UserError } from "./planning";
+import { dueSql } from "./sale-payments";
 
 // An order's invoice starts as a proforma: staff can still change lines, prices and delivery.
 // Finalising it makes it the tax invoice (issued that day) and locks the order. Only a final
@@ -61,7 +62,7 @@ export async function reopenInvoice(db: DB, salesOrderId: string) {
 /** A customer's open (final, unpaid) invoices, oldest first, with what's owing and overdue. */
 export async function accountStatement(db: DB, customerId: string, today: string) {
   const open = await db
-    .select({ id: salesOrders.id, number: salesOrders.number, invoicedAt: salesOrders.invoicedAt, dueDate: salesOrders.dueDate, totalCents: sql<number>`(${salesOrders.totalCents} - ${salesOrders.creditAppliedCents})::int` })
+    .select({ id: salesOrders.id, number: salesOrders.number, invoicedAt: salesOrders.invoicedAt, dueDate: salesOrders.dueDate, totalCents: sql<number>`(${dueSql})::int` })
     .from(salesOrders)
     .where(
       and(

@@ -8,6 +8,7 @@ import { aud } from "./money";
 import { overdueReminder } from "./notify";
 import { getSettings } from "./planning";
 import { todayIn } from "./time";
+import { dueSql } from "./sale-payments";
 
 // Account customers (invoice now, pay later) with invoices past their due date are reminded by
 // email: when an invoice first falls overdue, then once a week while anything is still overdue.
@@ -26,7 +27,7 @@ export async function customersOverdue(db: DB, today: string) {
       id: customers.id,
       name: customers.name,
       remindedOn: customers.overdueRemindedOn,
-      overdueCents: sql<number>`sum(${salesOrders.totalCents} - ${salesOrders.creditAppliedCents})::int`,
+      overdueCents: sql<number>`sum(${dueSql})::int`,
       invoices: sql<number>`count(*)::int`,
       oldestDue: sql<string>`min(${salesOrders.dueDate})::text`,
     })

@@ -18,6 +18,7 @@ import {
 import { goodsKey } from "./goods-photos";
 import { customerVisitList } from "./visit-log";
 import { OUTCOMES } from "./visits";
+import { amountDue } from "./money";
 
 /** How far back each list goes; older records stay in their own pages. */
 const MAX_ROWS = 300;
@@ -62,6 +63,7 @@ export async function customerProfile(db: DB, id: string, today: string) {
         fulfilment: salesOrders.fulfilment,
         totalCents: salesOrders.totalCents,
         creditAppliedCents: salesOrders.creditAppliedCents,
+        paidCents: salesOrders.paidCents,
         dueDate: salesOrders.dueDate,
         invoiceStatus: salesOrders.invoiceStatus,
         paidAt: salesOrders.paidAt,
@@ -141,7 +143,7 @@ export async function customerProfile(db: DB, id: string, today: string) {
 
   // The numbers at the top.
   const live = sales.filter((s) => s.status !== "cancelled");
-  const due = (s: (typeof sales)[number]) => Math.max(0, s.totalCents - s.creditAppliedCents);
+  const due = amountDue;
   const unpaid = live.filter((s) => s.paymentStatus === "unpaid");
   const since90 = Date.now() - 90 * 86_400_000;
   const delivered = deliveries.filter((d) => d.status === "delivered");
@@ -167,7 +169,7 @@ export async function customerProfile(db: DB, id: string, today: string) {
   for (const s of sales) {
     const href = `/admin/sales/${s.id}`;
     events.push({ at: iso(s.createdAt), kind: "order", title: "Order {number}", vars: { number: s.number }, detail: `$${(s.totalCents / 100).toFixed(2)} · delivery ${s.deliveryDate}`, href });
-    if (s.paidAt) events.push({ at: iso(s.paidAt), kind: "paid", title: "Paid {number}", vars: { number: s.number }, detail: `$${(due(s) / 100).toFixed(2)}`, href });
+    if (s.paidAt) events.push({ at: iso(s.paidAt), kind: "paid", title: "Paid {number}", vars: { number: s.number }, detail: `$${((s.totalCents - s.creditAppliedCents) / 100).toFixed(2)}`, href });
     if (s.cancelledAt) events.push({ at: iso(s.cancelledAt), kind: "cancelled", title: "Cancelled {number}", vars: { number: s.number }, href });
   }
   for (const d of deliveries) {

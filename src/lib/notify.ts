@@ -8,7 +8,7 @@ import { esc, itemTable, layout, mailto, note, officeEmail, rows, sendEmail, sen
 import { accountStatement } from "./invoices";
 import { invoicePdf } from "./invoice-pdf";
 import { reportError } from "./report-error";
-import { aud, PAYMENT_METHOD_LABEL } from "./money";
+import { amountDue, aud, PAYMENT_METHOD_LABEL } from "./money";
 import { getSettings } from "./planning";
 import { SITE, siteInfo } from "@/app/(site)/site-info";
 import { emailSiteUrl } from "./site-url";
@@ -420,6 +420,8 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
       ["GST", aud(so.gstCents)],
       ["Total (incl. GST)", `<strong style="font-size:16px">${aud(so.totalCents)}</strong>`],
       ...(so.creditAppliedCents ? ([["Paid with store credit", `−${aud(so.creditAppliedCents)}`]] as [string, string][]) : []),
+      ...(so.paidCents ? ([["Payments received", `−${aud(so.paidCents)}`]] as [string, string][]) : []),
+      ...(!paid && (so.creditAppliedCents || so.paidCents) ? ([["Amount due", `<strong>${aud(amountDue(so))}</strong>`]] as [string, string][]) : []),
     ]);
   const statementHtml = statement.invoices.length
     ? `<h2 style="margin:28px 0 4px;font-size:17px;color:#113a27">Statement of account</h2>
@@ -451,6 +453,7 @@ ${statementTable(
     ...(so.deliveryFeeCents ? [`Delivery ${aud(so.deliveryFeeCents)}`] : []),
     `GST ${aud(so.gstCents)}`,
     `Total ${aud(so.totalCents)} incl. GST`,
+    ...(!paid && (so.creditAppliedCents || so.paidCents) ? [`Amount due ${aud(amountDue(so))}`] : []),
     "",
     ...(statement.invoices.length
       ? [

@@ -9,7 +9,7 @@ import { linkOrdersToCustomer } from "@/lib/customers";
 import { prettyDate } from "@/lib/dates";
 import { creditBalance } from "@/lib/credit";
 import { getDb } from "@/lib/db";
-import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
+import { amountDue, aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { canSeePrices, listSize, recentlyBought } from "@/lib/shop";
 import { formatMinutesClock, todayIn } from "@/lib/time";
@@ -44,7 +44,7 @@ export default async function PortalOverview() {
   const thisMonth = live.filter((o) => monthOf(o.createdAt) === month);
   const open = live.filter((o) => o.delivery?.stage !== "delivered");
   const unpaid = live.filter((o) => o.paymentStatus === "unpaid");
-  const owing = unpaid.reduce((t, o) => t + o.totalCents - o.creditAppliedCents, 0);
+  const owing = unpaid.reduce((t, o) => t + amountDue(o), 0);
   const overdue = unpaid.filter((o) => o.dueDate && o.dueDate < today);
   const onTheWay = live.filter((o) => o.delivery?.stage === "out_for_delivery");
   const next = live

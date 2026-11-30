@@ -15,6 +15,7 @@ import { newCustomerFunnel } from "@/lib/new-customers";
 import { getSettings } from "@/lib/planning";
 import { startOfDayIn, todayIn } from "@/lib/time";
 import { DailyChart } from "./daily-chart";
+import { dueSql } from "@/lib/sale-payments";
 
 export const metadata: Metadata = { title: "Sales Report" };
 
@@ -72,9 +73,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       .limit(8),
     db
       .select({
-        unpaid: sql<number>`coalesce(sum(${salesOrders.totalCents} - ${salesOrders.creditAppliedCents}) filter (where ${salesOrders.paymentStatus} = 'unpaid'), 0)::int`,
+        unpaid: sql<number>`coalesce(sum(${dueSql}) filter (where ${salesOrders.paymentStatus} = 'unpaid'), 0)::int`,
         unpaidCount: sql<number>`(count(*) filter (where ${salesOrders.paymentStatus} = 'unpaid'))::int`,
-        overdue: sql<number>`coalesce(sum(${salesOrders.totalCents} - ${salesOrders.creditAppliedCents}) filter (where ${salesOrders.paymentStatus} = 'unpaid' and ${salesOrders.dueDate} < ${today}), 0)::int`,
+        overdue: sql<number>`coalesce(sum(${dueSql}) filter (where ${salesOrders.paymentStatus} = 'unpaid' and ${salesOrders.dueDate} < ${today}), 0)::int`,
         overdueCount: sql<number>`(count(*) filter (where ${salesOrders.paymentStatus} = 'unpaid' and ${salesOrders.dueDate} < ${today}))::int`,
       })
       .from(salesOrders)

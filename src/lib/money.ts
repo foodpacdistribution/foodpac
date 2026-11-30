@@ -19,6 +19,14 @@ export const PAYMENT_TERMS_LABEL = { prepay: "Pay up front", net7: "Invoice · 7
 
 export const PAYMENT_METHOD_LABEL = { card: "Credit / debit card", bank_transfer: "Bank transfer", invoice: "Pay by invoice" } as const;
 
+export const SALE_PAYMENT_METHOD = { bank_transfer: "Bank transfer", cash: "Cash", cheque: "Cheque", card: "Card", other: "Other" } as const;
+
+/** What's left to pay on an unpaid order: its total less store credit used and payments received. */
+export const amountDue = (so: { totalCents: number; creditAppliedCents: number; paidCents: number }) => Math.max(0, so.totalCents - so.creditAppliedCents - so.paidCents);
+
+/** Still owed, but some of it has been received. */
+export const isPartPaid = (so: { paymentStatus: string; paidCents: number }) => so.paymentStatus === "unpaid" && so.paidCents > 0;
+
 export const PAYMENT_STATUS = {
   unpaid: { label: "Awaiting payment", tone: "amber" },
   paid: { label: "Paid", tone: "green" },

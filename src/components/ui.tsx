@@ -33,8 +33,8 @@ export function Spinner({ className }: { className?: string }) {
   return <span aria-hidden className={clsx("inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent", className)} />;
 }
 
-export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={clsx("rounded-xl border border-line bg-white shadow-card", className)}>{children}</div>;
+export function Card({ id, className, children }: { id?: string; className?: string; children: React.ReactNode }) {
+  return <div id={id} className={clsx("rounded-xl border border-line bg-white shadow-card", className)}>{children}</div>;
 }
 
 export function CardHeader({ title, subtitle, action }: { title: React.ReactNode; subtitle?: React.ReactNode; action?: React.ReactNode }) {
