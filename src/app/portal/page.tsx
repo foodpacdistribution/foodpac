@@ -221,6 +221,7 @@ export default async function PortalOverview() {
                 <Pencil className="size-3" /> {" "}<T>{"Edit"}</T></Link>
             </div>
             <dl className="mt-3 space-y-2.5 text-leaf-900/75">
+              <Detail label={<T>{"Customer code"}</T>} value={c.code} />
               <Detail label={<T>{"Contact"}</T>} value={`${user.name} · ${user.email}`} />
               {c.phone && <Detail label={<T>{"Phone"}</T>} value={c.phone} />}
               {c.address && <Detail label={<T>{"Delivery address"}</T>} value={c.address} />}

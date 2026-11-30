@@ -135,7 +135,8 @@ export async function openAccount(db: DB, by: { id: string; role: Role }, input:
           by: by.id,
         })
       : null;
-    return { customerId, name, phone: details.phone, loginCreated: !!login?.created, creditBalance: credit?.balanceAfter ?? null, offer };
+    const [{ code }] = await tx.select({ code: customers.code }).from(customers).where(eq(customers.id, customerId)).limit(1);
+    return { customerId, code, name, phone: details.phone, loginCreated: !!login?.created, creditBalance: credit?.balanceAfter ?? null, offer };
   });
 }
 
@@ -147,7 +148,7 @@ export type BulkLoginResult = {
   skipped: BulkLoginSkip[];
   created: number;
   /** The logins actually made (someone given one meanwhile keeps theirs), for the welcome emails. */
-  logins: { name: string; email: string }[];
+  logins: { name: string; email: string; code: string }[];
 };
 
 /**
@@ -180,6 +181,7 @@ export async function createCustomerLogins(db: DB, opts: { password: string; app
 
   let created = 0;
   const logins: BulkLoginResult["logins"] = [];
+  const codeOf = new Map(create.map((c) => [c.id, c.code]));
   if (opts.apply && create.length) {
     // Hashed a few at a time: scrypt is slow on purpose.
     const values: (typeof users.$inferInsert)[] = [];
@@ -191,9 +193,9 @@ export async function createCustomerLogins(db: DB, opts: { password: string; app
     await db.transaction(async (tx) => {
       for (let i = 0; i < values.length; i += 200) {
         // Someone given a login (or signing up) meanwhile keeps theirs.
-        const r = await tx.insert(users).values(values.slice(i, i + 200)).onConflictDoNothing().returning({ name: users.name, email: users.email });
+        const r = await tx.insert(users).values(values.slice(i, i + 200)).onConflictDoNothing().returning({ name: users.name, email: users.email, customerId: users.customerId });
         created += r.length;
-        logins.push(...r);
+        logins.push(...r.map((l) => ({ name: l.name, email: l.email, code: codeOf.get(l.customerId ?? "") ?? "" })));
       }
     });
   }

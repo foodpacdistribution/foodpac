@@ -1,9 +1,9 @@
 import "server-only";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { codeTaken, syncCustomerCodes } from "./customer-code";
+import { codeTaken } from "./customer-code";
 import { checkCustomerRow, codeKey, isAutoCode, type CustomerImportRow, type CustomerValues, duplicateCustomers, nameKey } from "./customer-import";
 import type { DB } from "./db";
-import { type SalesStage, customerCreditAccounts, customerCreditTransactions, customerReturns, customers, orders, quotes, salesOrders } from "./db/schema";
+import { type SalesStage, customerCreditAccounts, customerCreditTransactions, customerReturns, customers, orders, quotes, salesOrders, users } from "./db/schema";
 import { UserError } from "./planning";
 
 const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
@@ -50,6 +50,7 @@ export async function applyCustomerImport(db: DB, rows: CustomerImportRow[], opt
   });
 
   const existing = await db.select({ id: customers.id, code: customers.code, name: customers.name }).from(customers);
+  const hasLogin = new Set((await db.select({ id: users.customerId }).from(users)).map((u) => u.id));
   const byCode = new Map(existing.map((c) => [codeKey(c.code), c]));
   const byName = new Map<string, (typeof existing)[number]>();
   for (const c of existing) if (!byName.has(nameKey(c.name))) byName.set(nameKey(c.name), c);
@@ -60,10 +61,11 @@ export async function applyCustomerImport(db: DB, rows: CustomerImportRow[], opt
     const match = byItsCode ?? (v.name ? byName.get(nameKey(v.name)) : undefined);
     if (!match && !v.name) errors.push({ row, message: `New customer ${v.code} needs a business name` });
     // Matched by name: the name is the same apart from case and spaces, so keep how it's written now.
-    // Its code stays, unless it's one the system made up: then the file's code is the real one.
+    // Its code stays, unless it's one the system made up and nobody signs in with it yet: then the
+    // file's code is the real one.
     if (match && !byItsCode) {
       delete v.name;
-      if (!isAutoCode(match.code)) delete v.code;
+      if (!isAutoCode(match.code) || hasLogin.has(match.id)) delete v.code;
     }
     return { v, match };
   });
@@ -74,14 +76,21 @@ export async function applyCustomerImport(db: DB, rows: CustomerImportRow[], opt
   await db
     .transaction(async (t) => {
       const tx = t as unknown as DB;
+      // The ones with a code of their own go first, and the ones without last: the database then
+      // gives them codes that aren't among the file's.
       const toCreate = plan.filter((p) => !p.match);
-      for (let i = 0; i < toCreate.length; i += 200) {
-        const ins = await tx
-          .insert(customers)
-          .values(toCreate.slice(i, i + 200).map(({ v }) => ({ ...v, name: v.name!, approved: true, salesStage: opts.stage ?? ("won" as const) })))
-          .returning({ id: customers.id, name: customers.name, phone: customers.phone });
-        created.push(...ins);
-      }
+      const coded = toCreate.filter((p) => p.v.code);
+      const uncoded = toCreate.filter((p) => !p.v.code);
+      const add = async (list: typeof plan) => {
+        for (let i = 0; i < list.length; i += 200) {
+          const ins = await tx
+            .insert(customers)
+            .values(list.slice(i, i + 200).map(({ v }) => ({ ...v, name: v.name!, approved: true, salesStage: opts.stage ?? ("won" as const) })))
+            .returning({ id: customers.id, name: customers.name, phone: customers.phone });
+          created.push(...ins);
+        }
+      };
+      await add(coded);
       // Chosen on the import page: every customer in the file moves to that stage.
       const stage = opts.stage ? { salesStage: opts.stage, salesStageAt: new Date() } : {};
       for (const { v, match } of plan) {
@@ -89,9 +98,9 @@ export async function applyCustomerImport(db: DB, rows: CustomerImportRow[], opt
         await tx.update(customers).set({ ...v, ...stage }).where(eq(customers.id, match.id));
         updated++;
       }
+      await add(uncoded);
     })
     .catch((err) => codeTaken(err));
-  await syncCustomerCodes(db);
   return { result: { created: created.length, updated, errors: [] }, created };
 }
 

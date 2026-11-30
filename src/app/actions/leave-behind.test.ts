@@ -4,18 +4,19 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type DB, schema } from "@/lib/db";
-import { customers, settings, users } from "@/lib/db/schema";
+import { customers, loginThrottle, settings, users } from "@/lib/db/schema";
 
 // The leave-behind's QR code: a signed reference to the salesperson (and store), and sign-ups
 // through it.
 
 const state = { db: null as unknown as DB };
 const requested: string[] = [];
+const opened: { id: string; pending: boolean }[] = [];
 vi.mock("@/lib/db", async (orig) => ({ ...(await orig<typeof import("@/lib/db")>()), getDb: async () => state.db }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "10.0.0.1" }), cookies: async () => ({ set: () => {} }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/server", () => ({ after: (fn: () => void) => fn() }));
-vi.mock("@/lib/notify", () => ({ accountRequested: async (c: { name: string }) => void requested.push(c.name), orderConfirmed: async () => {} }));
+vi.mock("@/lib/notify", () => ({ accountRequested: async (c: { name: string }) => void requested.push(c.name), accountOpened: async (id: string, o: { pending: boolean }) => void opened.push({ id, ...o }), orderConfirmed: async () => {} }));
 vi.mock("@/lib/customer-locations", () => ({ locateCustomersLater: () => {} }));
 
 const { leaveBehindRef, readLeaveBehindRef } = await import("@/lib/leave-behind");
@@ -101,5 +102,16 @@ describe("the ABN on a sign-up", () => {
   it("is kept the way an ABN is written", async () => {
     expect(await signUp(null, "Good ABN Cafe", "51-824 753556")).toMatchObject({ ok: true });
     expect(await byEmail(`mei${n}@shop.test`)).toMatchObject({ name: "Good ABN Cafe", abn: "51 824 753 556" });
+  });
+});
+
+describe("the customer code email", () => {
+  it("goes out on every sign-up, saying whether the account is still to be approved", async () => {
+    opened.length = 0;
+    await state.db.delete(loginThrottle); // the sign-ups above used up this address's five
+    expect(await signUp(null, "Code Cafe")).toMatchObject({ ok: true });
+    const c = await byEmail(`mei${n}@shop.test`);
+    expect(c.code).toMatch(/^C1\d{3}$/);
+    expect(opened).toEqual([{ id: c.id, pending: true }]);
   });
 });

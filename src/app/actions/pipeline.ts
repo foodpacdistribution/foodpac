@@ -102,6 +102,7 @@ export async function saveLead(_prev: unknown, form: FormData) {
 
 export type OpenedAccount = {
   customerId: string;
+  code: string;
   name: string;
   login: { email: string; password: string | null } | null;
   creditBalance: number | null;
@@ -146,13 +147,13 @@ export async function openCustomerAccount(_prev: unknown, form: FormData) {
     });
 
     await linkOrdersToCustomer(db, { id: r.customerId, name: r.name, phone: r.phone });
-    if (form.get("notify") === "on" && loginEmail) after(() => accountApproved(r.customerId));
+    if (form.get("notify") === "on" && (loginEmail || get("email"))) after(() => accountApproved(r.customerId));
     locateCustomersLater();
     refresh();
     revalidatePath(`/admin/customers/${r.customerId}`);
     return {
       message: `Account open: ${r.name}`,
-      data: { customerId: r.customerId, name: r.name, login: loginEmail ? { email: loginEmail, password } : null, creditBalance: r.creditBalance, offer: r.offer },
+      data: { customerId: r.customerId, code: r.code, name: r.name, login: loginEmail ? { email: loginEmail, password } : null, creditBalance: r.creditBalance, offer: r.offer },
     };
   });
 }

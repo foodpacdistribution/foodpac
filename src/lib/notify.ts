@@ -194,17 +194,83 @@ export async function accountRequested(c: { id: string; name: string; contact: s
   });
 }
 
+/** The customer's code on its own panel, with how to sign in with it (values escaped here). */
+const codePanel = (code: string, loginEmail: string | null) =>
+  note(
+    `Your customer code · 您的客户编号<br><strong style="font-size:24px;letter-spacing:.04em">${esc(code)}</strong><br>${
+      loginEmail ? `Sign in with this code or your email (${esc(loginEmail)}), and your password.<br>可用此编号或邮箱登录，密码为您自己设置的密码。<br>` : ""
+    }The code stays with the shop. Please quote it whenever you contact us. 编号跟随店铺，联系我们时请提供。`,
+  );
+
+const codeText = (code: string, loginEmail: string | null) =>
+  `Your customer code 您的客户编号: ${code}\n${
+    loginEmail ? `Sign in with this code or your email (${loginEmail}), and your password. 可用此编号或邮箱登录，密码为您自己设置的密码。\n` : ""
+  }The code stays with the shop. Please quote it whenever you contact us. 编号跟随店铺，联系我们时请提供。`;
+
+/**
+ * A customer's account has been opened (they signed up, or the office added them): their customer
+ * code and how to sign in. Goes to the login's email, else the business's. `pending`: still to be approved.
+ */
+export async function accountOpened(customerId: string, opts: { pending: boolean }) {
+  const db = await getDb();
+  const [c] = await db.select({ code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
+  if (!c) return;
+  const [login] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
+  const to = login?.email ?? c.email;
+  if (!to) return;
+  const url = `${emailSiteUrl()}/login`;
+  const next = opts.pending
+    ? "We're checking your details and will email you again once you can see your prices and order. 我们正在审核您的资料，通过后会再发邮件通知您。"
+    : login
+      ? "Your account is open: sign in to see your prices and order online. 您的账户已开通，登录后即可查看价格并下单。"
+      : "Your account is open. 您的账户已开通。";
+  await sendEmail({
+    to,
+    subject: `Your Foodpac customer code: ${c.code} · 您的客户编号 ${c.code}`,
+    html: layout({
+      site: await business(),
+      preview: `Your customer code is ${c.code}.`,
+      heading: `Welcome, ${c.name}`,
+      body: `<p style="margin:0">Thank you for opening an account with Foodpac. ${next}</p>${codePanel(c.code, login?.email ?? null)}`,
+      ...(login ? { button: { label: "Sign in", url } } : {}),
+    }),
+    text: `Welcome, ${c.name}.\n\nThank you for opening an account with Foodpac. ${next}\n\n${codeText(c.code, login?.email ?? null)}${login ? `\n\nSign in: ${url}` : ""}`,
+  });
+}
+
+/** The office gave the customer a different code: the old one no longer signs them in. */
+export async function customerCodeChanged(customerId: string, oldCode: string) {
+  const db = await getDb();
+  const [c] = await db.select({ code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
+  if (!c || c.code === oldCode) return;
+  const [login] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
+  const to = login?.email ?? c.email;
+  if (!to) return;
+  await sendEmail({
+    to,
+    subject: `Your new Foodpac customer code: ${c.code} · 您的新客户编号 ${c.code}`,
+    html: layout({
+      site: await business(),
+      preview: `${c.code} replaces ${oldCode}.`,
+      heading: "Your customer code has changed",
+      body: `<p style="margin:0">Hi ${esc(c.name)}, your customer code is now <strong>${esc(c.code)}</strong> instead of ${esc(oldCode)}. Your password and prices are the same. 您的客户编号已由 ${esc(oldCode)} 改为 <strong>${esc(c.code)}</strong>，密码和价格不变。</p>${codePanel(c.code, login?.email ?? null)}`,
+    }),
+    text: `Hi ${c.name}, your customer code is now ${c.code} instead of ${oldCode}. Your password and prices are the same. 您的客户编号已由 ${oldCode} 改为 ${c.code}，密码和价格不变。\n\n${codeText(c.code, login?.email ?? null)}`,
+  });
+}
+
 /** Staff approved a customer's account: prices and ordering are now open to them. */
 export async function accountApproved(customerId: string) {
   const db = await getDb();
   const [c] = await db
-    .select({ name: customers.name, min: customers.firstOrderMinCents, off: customers.firstOrderOffCents, used: customers.firstOrderOfferOrderId })
+    .select({ code: customers.code, name: customers.name, min: customers.firstOrderMinCents, off: customers.firstOrderOffCents, used: customers.firstOrderOfferOrderId })
     .from(customers)
     .where(eq(customers.id, customerId))
     .limit(1);
   const to = c && (await customerEmail(db, customerId));
   if (!c || !to) return;
   const base = emailSiteUrl();
+  const [login] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
   // A first-order offer from the salesperson who signed them up.
   const offer = c.off && c.min !== null && !c.used ? `Your first order comes with $${(c.off / 100).toFixed(2)} off when it's $${(c.min / 100).toFixed(2)} or more (before GST).` : "";
   // Products the salesperson put on their list: the email takes them straight there.
@@ -218,10 +284,10 @@ export async function accountApproved(customerId: string) {
         site: await business(),
       preview: list || "Your prices and online ordering are now open.",
       heading: `Welcome aboard, ${c.name}`,
-      body: `<p style="margin:0">Your trade account is approved. Sign in to see your prices, order online and choose your delivery day.</p>${list ? `<p style="margin:12px 0 0">${list}</p>` : ""}${offer ? `<p style="margin:12px 0 0"><strong>${offer}</strong></p>` : ""}`,
-      button: { label: list ? "See your list" : "Start ordering", url },
+      body: `<p style="margin:0">Your trade account is approved. ${login ? "Sign in to see your prices, order online and choose your delivery day." : "You can order from us any time."}</p>${codePanel(c.code, login?.email ?? null)}${list ? `<p style="margin:12px 0 0">${list}</p>` : ""}${offer ? `<p style="margin:12px 0 0"><strong>${offer}</strong></p>` : ""}`,
+      ...(login ? { button: { label: list ? "See your list" : "Start ordering", url } } : {}),
     }),
-    text: `Welcome aboard, ${c.name}.\n\nYour trade account is approved. Sign in to see your prices and order online: ${url}${list ? `\n\n${list}` : ""}${offer ? `\n\n${offer}` : ""}`,
+    text: `Welcome aboard, ${c.name}.\n\nYour trade account is approved. ${login ? `Sign in to see your prices and order online: ${url}` : "You can order from us any time."}\n\n${codeText(c.code, login?.email ?? null)}${list ? `\n\n${list}` : ""}${offer ? `\n\n${offer}` : ""}`,
   });
 }
 
@@ -282,7 +348,7 @@ export async function overdueReminder(db: DB, customerId: string, today: string)
 }
 
 /** The welcome email for a portal login made by the office: where to sign in, with what, and that the password must be changed first. */
-export function loginWelcomeEmail(site: typeof SITE, l: { name: string; email: string }, password: string) {
+export function loginWelcomeEmail(site: typeof SITE, l: { name: string; email: string; code?: string | null }, password: string) {
   const url = `${emailSiteUrl()}/login`;
   return {
     to: l.email,
@@ -293,14 +359,14 @@ export function loginWelcomeEmail(site: typeof SITE, l: { name: string; email: s
       heading: `Welcome, ${l.name}`,
       body:
         `<p style="margin:0">You can now see your prices, order online and follow your deliveries at ${esc(url.replace(/\/login$/, ""))}. Sign in with:</p>` +
-        `<p style="margin:12px 0 0">Email: <strong>${esc(l.email)}</strong><br>Starting password: <strong>${esc(password)}</strong></p>` +
-        `<p style="margin:12px 0 0">The first time you sign in you'll be asked to choose your own password.</p>` +
-        `<p style="margin:16px 0 0;color:#5f7268">您现在可以在网上查看价格、下单和追踪配送。登录邮箱：${esc(l.email)}，初始密码：${esc(password)}。第一次登录时需要先设置您自己的密码。</p>`,
+        `<p style="margin:12px 0 0">Email: <strong>${esc(l.email)}</strong><br>Starting password: <strong>${esc(password)}</strong>${l.code ? `<br>Customer code: <strong>${esc(l.code)}</strong>` : ""}</p>` +
+        `<p style="margin:12px 0 0">The first time you sign in you'll be asked to choose your own password.${l.code ? ` After that you can sign in with your customer code (${esc(l.code)}) or your email.` : ""}</p>` +
+        `<p style="margin:16px 0 0;color:#5f7268">您现在可以在网上查看价格、下单和追踪配送。登录邮箱：${esc(l.email)}，初始密码：${esc(password)}。第一次登录时需要先设置您自己的密码。${l.code ? `之后可用客户编号 ${esc(l.code)} 或邮箱登录。` : ""}</p>`,
       button: { label: "Sign in", url },
     }),
     text:
-      `Welcome, ${l.name}.\n\nYou can now see your prices, order online and follow your deliveries. Sign in at ${url} with:\n\nEmail: ${l.email}\nStarting password: ${password}\n\nThe first time you sign in you'll be asked to choose your own password.\n\n` +
-      `您现在可以在网上查看价格、下单和追踪配送。登录邮箱：${l.email}，初始密码：${password}。第一次登录时需要先设置您自己的密码。`,
+      `Welcome, ${l.name}.\n\nYou can now see your prices, order online and follow your deliveries. Sign in at ${url} with:\n\nEmail: ${l.email}\nStarting password: ${password}\n${l.code ? `Customer code: ${l.code}\n` : ""}\nThe first time you sign in you'll be asked to choose your own password.${l.code ? ` After that you can sign in with your customer code (${l.code}) or your email.` : ""}\n\n` +
+      `您现在可以在网上查看价格、下单和追踪配送。登录邮箱：${l.email}，初始密码：${password}。第一次登录时需要先设置您自己的密码。${l.code ? `之后可用客户编号 ${l.code} 或邮箱登录。` : ""}`,
   };
 }
 
@@ -308,7 +374,7 @@ export function loginWelcomeEmail(site: typeof SITE, l: { name: string; email: s
  * Welcome emails for logins the office just made, then a note to the office of who got one and
  * who didn't (an email isn't set up, or an address was refused), so no customer is left not knowing.
  */
-export async function loginWelcomes(logins: { name: string; email: string }[], password: string) {
+export async function loginWelcomes(logins: { name: string; email: string; code?: string | null }[], password: string) {
   if (!logins.length) return;
   const site = await business();
   const r = await sendEmailBatch(logins.map((l) => loginWelcomeEmail(site, l, password)));

@@ -10,6 +10,7 @@ import { attempt } from "@/lib/action";
 import { getCurrentUser, renewSession } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp, verifyPassword } from "@/lib/auth/password";
 import { afterLogin, CHOOSE_PASSWORD, homeFor, SESSION_COOKIE, sessionCookieOptions, signResetToken, signSession, verifyResetToken, verifySession } from "@/lib/auth/session";
+import { findLogin, loginId, loginsByCode } from "@/lib/auth/login-id";
 import { clearAttempts, countAttempt, loginKeys } from "@/lib/auth/throttle";
 import { getDb } from "@/lib/db";
 import { customers, users } from "@/lib/db/schema";
@@ -19,23 +20,22 @@ import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
 import { UserError } from "@/lib/planning";
 
 export async function login(_prev: { error?: string } | undefined, form: FormData) {
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  // An email, or a customer code.
+  const id = loginId(form.get("email"));
   const password = String(form.get("password") ?? "");
-  if (!email || !password) return { error: "Enter your email and password." };
+  if (!id || !password) return { error: "Enter your email or customer code, and your password." };
 
   const db = await getDb();
   // Vercel and most proxies put the client first in x-forwarded-for.
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || null;
-  const keys = loginKeys(email, ip);
+  const keys = loginKeys(id, ip);
   const waitS = await countAttempt(db, keys);
   if (waitS > 0) {
     return { error: `Too many sign-in attempts. Try again in ${Math.max(1, Math.ceil(waitS / 60))} minutes.` };
   }
 
-  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    return { error: "Incorrect email or password." };
-  }
+  const user = await findLogin(db, id, password);
+  if (!user) return { error: id.includes("@") ? "Incorrect email or password." : "Incorrect customer code or password. If you haven't chosen your own password yet, sign in with your email." };
   await clearAttempts(db, [keys[0].key]);
 
   const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash), pwc: user.mustChangePassword });
@@ -125,31 +125,36 @@ export async function setLocale(locale: string) {
 /** "Forgot password": emails a one-hour link. The answer is the same whether or not the account exists. */
 export async function requestPasswordReset(_prev: unknown, form: FormData) {
   return attempt(async () => {
-    const email = String(form.get("email") ?? "").trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter the email you sign in with.");
+    const id = loginId(form.get("email"));
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id);
+    if (!id) throw new UserError("Enter your email or customer code.");
     if (!emailEnabled()) throw new UserError("Password reset by email isn't set up yet. Please contact us and we'll reset it for you.");
     const db = await getDb();
     const h = await headers();
     const ip = h.get("x-forwarded-for")?.split(",")[0].trim() || null;
-    const waitS = await countAttempt(db, [{ key: `reset:${email}`, max: 3 }, ...(ip ? [{ key: `reset-ip:${ip}`, max: 10 }] : [])]);
+    const waitS = await countAttempt(db, [{ key: `reset:${id}`, max: 3 }, ...(ip ? [{ key: `reset-ip:${ip}`, max: 10 }] : [])]);
     if (waitS > 0) throw new UserError("Too many reset requests. Please try again in a few minutes.");
     // The login email, else a customer's business email (people often type that one), whose portal
     // login gets the link. The page says the same either way; the email tells them which it was.
-    let [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    if (!user) {
+    let [user] = await db.select().from(users).where(eq(users.email, id)).limit(1);
+    if (!user && !isEmail) {
+      // A customer code: the link goes to that customer's login email (and nowhere if there's none).
+      [user] = (await loginsByCode(db, id)).map((l) => l.user);
+    } else if (!user) {
       [user] = await db
         .select(getTableColumns(users))
         .from(users)
         .innerJoin(customers, eq(customers.id, users.customerId))
-        .where(sql`lower(${customers.email}) = ${email}`)
+        .where(sql`lower(${customers.email}) = ${id}`)
         .limit(1);
     }
-    if (user) {
+    const email = isEmail ? id : (user?.email ?? null);
+    if (user && email) {
       const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
       const link = `${origin}/reset-password?token=${encodeURIComponent(await signResetToken(user.id, passwordStamp(user.passwordHash)))}`;
       console.info(`[reset] sending a reset link for ${user.email} to ${email}`);
       after(() => passwordReset(email, user.name, link, user.email));
-    } else {
+    } else if (email) {
       console.info(`[reset] no login for ${email}; telling them so`);
       after(() => passwordResetNoAccount(email));
     }
@@ -169,7 +174,9 @@ export async function resetPassword(_prev: unknown, form: FormData) {
       throw new UserError("This link has expired or has already been used. Ask for a new one.");
     }
     await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: false }).where(eq(users.id, user.id));
-    await clearAttempts(db, [`email:${user.email}`, `reset:${user.email}`]);
+    const [c] = user.customerId ? await db.select({ code: customers.code }).from(customers).where(eq(customers.id, user.customerId)).limit(1) : [];
+    const code = c && loginId(c.code);
+    await clearAttempts(db, [`email:${user.email}`, `reset:${user.email}`, ...(code ? [`email:${code}`, `reset:${code}`] : [])]);
     await renewSession(user, user.role);
     redirect(homeFor(user.role));
   });

@@ -6,7 +6,6 @@ import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
-import { syncCustomerCodes } from "./customer-code";
 import { checkCustomerRow, duplicateCustomers, parseTerms } from "./customer-import";
 import { applyCustomerImport } from "./customers";
 import type { DB } from "./db";
@@ -51,18 +50,17 @@ beforeAll(async () => {
 const codeOf = async (name: string) => (await db.select({ code: customers.code }).from(customers).where(eq(customers.name, name)))[0]?.code;
 
 describe("customer codes", () => {
-  it("numbers existing customers oldest first, and new ones carry on", async () => {
+  it("keeps the numbers customers already had, and gives new ones C1001 on", async () => {
     expect(await codeOf("First Noodle Bar")).toBe("C10001");
     expect(await codeOf("Second Café")).toBe("C10002");
-    expect(await codeOf("Lucky Noodle Bar")).toBe("C10003");
-    expect(await codeOf("Sunny Side Café")).toBe("C10004");
+    expect(await codeOf("Lucky Noodle Bar")).toBe("C1001");
+    expect(await codeOf("Sunny Side Café")).toBe("C1002");
   });
 
-  it("skips past codes typed in that look like ours", async () => {
-    await db.insert(customers).values({ name: "Typed In", code: "C10050" });
-    await syncCustomerCodes(db);
-    await db.insert(customers).values({ name: "Next One" });
-    expect(await codeOf("Next One")).toBe("C10051");
+  it("passes over codes already used, however they're written, and carries on after them", async () => {
+    await db.insert(customers).values([{ name: "Typed In", code: "c1003" }, { name: "Typed In Too", code: "C1004" }, { name: "Far Ahead", code: "C10050" }]);
+    await db.insert(customers).values([{ name: "Next One" }, { name: "One After" }]);
+    expect([await codeOf("Next One"), await codeOf("One After")]).toEqual(["C1005", "C1006"]);
   });
 
   it("won't give two customers the same code, whatever the case", async () => {
@@ -95,15 +93,25 @@ describe("customer import", () => {
       { code: "LUCKY01", phone: "0400 111 222", paymentTerms: "30 days" },
       { name: "sunny side café", email: "hi@sunny.test" },
       { code: "OLD-77", name: "Golden Dragon", paymentTerms: "COD" },
+      // No code of its own, above one that takes the number it would have got.
       { name: "Brand New Bakery" },
+      { code: "C1007", name: "Number Seven" },
     ]);
-    expect(result).toEqual({ created: 2, updated: 2, errors: [] });
+    expect(result).toEqual({ created: 3, updated: 2, errors: [] });
     const all = await db.select().from(customers).orderBy(asc(customers.code));
     const by = (name: string) => all.find((c) => c.name === name)!;
     expect(by("Old A")).toMatchObject({ code: "LUCKY01", phone: "0400 111 222", paymentTerms: "net30" });
-    expect(by("Sunny Side Café")).toMatchObject({ code: "C10004", email: "hi@sunny.test" });
+    expect(by("Sunny Side Café")).toMatchObject({ code: "C1002", email: "hi@sunny.test" });
     expect(by("Golden Dragon")).toMatchObject({ code: "OLD-77", paymentTerms: "prepay", salesStage: "won", approved: true });
-    expect(by("Brand New Bakery").code).toMatch(/^C1005\d$/);
+    expect(by("Brand New Bakery").code).toBe("C1008");
+  });
+
+  it("doesn't change a code someone signs in with", async () => {
+    await db.insert(users).values({ email: "sunny@x.test", name: "Sunny", role: "customer", customerId: other, passwordHash: "x" });
+    await applyCustomerImport(db, [{ code: "OLD-99", name: "Sunny Side Café" }, { code: "OLD-98", name: "Lucky Noodle Bar" }]);
+    expect(await codeOf("Sunny Side Café")).toBe("C1002");
+    // Nobody signs in with this one yet, so the file's code is the real one.
+    expect(await codeOf("Lucky Noodle Bar")).toBe("OLD-98");
   });
 
   it("saves nothing when a row is wrong", async () => {

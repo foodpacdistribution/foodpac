@@ -115,17 +115,18 @@ export const drivers = pgTable("drivers", {
   createdAt: createdAt(),
 });
 
-/** Numbers for customer codes the app makes up (C10001, C10002, …). */
-export const customerCodeNo = pgSequence("customer_code_no", { startWith: 10001 });
+/** Numbers for customer codes the app makes up (C1001, C1002, …), taken by the database's next_customer_code(), which passes over codes already used. */
+export const customerCodeNo = pgSequence("customer_code_no", { startWith: 1001 });
 
 /** A business we deliver to. Orders are linked to it so its staff can follow them in the customer portal. */
 export const customers = pgTable("customers", {
   id: id(),
   /**
    * The customer's account code: kept from the old system when imported, otherwise the database
-   * gives the next C-number. Unique, ignoring case (customers_code_key).
+   * gives the next C-number. Unique, ignoring case (customers_code_key). It stays with the shop
+   * when it changes hands, and customers can sign in with it (lib/auth/login-id).
    */
-  code: text("code").notNull().default(sql`'C' || nextval('customer_code_no')`),
+  code: text("code").notNull().default(sql`next_customer_code()`),
   name: text("name").notNull(),
   phone: text("phone"),
   email: text("email"),

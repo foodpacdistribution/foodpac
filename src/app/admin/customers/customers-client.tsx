@@ -322,6 +322,11 @@ export function CustomerForm({
   // Sales staff see the account code and on/off switch but can't change them (the server ignores them from sales too).
   const office = sales ? tr("Set by the office.") : undefined;
   const [state, form] = useKeptForm(saveCustomer);
+  const [code, setCode] = useState(customer?.code ?? "");
+  const [loginEmail, setLoginEmail] = useState(customer?.login?.email ?? "");
+  // The code is how they sign in, and the login's email is who does: say so when either changes.
+  const codeChanged = !!customer && !!code.trim() && code.trim() !== customer.code;
+  const newOwner = !!customer?.login && loginEmail.trim().toLowerCase() !== customer.login.email;
   const [removing, startRemove] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
   useEffect(() => {
@@ -332,13 +337,18 @@ export function CustomerForm({
     <KeptForm form={form} className="space-y-4">
       {customer && <input type="hidden" name="id" value={customer.id} />}
       <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-        <Field label={tr("Customer code")} hint={office ?? (customer ? undefined : tr("Leave blank to get the next code."))}>
-          <input name="code" disabled={sales} defaultValue={customer?.code ?? ""} placeholder={customer ? undefined : tr("Automatic")} autoComplete="off" className={cx(inputCls, "font-mono")} />
+        <Field label={tr("Customer code")} hint={office ?? (customer ? tr("Stays with the shop when the owner changes. Customers can sign in with it.") : tr("Leave blank to get the next code."))}>
+          <input name="code" disabled={sales} defaultValue={customer?.code ?? ""} onChange={(e) => setCode(e.target.value)} placeholder={customer ? undefined : tr("Automatic")} autoComplete="off" className={cx(inputCls, "font-mono")} />
         </Field>
         <Field label={tr("Business name")} hint={tr("Orders with this exact customer name are linked to this customer.")}>
           <input name="name" required defaultValue={customer?.name} className={inputCls} />
         </Field>
       </div>
+      {codeChanged && (customer.login || customer.email) && (
+        <label className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <input type="checkbox" name="emailCode" defaultChecked /> {tr("Email them their new code (the old one, {code}, will stop working)", { code: customer.code })}
+        </label>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr("Phone")} hint={tr("Also used to match orders.")}>
           <input name="phone" type="tel" defaultValue={customer?.phone ?? ""} className={inputCls} />
@@ -390,7 +400,7 @@ export function CustomerForm({
         <legend className="px-1 text-xs font-semibold text-slate-700">{tr("Customer portal login")}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={tr("Login email")}>
-            <input name="loginEmail" type="email" autoComplete="off" defaultValue={customer?.login?.email ?? ""} className={inputCls} />
+            <input name="loginEmail" type="email" autoComplete="off" defaultValue={customer?.login?.email ?? ""} onChange={(e) => setLoginEmail(e.target.value)} className={inputCls} />
           </Field>
           <Field label={tr("Contact name")}>
             <input name="loginName" autoComplete="off" defaultValue={customer?.login?.name ?? ""} className={inputCls} />
@@ -399,6 +409,9 @@ export function CustomerForm({
         <Field label={customer?.login ? tr("New password (leave blank to keep)") : tr("Password")} hint={tr("At least 8 characters.")}>
           <input name="password" type="password" autoComplete="new-password" className={inputCls} />
         </Field>
+        {newOwner && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{tr("New owner? Set a new password too: the customer code stays the same, so the old owner could still sign in with it and the old password.")}</p>
+        )}
         {customer?.login && (
           <button
             type="button"
