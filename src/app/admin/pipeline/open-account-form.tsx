@@ -112,7 +112,7 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
         )}
         {(login || shownLoginEmail) && (
           <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" name="notify" defaultChecked /> {tr("Email them that their account is ready to order")}
+            <input type="checkbox" name="notify" defaultChecked /> {tr("Email them their customer code and that the account is ready")}
           </label>
         )}
       </Section>
@@ -206,7 +206,7 @@ function Opened({ account, terms, onClose }: { account: OpenedAccount; terms: Pa
   const tr = useT();
   const [copied, setCopied] = useState(false);
   const handover = account.login
-    ? [`${tr("Login")}: ${account.login.email}`, ...(account.login.password ? [`${tr("Password")}: ${account.login.password}`] : [])].join("\n")
+    ? [`${tr("Customer code")}: ${account.code}`, `${tr("Login")}: ${account.login.email}`, ...(account.login.password ? [`${tr("Password")}: ${account.login.password}`] : [])].join("\n")
     : "";
   return (
     <div className="space-y-4">
@@ -218,6 +218,7 @@ function Opened({ account, terms, onClose }: { account: OpenedAccount; terms: Pa
         </div>
       </div>
       <dl className="divide-y divide-line rounded-xl border border-line text-sm">
+        <Row label={tr("Customer code")}><span className="font-mono font-semibold">{account.code}</span></Row>
         <Row label={tr("Login")}>{account.login ? account.login.email : <span className="text-slate-500">{tr("None: they order through you")}</span>}</Row>
         {account.login && (
           <Row label={tr("Password")}>

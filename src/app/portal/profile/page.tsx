@@ -34,7 +34,7 @@ export default async function ProfilePage() {
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight">{c.name}</h1>
           <p className="text-sm text-leaf-900/60">
-            {c.approved ? <T>{"Approved trade account"}</T> : <T>{"Waiting for approval"}</T>} · <T>{PAYMENT_TERMS_LABEL[c.paymentTerms]}</T>
+            <T>{"Customer code"}</T> <span className="font-mono font-semibold text-leaf-950">{c.code}</span> · {c.approved ? <T>{"Approved trade account"}</T> : <T>{"Waiting for approval"}</T>} · <T>{PAYMENT_TERMS_LABEL[c.paymentTerms]}</T>
             {c.creditLimitCents !== null && ` · credit limit ${aud(c.creditLimitCents)}`}
           </p>
         </div>
@@ -45,7 +45,7 @@ export default async function ProfilePage() {
       <ProfileCard title={<T>{"Emails"}</T>}>
         <RestockToggle on={c.restockEmails} />
       </ProfileCard>
-      <ProfileCard title={<T>{"Your login"}</T>} description={<T>{"The person signed in on this account."}</T>}>
+      <ProfileCard title={<T>{"Your login"}</T>} description={<T>{"The person signed in on this account. Sign in with this email or your customer code."}</T>}>
         <NameForm name={user.name} email={user.email} />
       </ProfileCard>
       <ProfileCard title={<T>{"Password"}</T>}>

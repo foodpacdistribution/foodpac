@@ -6,12 +6,12 @@ import { after } from "next/server";
 import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
 import { type BulkLoginResult, createCustomerLogins, setCustomerLogin } from "@/lib/customer-account";
-import { codeTaken, syncCustomerCodes } from "@/lib/customer-code";
+import { codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
 import { locateCustomersLater } from "@/lib/customer-locations";
 import { type DB, getDb } from "@/lib/db";
-import { accountApproved, loginWelcomes } from "@/lib/notify";
+import { accountApproved, accountOpened, customerCodeChanged, loginWelcomes } from "@/lib/notify";
 import { emailEnabled } from "@/lib/email";
 import { customers, type PaymentTerms, users } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
@@ -60,29 +60,34 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     const password = get("password");
     if (password && password.length < 8) throw new UserError("Password must be at least 8 characters.");
 
-    const [before] = id ? await db.select({ approved: customers.approved, stage: customers.salesStage, rep: customers.salesRepId }).from(customers).where(eq(customers.id, id)).limit(1) : [];
+    const [before] = id ? await db.select({ code: customers.code, approved: customers.approved, stage: customers.salesStage, rep: customers.salesRepId }).from(customers).where(eq(customers.id, id)).limit(1) : [];
     // The office form can move the sales stage too; the date only changes when the stage does.
     const stageFields = isSalesStage(stage) && stage !== before?.stage ? { salesStage: stage, salesStageAt: new Date(), ...(stage !== "not_now" ? { notNowReason: null } : {}) } : {};
     // As on the pipeline: a salesperson who moves an unassigned customer along takes it on.
     const repFields = sales && "salesStage" in stageFields && !before?.rep ? { salesRepId: me.id } : {};
+    let loginCreated = false;
     const customerId = await db.transaction(async (tx) => {
       let customerId = id;
       if (id) await tx.update(customers).set({ ...values, ...stageFields, ...repFields }).where(eq(customers.id, id));
       // A customer a salesperson adds is theirs to look after.
       else customerId = (await tx.insert(customers).values({ ...values, ...stageFields, ...(sales ? { salesRepId: me.id } : {}) }).returning({ id: customers.id }))[0].id;
 
-      if (loginEmail) await setCustomerLogin(tx as unknown as DB, customerId!, { email: loginEmail, name: loginName, password });
+      if (loginEmail) loginCreated = (await setCustomerLogin(tx as unknown as DB, customerId!, { email: loginEmail, name: loginName, password })).created;
       return customerId!;
     }).catch((err) => codeTaken(err, code));
 
-    if (code) await syncCustomerCodes(db);
     await linkOrdersToCustomer(db, { id: customerId, name, phone: values.phone });
     // Registration promises an email once the account can order.
-    if (before && !before.approved && "approved" in values && values.approved) after(() => accountApproved(customerId));
+    const [saved] = await db.select({ code: customers.code, approved: customers.approved, email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
+    if (before && !before.approved && saved.approved) after(() => accountApproved(customerId));
+    // A new customer, or one given its first login: their customer code and how to sign in.
+    else if (loginCreated || (!id && saved.email)) after(() => accountOpened(customerId, { pending: !saved.approved }));
+    // Sign-in with the old code stops working, so they're told (unless the office would rather not).
+    else if (before && saved.code !== before.code && form.get("emailCode") === "on") after(() => customerCodeChanged(customerId, before.code));
     locateCustomersLater();
     revalidatePath("/admin/customers");
     revalidatePath("/admin/pipeline");
-    return { message: id ? "Customer updated" : "Customer added" };
+    return { message: id ? "Customer updated" : `Customer added: ${saved.code}` };
   });
 }
 

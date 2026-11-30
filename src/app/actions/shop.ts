@@ -12,7 +12,7 @@ import { hashPassword, passwordStamp } from "@/lib/auth/password";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth/session";
 import { countAttempt } from "@/lib/auth/throttle";
 import { getDb } from "@/lib/db";
-import { accountRequested, orderConfirmed } from "@/lib/notify";
+import { accountOpened, accountRequested, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
 import { canSeePrices, cancelOrder, getCart, placeOrder, quote } from "@/lib/shop";
@@ -426,6 +426,8 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
       const [u] = await tx.insert(users).values({ email, name, role: "customer", customerId: c.id, passwordHash: await hashPassword(password) }).returning();
       return { user: u, customer: c };
     });
+    // Their customer code, which they can sign in with.
+    after(() => accountOpened(customer.id, { pending: !customer.approved }));
     // An account that's already approved (a store staff set up) needs nothing from the office.
     if (!customer.approved) after(() => accountRequested({ id: customer.id, name: customer.name, contact: name, email, phone: customer.phone, address: customer.address, abn: customer.abn }));
     locateCustomersLater();
