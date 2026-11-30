@@ -14,6 +14,7 @@ import { isUuid } from "@/lib/purchasing/common";
 import { GRN_STATUS, money, qtyText, RETURN_STATUS, SUPPLIER_RESPONSE, unitMoney } from "@/lib/purchasing/labels";
 import { returnableLines } from "@/lib/purchasing/returns";
 import { ReceiptForm } from "./receipt-form";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Goods Receipt" };
 
@@ -40,7 +41,7 @@ export default async function GoodsReceiptPage({ params }: { params: Promise<{ i
     getSettings(db),
   ]);
   const returnable = grn.status === "posted" ? (await returnableLines(db, id)).reduce((t, l) => t + l.returnable, 0) : 0;
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   const source = row.po ? (
     <Link href={`/admin/purchase-orders/${row.po.id}`} className="text-blue-700 hover:underline">{row.po.poNumber}</Link>
   ) : row.ret ? (

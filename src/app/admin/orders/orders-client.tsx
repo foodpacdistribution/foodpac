@@ -411,7 +411,7 @@ export function OrdersClient(props: {
                           )}
                         </div>
                         {o.source !== "manual" && o.source !== "import" && (
-                          <span className="text-[10px] uppercase tracking-wide text-slate-400">{o.source === "quick_route" ? tr("Quick route") : o.source.startsWith("feed:") ? o.source.slice(5) : o.source}</span>
+                          <span className="text-[10px] uppercase tracking-wide text-slate-400">{o.source === "quick_route" ? tr("Quick route") : o.source.startsWith("feed:") ? o.source.slice(5) : o.source === "shop" ? tr("Shop") : o.source}</span>
                         )}
                       </td>
                       <td className="max-w-44 truncate px-3 py-2.5 text-slate-700">{o.customerName || "—"}</td>

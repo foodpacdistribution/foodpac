@@ -78,6 +78,7 @@ export function SalesClient({
   const [pending, start] = useTransition();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [moveTo, setMoveTo] = useState("");
+  const [datesOpen, setDatesOpen] = useState(!!(filters.from || filters.to));
   const [batch, setBatch] = useState<BatchReport | null>(null);
   const toggle = (id: string) => setSelected((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
   const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
@@ -142,20 +143,25 @@ export function SalesClient({
 
       <form action="/admin/sales" className="mb-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value={view} />
-        <label className="relative w-full sm:w-64">
+        <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
           <span className="sr-only">{tr("Search")}</span>
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
           <input type="search" name="q" defaultValue={filters.q} placeholder={tr("Order number or customer")} className={cx(inputCls, "pl-9")} />
         </label>
-        <label className="w-[calc(50%-4px)] text-xs text-slate-500 sm:w-auto">
+        {/* Phones: the dates stay folded away until wanted, so the orders are in view sooner. */}
+        <button type="button" onClick={() => setDatesOpen((o) => !o)} aria-expanded={datesOpen} aria-label={tr("Filter by delivery date")} className={btn(datesOpen ? "primary" : "secondary", "md", "shrink-0 px-2.5 sm:hidden")}>
+          <CalendarClock className="size-4" />
+        </button>
+        <button className={btn("secondary", "md", "shrink-0 sm:hidden")}>{tr("Search")}</button>
+        <label className={cx("w-[calc(50%-4px)] text-xs text-slate-500 sm:w-auto", !datesOpen && "max-sm:hidden")}>
           {tr("Delivery from")}
           <input type="date" name="from" defaultValue={filters.from} className={cx(inputCls, "mt-0.5 w-full sm:w-auto")} />
         </label>
-        <label className="w-[calc(50%-4px)] text-xs text-slate-500 sm:w-auto">
+        <label className={cx("w-[calc(50%-4px)] text-xs text-slate-500 sm:w-auto", !datesOpen && "max-sm:hidden")}>
           {tr("to")}
           <input type="date" name="to" defaultValue={filters.to} className={cx(inputCls, "mt-0.5 w-full sm:w-auto")} />
         </label>
-        <button className={btn("secondary")}>{tr("Search")}</button>
+        <button className={btn("secondary", "md", "max-sm:hidden")}>{tr("Search")}</button>
         {filtered && (
           <Link href={`/admin/sales?view=${view}`} className={btn("ghost")}>
             <X className="size-4" /> {tr("Clear")}
@@ -174,18 +180,21 @@ export function SalesClient({
         </Link>
       )}
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="-mx-4 mb-3 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0">
         {[
           ["open", "Open"],
           ["missed", missedCount ? `Missed day (${missedCount})` : "Missed day"],
           ["invoice", "To invoice"],
+          ["delivered", "Delivered, to invoice"],
+          ["email", "To email"],
           ["unpaid", "Unpaid"],
+          ["overdue", "Overdue"],
           ["all", "All"],
           ["cancelled", "Cancelled"],
         ].map(([v, label]) => {
           const qs = new URLSearchParams({ view: v, ...(filters.q && { q: filters.q }), ...(filters.from && { from: filters.from }), ...(filters.to && { to: filters.to }) });
           return (
-            <Link key={v} href={`/admin/sales?${qs}`} className={btn(view === v ? "primary" : "ghost", "sm")}>
+            <Link key={v} href={`/admin/sales?${qs}`} className={btn(view === v ? "primary" : "ghost", "sm", "shrink-0")}>
               {<Tx>{label}</Tx>}
             </Link>
           );

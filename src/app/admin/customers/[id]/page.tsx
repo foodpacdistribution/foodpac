@@ -57,6 +57,7 @@ import { StoreDetails } from "./store-details";
 import { NOT_NOW_REASONS } from "@/lib/visits";
 import { STORE_TYPES } from "@/lib/store-types";
 import { type Offer, WorthOffering } from "./worth-offering";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -81,9 +82,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const canCredit = me.role === "admin" || me.role === "sales";
   const c = p.customer;
 
-  const date = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, day: "numeric", month: "short", year: "numeric" });
-  const dateTime = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const day = (d: string | null | undefined) => (d ? date.format(new Date(`${d}T12:00:00Z`)) : "—");
+  const date = await dateFormat({ timeZone: s.timezone, day: "numeric", month: "short", year: "numeric" });
+  const dateTime = await dateFormat({ timeZone: s.timezone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const day = (d: Date | string | null | undefined) => (d ? date.format(typeof d === "string" ? new Date(`${d}T12:00:00Z`) : d) : "—");
   const at = (d: Date | string | null | undefined) => (d ? dateTime.format(new Date(d)) : "—");
   const initials = c.name.replace(/[^A-Za-z0-9一-鿿 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
   const stage = STAGE_INFO[c.salesStage];
@@ -158,7 +159,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               {!c.active && <Badge>{"Inactive"}</Badge>}
               {p.login && <Badge tone="blue">{"Portal on"}</Badge>}
               <span className="ml-1">
-                <T vars={{ date: day(c.createdAt.toISOString().slice(0, 10)) }}>{"Customer since {date}"}</T>
+                <T vars={{ date: date.format(c.createdAt) }}>{"Customer since {date}"}</T>
               </span>
             </div>
           </div>
@@ -505,7 +506,7 @@ function Timeline({ events, at, office, serve }: { events: TimelineEvent[]; at: 
   );
 }
 
-type Fmt = { p: CustomerProfile; day: (d: string | null) => string; office: boolean; serve?: boolean };
+type Fmt = { p: CustomerProfile; day: (d: Date | string | null) => string; office: boolean; serve?: boolean };
 
 function OrdersTable({ p, day, at, office, serve }: Fmt & { at: (d: Date | null) => string }) {
   if (!p.sales.length) return <Empty icon={ShoppingCart}>{"No orders yet"}</Empty>;
@@ -641,7 +642,7 @@ function QuotesTable({ p, day, today, office, serve, customerId }: Fmt & { today
                 q.number
               )}
             </td>
-            <td className="px-4 py-2.5 text-slate-600">{day(q.createdAt.toISOString().slice(0, 10))}</td>
+            <td className="px-4 py-2.5 text-slate-600">{day(q.createdAt)}</td>
             <td className="px-4 py-2.5 text-slate-600">{day(q.validUntil)}</td>
             <td className="px-4 py-2.5">
               <Badge tone={state.tone}>{state.label}</Badge>

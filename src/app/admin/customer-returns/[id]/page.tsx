@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/planning";
 import { isUuid } from "@/lib/purchasing/common";
 import { money, qtyText, toCents } from "@/lib/purchasing/labels";
 import { CheckInForm, CompleteForm, CustomerReturnButtons } from "./customer-return-steps";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Customer Return" };
 
@@ -40,7 +41,7 @@ export default async function CustomerReturnPage({ params }: { params: Promise<{
     r.exchangeOrderId ? db.select({ id: salesOrders.id, number: salesOrders.number }).from(salesOrders).where(eq(salesOrders.id, r.exchangeOrderId)).limit(1) : Promise.resolve([]),
   ]);
   const who = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   const steps = [
     { label: "Return created", done: true, when: fmt.format(r.createdAt), by: who(r.createdBy) },
     { label: "Goods checked in", done: !!r.receivedAt, when: r.receivedAt ? fmt.format(r.receivedAt) : null, by: who(r.receivedBy) },

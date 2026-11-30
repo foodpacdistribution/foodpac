@@ -81,7 +81,7 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
                   {t.name} <span className="text-xs text-slate-500">· {t.packSize}</span>
                 </td>
                 <td className="px-4 py-2 text-right font-semibold tabular-nums">
-                  {t.qty} {t.unit}
+                  {t.qty} <Tx>{t.unit}</Tx>
                   {/* Packs that make up whole cartons are picked as cartons. */}
                   {t.per && t.qty >= t.per && <span className="block text-xs font-normal text-slate-500">= {formatCartons(t.qty, t.per)}</span>}
                   {t.waiting > 0 && (
@@ -120,7 +120,7 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
                       {i.name}
                     </span>
                     <span className="text-right font-medium tabular-nums">
-                      {i.qty - i.backorderQty} {i.unit}
+                      {i.qty - i.backorderQty} <Tx>{i.unit}</Tx>
                       {i.backorderQty > 0 && (
                         <span className="block text-xs text-red-600">
                           <T vars={{ n: i.backorderQty }}>{"{n} waiting for stock"}</T>

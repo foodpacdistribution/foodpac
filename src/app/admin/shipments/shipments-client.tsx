@@ -427,7 +427,7 @@ export function ShipmentsClient(props: {
                 onClick={() => run("create", () => createShipment(props.date, effectiveDriver, [...selected]), () => setSelected(new Set()))}
               >
                 {busy === "create" ? <Spinner /> : <Truck className="size-4" />}
-                {existing ? `Add ${selected.size || ""} to ${existing.number}` : `Create shipment${selected.size ? ` (${selected.size})` : ""}`}
+                {existing ? tr("Add {n} to {number}", { n: selected.size || "", number: existing.number }) : selected.size ? tr("Create shipment ({n})", { n: selected.size }) : tr("Create shipment")}
               </button>
               {/* Skips the separate "Send" step when the docket isn't needed first. */}
               <button

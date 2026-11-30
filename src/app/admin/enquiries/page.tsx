@@ -8,6 +8,7 @@ import { enquiries } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
 import { StatusSelect } from "./status-select";
 import { T } from "@/components/i18n";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Website Enquiries" };
 
@@ -15,7 +16,7 @@ export default async function EnquiriesPage() {
   await requireUser(STAFF);
   const db = await getDb();
   const [s, rows] = await Promise.all([getSettings(db), db.select().from(enquiries).orderBy(desc(enquiries.createdAt)).limit(200)]);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   const fresh = rows.filter((r) => r.status === "new").length;
 
   return (

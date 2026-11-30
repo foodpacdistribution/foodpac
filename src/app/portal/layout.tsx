@@ -34,10 +34,10 @@ export default async function PortalLayout({ children }: { children: React.React
           </Link>
           <div className="flex items-center gap-1 text-xs font-medium">
             <Link href="/products" className="flex h-9 items-center gap-1.5 rounded-md px-3 text-leaf-900/80 hover:bg-leaf-950/5">
-              <Store className="size-3.5" /> <span className="hidden sm:inline"><T>{"Shop"}</T></span>
+              <Store className="size-4 sm:size-3.5" /> <span className="max-sm:sr-only"><T>{"Shop"}</T></span>
             </Link>
             <Link href="/cart" className="relative flex h-9 items-center gap-1.5 rounded-md px-3 text-leaf-900/80 hover:bg-leaf-950/5">
-              <ShoppingCart className="size-3.5" /> <span className="hidden sm:inline"><T>{"Cart"}</T></span>
+              <ShoppingCart className="size-4 sm:size-3.5" /> <span className="max-sm:sr-only"><T>{"Cart"}</T></span>
               <CartBadge count={cartCount} />
             </Link>
             <AccountMenu name={user.name} email={user.email} role="customer" subtitle={c?.name} links={accountLinks("customer")} />

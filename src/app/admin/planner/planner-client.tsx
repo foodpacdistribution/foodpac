@@ -316,7 +316,7 @@ export function PlannerClient(props: Props) {
               <span>{tr("Last updated")}{" "}{timeOf(plan.updatedAt)}</span>
             </span>
           ) : (
-            "Set the day's conditions, then let the optimiser build the routes."
+            tr("Set the day's conditions, then let the optimiser build the routes.")
           )
         }
         actions={

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { LinkPending } from "@/components/client-ui";
 import { notFound } from "next/navigation";
-import { Badge, btn, Card, CardHeader } from "@/components/ui";
+import { Badge, btn, Card, CardHeader, ORDER_STATUS } from "@/components/ui";
 import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
@@ -25,6 +25,7 @@ import { paymentsFor } from "@/lib/sale-payments";
 import { ApplyCredit, MoveDay, SaleActions } from "./sale-actions";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Sales Order" };
 
@@ -54,8 +55,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const waiting = items.reduce((n, it) => n + it.backorderQty, 0);
   // Orders entered in the back office say who took them.
   const enteredBy = by && by.role !== "customer" ? by.name : null;
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
-  const day = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const day = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
   const today = todayIn(s.timezone);
   // Same rule as the "Missed day" list: confirmed, its day has passed, not delivered.
   const missed = so.status === "confirmed" && so.deliveryDate < today && d?.status !== "delivered";
@@ -182,8 +183,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               ["GST", aud(so.gstCents)],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between text-slate-600">
-                <dt>{k}</dt>
-                <dd className="tabular-nums">{v}</dd>
+                <dt><T>{k}</T></dt>
+                <dd className="tabular-nums"><T>{v}</T></dd>
               </div>
             ))}
             <div className="flex justify-between pt-1 text-base font-semibold">
@@ -229,10 +230,10 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               {so.instructions && <p className="text-slate-600">“{so.instructions}”</p>}
               {so.notes && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-amber-900"><T>{"Note:"}</T>{" "}{so.notes}</p>}
               {d && !office ? (
-                <p className="mt-2 text-xs text-slate-500"><T>{"Delivery"}</T>{" "}{d.orderNumber} · {d.status}</p>
+                <p className="mt-2 text-xs text-slate-500"><T>{"Delivery"}</T>{" "}{d.orderNumber} · <T>{ORDER_STATUS[d.status].label}</T></p>
               ) : d ? (
                 <Link href={`/admin/orders?date=${d.deliveryDate}&q=${encodeURIComponent(d.orderNumber)}`} className={btn("secondary", "sm", "mt-3")}>
-                  <Truck className="size-3.5" /> {" "}<T>{"Delivery"}</T>{" "}{d.orderNumber} · {d.status}
+                  <Truck className="size-3.5" /> {" "}<T>{"Delivery"}</T>{" "}{d.orderNumber} · <T>{ORDER_STATUS[d.status].label}</T>
                 </Link>
               ) : (
                 <p className="mt-2 text-xs text-slate-500">{so.status === "pending" ? <T>{"Sent to the planner once confirmed."}</T> : <T>{"No delivery."}</T>}</p>
@@ -242,7 +243,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <Card id="payment">
             <CardHeader title={<T>{"Payment"}</T>} />
             <div className="space-y-1 p-4 text-sm">
-              <p>{PAYMENT_METHOD_LABEL[so.paymentMethod]}</p>
+              <p><T>{PAYMENT_METHOD_LABEL[so.paymentMethod]}</T></p>
               <p className="text-slate-600"><T>{"Account terms:"}</T>{" "}<T>{PAYMENT_TERMS_LABEL[c.paymentTerms]}</T></p>
               {so.dueDate && <p className="text-slate-600"><T>{"Due"}</T>{" "}{<Tx>{prettyDate(so.dueDate)}</Tx>}</p>}
               {so.paidAt && <p className="text-slate-600"><T>{"Paid"}</T>{" "}{fmt.format(so.paidAt)}</p>}

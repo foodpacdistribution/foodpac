@@ -239,7 +239,7 @@ export function SettingsClient({
                 <UserPlus className="size-3.5" /> {" "}{tr("Add staff login")}</p>
               <div className="grid grid-cols-2 gap-2">
                 <input name="name" placeholder={tr("Name")} className={inputCls} />
-                <select name="role" defaultValue="dispatcher" className={inputCls}>
+                <select name="role" aria-label={tr("Role")} defaultValue="dispatcher" className={inputCls}>
                   <option value="dispatcher">{tr("Dispatcher")}</option>
                   <option value="sales">{tr("Salesperson")}</option>
                   <option value="admin">{tr("Admin")}</option>

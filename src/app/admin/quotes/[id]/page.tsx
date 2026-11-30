@@ -20,6 +20,7 @@ import { mayServeId } from "@/lib/rep-scope";
 import { todayIn } from "@/lib/time";
 import { QuoteActions } from "./quote-actions";
 import { asSold } from "@/lib/stock-units";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Quote" };
 
@@ -40,7 +41,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   ]);
   const today = todayIn(s.timezone);
   const state = quoteState(q, today);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   const open = !quoteEditBlocker(q);
 
   return (

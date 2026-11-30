@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { XERO_BATCH, xeroBatches, xeroToFix, xeroWaiting } from "@/lib/xero";
 import { XeroClient } from "./xero-client";
+import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Xero Export" };
 
@@ -18,7 +19,7 @@ export default async function XeroPage({ searchParams }: { searchParams: Promise
   const db = await getDb();
   const s = await getSettings(db);
   const [{ ready, blocked }, batches, toFix] = await Promise.all([xeroWaiting(db, range, s.timezone), xeroBatches(db), xeroToFix(db)]);
-  const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
+  const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
   return (
     <>
       <PageHeader title={<T>{"Xero Export"}</T>} subtitle={<T>{"Final invoices for Xero, as a file it can import. Each invoice goes over once. Payments aren't included: Xero matches those from the bank."}</T>} />

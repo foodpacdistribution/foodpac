@@ -83,7 +83,7 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
       )}
       {p.status === "confirmed" && next && (
         <button disabled={pending} onClick={() => run(() => setFulfilment([p.id], next))} className={btn("primary")}>
-          {tr("Mark")}{" "}{FULFILMENT[next].label.toLowerCase()}
+          {tr("Mark")}{" "}{tr(FULFILMENT[next].label)}
         </button>
       )}
       {p.status !== "cancelled" && p.paymentMethod !== "card" && p.paymentStatus === "unpaid" && (
@@ -100,7 +100,7 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
       {p.canCancel && (
         <button
           disabled={pending}
-          onClick={() => confirm("Cancel this order? Stock goes back on the shelf, the delivery is removed and card payments are refunded.") && run(() => cancelSale(p.id))}
+          onClick={() => confirm(tr("Cancel this order? Stock goes back on the shelf, the delivery is removed and card payments are refunded.")) && run(() => cancelSale(p.id))}
           className={btn("danger")}
         >
           {tr("Cancel order")}</button>
@@ -110,7 +110,7 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
           disabled={pending}
           className={btn("ghost", "md", "text-red-600")}
           onClick={() => {
-            if (!confirm("Permanently delete this order?\n\nIts items, delivery and proof of delivery are removed and undelivered stock goes back on the shelf. Use it for test orders only.")) return;
+            if (!confirm(tr("Permanently delete this order?\n\nIts items, delivery and proof of delivery are removed and undelivered stock goes back on the shelf. Use it for test orders only."))) return;
             start(async () => {
               const r = await deleteSales([p.id]);
               if (r.ok) router.push("/admin/sales");
