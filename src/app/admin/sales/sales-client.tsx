@@ -6,13 +6,13 @@ import { useState, useTransition } from "react";
 import { deleteSales, markManyPaid, moveSalesDay, setFulfilment } from "@/app/actions/sales";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
-import { toCsv } from "@/lib/product-import";
 import { prettyDate } from "@/lib/dates";
 import type { FulfilmentStatus, InvoiceStatus, PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
 import { aud, FULFILMENT, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } from "@/lib/money";
 import type { PortalStage } from "@/lib/portal";
 import { Tx, useT } from "@/components/i18n";
 import { PrintInvoicesLink } from "@/components/print-invoices";
+import { BatchInvoices, type BatchReport, BatchReportCard } from "./batch-invoices";
 
 const DELIVERY: Record<PortalStage, { label: string; tone: "slate" | "violet" | "amber" | "green" | "red" }> = {
   received: { label: "Not planned", tone: "slate" },
@@ -36,6 +36,8 @@ type Row = {
   delivery: PortalStage | null;
   dueDate: string | null;
   invoiceStatus: InvoiceStatus;
+  /** The final invoice has been emailed to the customer. */
+  emailed: boolean;
   /** Units on this order still waiting for stock. */
   waiting: number;
   /** Its delivery day has passed and it wasn't delivered. */
@@ -48,7 +50,10 @@ export function SalesClient({
   filters,
   today,
   todaySalesCents,
-  unpaidCount,
+  page,
+  pageSize,
+  totals,
+  emailEnabled,
   missedCount,
   isAdmin,
 }: {
@@ -57,7 +62,11 @@ export function SalesClient({
   filters: { q: string; from: string; to: string };
   today: string;
   todaySalesCents: number;
-  unpaidCount: number;
+  page: number;
+  pageSize: number;
+  /** Over every order the list matches, not just this page. */
+  totals: { orders: number; totalCents: number; toPick: number; unpaid: number };
+  emailEnabled: boolean;
   missedCount: number;
   isAdmin: boolean;
 }) {
@@ -66,13 +75,25 @@ export function SalesClient({
   const [pending, start] = useTransition();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [moveTo, setMoveTo] = useState("");
+  const [batch, setBatch] = useState<BatchReport | null>(null);
   const toggle = (id: string) => setSelected((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
-  const confirmed = rows.filter((r) => r.status === "confirmed");
-  const toPick = confirmed.filter((r) => r.fulfilment === "new").length;
   const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const filtered = !!(filters.q || filters.from || filters.to);
-  const viewTotal = rows.filter((r) => r.status !== "cancelled").reduce((t, r) => t + r.totalCents, 0);
+  const pages = Math.max(1, Math.ceil(totals.orders / pageSize));
+  const query = (over: Record<string, string>) => {
+    const p = new URLSearchParams({ view, ...filters, ...over });
+    for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
+    return p.toString();
+  };
+
+  // A different list (view, search, page): what was ticked isn't on screen any more.
+  const listKey = query({ page: String(page) });
+  const [prevListKey, setPrevListKey] = useState(listKey);
+  if (prevListKey !== listKey) {
+    setPrevListKey(listKey);
+    setSelected(new Set());
+  }
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, clear = true) =>
     start(async () => {
@@ -96,9 +117,9 @@ export function SalesClient({
         actions={
           <>
             {rows.length > 0 && (
-              <button className={btn("secondary")} onClick={() => exportCsv(rows)}>
+              <a href={`/admin/sales/export?${query({})}`} download className={btn("secondary")}>
                 <Download className="size-4" /> {tr("Export CSV")}
-              </button>
+              </a>
             )}
             <Link href={ids.length ? `/admin/sales/picklist?ids=${ids.join(",")}` : "/admin/sales/picklist"} className={btn("secondary")}>
               <ClipboardList className="size-4" /> {ids.length ? tr(`Pick list (${ids.length})`) : tr("Pick list")}
@@ -111,9 +132,9 @@ export function SalesClient({
       />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label={tr("Sales today")} value={aud(todaySalesCents)} icon={ShoppingBag} tone="green" />
-        <Stat label={tr("To pick")} value={toPick} hint={tr("Confirmed, not started in the warehouse")} tone="amber" />
-        <Stat label={tr("Awaiting payment")} value={unpaidCount} hint={tr("In this view")} tone="violet" />
-        <Stat label={tr("Total in view")} value={aud(viewTotal)} hint={tr("{n} orders", { n: rows.length })} />
+        <Stat label={tr("To pick")} value={totals.toPick} hint={tr("Confirmed, not started in the warehouse")} tone="amber" />
+        <Stat label={tr("Awaiting payment")} value={totals.unpaid} hint={tr("In this view")} tone="violet" />
+        <Stat label={tr("Total in view")} value={aud(totals.totalCents)} hint={tr(totals.orders === 1 ? "{n} order" : "{n} orders", { n: totals.orders })} />
       </div>
 
       <form action="/admin/sales" className="mb-3 flex flex-wrap items-end gap-2">
@@ -172,6 +193,7 @@ export function SalesClient({
         <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 shadow-sm backdrop-blur lg:top-2">
           <span className="mr-1 text-xs font-semibold text-blue-900">{tr("{n} selected", { n: ids.length })}</span>
           <PrintInvoicesLink by="ids" ids={ids} />
+          <BatchInvoices rows={rows.filter((r) => selected.has(r.id))} emailEnabled={emailEnabled} onDone={() => setSelected(new Set())} onResult={setBatch} />
           {(["picking", "packed", "loaded"] as const).map((f) => (
             <button key={f} disabled={pending} onClick={() => run(() => setFulfilment(ids, f))} className={btn("secondary", "sm")}>
               {<Tx>{FULFILMENT[f].label}</Tx>}
@@ -207,6 +229,8 @@ export function SalesClient({
           </button>
         </div>
       )}
+
+      {batch && <BatchReportCard report={batch} onClose={() => setBatch(null)} />}
 
       {rows.length === 0 ? (
         <Card>
@@ -300,30 +324,28 @@ export function SalesClient({
               </tbody>
             </table>
           </Card>
+          {pages > 1 && (
+            <nav aria-label={tr("Pages")} className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
+              <span className="tabular-nums">
+                {tr("{from}–{to} of {n} orders", { from: (page - 1) * pageSize + 1, to: (page - 1) * pageSize + rows.length, n: totals.orders })}
+              </span>
+              <span className="flex gap-1.5">
+                {page > 1 && (
+                  <Link href={`/admin/sales?${query({ page: String(page - 1) })}`} className={btn("secondary", "sm")}>
+                    {tr("Previous")}
+                  </Link>
+                )}
+                {page < pages && (
+                  <Link href={`/admin/sales?${query({ page: String(page + 1) })}`} className={btn("secondary", "sm")}>
+                    {tr("Next")}
+                  </Link>
+                )}
+              </span>
+            </nav>
+          )}
         </>
       )}
       <Toast toast={toast} onDone={() => setToast(null)} />
     </>
   );
-}
-
-function exportCsv(rows: Row[]) {
-  const csv = toCsv([
-    ["Order", "Customer", "Delivery date", "Status", "Payment", "Payment method", "Due", "Warehouse", "Items", "Total (AUD)"],
-    ...rows.map((r) => [
-      r.number,
-      r.customer,
-      r.deliveryDate,
-      SALES_STATUS[r.status].label,
-      PAYMENT_STATUS[r.paymentStatus].label,
-      PAYMENT_METHOD_LABEL[r.paymentMethod],
-      r.dueDate ?? "",
-      FULFILMENT[r.fulfilment].label,
-      r.items,
-      (r.totalCents / 100).toFixed(2),
-    ]),
-  ]);
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  Object.assign(document.createElement("a"), { href: url, download: `foodpac-sales-${new Date().toISOString().slice(0, 10)}.csv` }).click();
-  URL.revokeObjectURL(url);
 }

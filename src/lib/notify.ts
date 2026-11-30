@@ -6,6 +6,8 @@ import { prettyDate } from "./dates";
 import { asSold } from "./stock-units";
 import { esc, itemTable, layout, mailto, note, officeEmail, rows, sendEmail, sendEmailBatch, sendEmailResult, statementTable } from "./email";
 import { accountStatement } from "./invoices";
+import { invoicePdf } from "./invoice-pdf";
+import { reportError } from "./report-error";
 import { aud, PAYMENT_METHOD_LABEL } from "./money";
 import { getSettings } from "./planning";
 import { SITE, siteInfo } from "@/app/(site)/site-info";
@@ -377,13 +379,14 @@ export async function passwordResetNoAccount(to: string) {
  */
 export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent: true; to: string } | { sent: false; reason: string }> {
   const [row] = await db
-    .select({ so: salesOrders, customer: customers.name })
+    .select({ so: salesOrders, buyer: customers })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(eq(salesOrders.id, salesOrderId))
     .limit(1);
   if (!row) return { sent: false, reason: "Order not found." };
-  const { so, customer } = row;
+  const { so, buyer } = row;
+  const customer = buyer.name;
   if (so.invoiceStatus !== "final" || !so.invoicedAt) return { sent: false, reason: "Finalise the invoice before emailing it." };
   if (so.status === "cancelled") return { sent: false, reason: "This order is cancelled." };
   const [items, s, to] = await Promise.all([
@@ -461,14 +464,25 @@ ${statementTable(
     `View or print the invoice: ${link}`,
   ].join("\n");
 
+  // The email says everything the PDF does, so it still goes (without the file) if the PDF can't be made.
+  let pdf: Buffer | null = null;
+  try {
+    const issued = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "long" }).format(so.invoicedAt);
+    pdf = await invoicePdf({ so, customer: buyer, items, issued, bankDetails: s.bankDetails, site });
+  } catch (err) {
+    console.error("[email] couldn't make the invoice PDF:", err);
+    await reportError(err, { area: "Invoice PDF", detail: `Invoice ${so.number} was emailed without its PDF.` });
+  }
+
   const result = await sendEmailResult({
     to,
+    ...(pdf ? { attachments: [{ filename: `Invoice ${so.number.replace(/[^\w.-]+/g, "-")}.pdf`, content: pdf }] } : {}),
     subject: `Tax invoice ${so.number} · ${aud(so.totalCents)}${paid ? " · paid" : ` · due ${due(so.dueDate)}`}`,
     html: layout({
       site,
       preview: `${so.number} · ${aud(so.totalCents)}${statement.owingCents ? ` · ${aud(statement.owingCents)} owing on your account` : ""}`,
       heading: `Tax invoice ${so.number}`,
-      body: `<p style="margin:0">Hi ${esc(customer)}, here is your invoice${statement.invoices.length > 1 ? " and a statement of your account" : ""}.</p>${summary}${lines}${statementHtml}${bank}`,
+      body: `<p style="margin:0">Hi ${esc(customer)}, here is your invoice${pdf ? " (attached as a PDF)" : ""}${statement.invoices.length > 1 ? " and a statement of your account" : ""}.</p>${summary}${lines}${statementHtml}${bank}`,
       button: { label: "View or print the invoice", url: link },
       footer: "Questions about this invoice? Reply to this email.",
     }),
