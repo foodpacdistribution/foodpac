@@ -168,7 +168,7 @@ export async function enquiryReceived(e: { name: string; email: string; message:
 }
 
 /** A business opened a trade account on the website and is waiting to be approved. */
-export async function accountRequested(c: { id: string; name: string; contact: string; email: string; phone: string | null; address: string | null }) {
+export async function accountRequested(c: { id: string; name: string; contact: string; email: string; phone: string | null; address: string | null; abn: string | null }) {
   const office = officeEmail();
   if (!office) return;
   const base = emailSiteUrl();
@@ -182,6 +182,7 @@ export async function accountRequested(c: { id: string; name: string; contact: s
       heading: "A new business wants to order",
       body: `${rows([
         ["Business", esc(c.name)],
+        ["ABN", esc(c.abn ?? "—")],
         ["Contact", esc(c.contact)],
         ["Email", mailto(c.email)],
         ["Phone", esc(c.phone ?? "—")],
@@ -189,7 +190,7 @@ export async function accountRequested(c: { id: string; name: string; contact: s
       ])}<p style="margin:12px 0 0">Approve the account (and set their price list) so they can see prices and order.</p>`,
       button: { label: "Review the customer", url: `${base}/admin/customers/${c.id}` },
     }),
-    text: `New trade account to approve: ${c.name}\n${c.contact} · ${c.email}${c.phone ? ` · ${c.phone}` : ""}\n\n${base}/admin/customers/${c.id}`,
+    text: `New trade account to approve: ${c.name}\n${c.abn ? `ABN ${c.abn}\n` : ""}${c.contact} · ${c.email}${c.phone ? ` · ${c.phone}` : ""}\n\n${base}/admin/customers/${c.id}`,
   });
 }
 
