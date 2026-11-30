@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { type DB, getDb } from "./db";
 import { customers, favourites, quoteItems, quotes, salesOrderItems, salesOrders, users } from "./db/schema";
 import { prettyDate } from "./dates";
@@ -195,16 +195,35 @@ export async function accountRequested(c: { id: string; name: string; contact: s
 }
 
 /** The customer's code on its own panel, with how to sign in with it (values escaped here). */
-const codePanel = (code: string, loginEmail: string | null) =>
+/** How they sign in, in both languages; the code only works once the password is their own (see findLogin). */
+const codeSignIn = (l: CodeLogin, email: string): [string, string] =>
+  l.startingPassword
+    ? [`Sign in with your email (${email}) first and choose your own password. After that you can use this code too.`, "请先用邮箱登录并设置自己的密码，之后即可用此编号登录。"]
+    : [`Sign in with this code or your email (${email}), and your password.`, "可用此编号或邮箱登录，使用您的密码。"];
+
+type CodeLogin = { email: string; startingPassword: boolean };
+
+/** The customer's portal login, for telling them how to sign in. */
+async function codeLogin(db: DB, customerId: string): Promise<CodeLogin | undefined> {
+  const [l] = await db
+    .select({ email: users.email, startingPassword: users.mustChangePassword })
+    .from(users)
+    .where(and(eq(users.customerId, customerId), eq(users.role, "customer")))
+    .orderBy(asc(users.createdAt))
+    .limit(1);
+  return l;
+}
+
+const codePanel = (code: string, login: CodeLogin | undefined) =>
   note(
     `Your customer code · 您的客户编号<br><strong style="font-size:24px;letter-spacing:.04em">${esc(code)}</strong><br>${
-      loginEmail ? `Sign in with this code or your email (${esc(loginEmail)}), and your password.<br>可用此编号或邮箱登录，密码为您自己设置的密码。<br>` : ""
+      login ? `${codeSignIn(login, esc(login.email)).join("<br>")}<br>` : ""
     }The code stays with the shop. Please quote it whenever you contact us. 编号跟随店铺，联系我们时请提供。`,
   );
 
-const codeText = (code: string, loginEmail: string | null) =>
+const codeText = (code: string, login: CodeLogin | undefined) =>
   `Your customer code 您的客户编号: ${code}\n${
-    loginEmail ? `Sign in with this code or your email (${loginEmail}), and your password. 可用此编号或邮箱登录，密码为您自己设置的密码。\n` : ""
+    login ? `${codeSignIn(login, login.email).join(" ")}\n` : ""
   }The code stays with the shop. Please quote it whenever you contact us. 编号跟随店铺，联系我们时请提供。`;
 
 /**
@@ -215,7 +234,7 @@ export async function accountOpened(customerId: string, opts: { pending: boolean
   const db = await getDb();
   const [c] = await db.select({ code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
   if (!c) return;
-  const [login] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
+  const login = await codeLogin(db, customerId);
   const to = login?.email ?? c.email;
   if (!to) return;
   const url = `${emailSiteUrl()}/login`;
@@ -231,21 +250,23 @@ export async function accountOpened(customerId: string, opts: { pending: boolean
       site: await business(),
       preview: `Your customer code is ${c.code}.`,
       heading: `Welcome, ${c.name}`,
-      body: `<p style="margin:0">Thank you for opening an account with Foodpac. ${next}</p>${codePanel(c.code, login?.email ?? null)}`,
+      body: `<p style="margin:0">Thank you for opening an account with Foodpac. ${next}</p>${codePanel(c.code, login)}`,
       ...(login ? { button: { label: "Sign in", url } } : {}),
     }),
-    text: `Welcome, ${c.name}.\n\nThank you for opening an account with Foodpac. ${next}\n\n${codeText(c.code, login?.email ?? null)}${login ? `\n\nSign in: ${url}` : ""}`,
+    text: `Welcome, ${c.name}.\n\nThank you for opening an account with Foodpac. ${next}\n\n${codeText(c.code, login)}${login ? `\n\nSign in: ${url}` : ""}`,
   });
 }
 
 /** The office gave the customer a different code: the old one no longer signs them in. */
-export async function customerCodeChanged(customerId: string, oldCode: string) {
+export async function customerCodeChanged(customerId: string, oldCode: string, opts: { newPassword?: boolean } = {}) {
   const db = await getDb();
   const [c] = await db.select({ code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
   if (!c || c.code === oldCode) return;
-  const [login] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
+  const login = await codeLogin(db, customerId);
   const to = login?.email ?? c.email;
   if (!to) return;
+  // With a new password set at the same time, the old one isn't theirs any more.
+  const [same, sameZh] = opts.newPassword ? ["Foodpac has also set you a new password: ask us for it if you don't have it. Your prices are the same.", "我们也为您设置了新密码，如未收到请联系我们。价格不变。"] : ["Your password and prices are the same.", "密码和价格不变。"];
   await sendEmail({
     to,
     subject: `Your new Foodpac customer code: ${c.code} · 您的新客户编号 ${c.code}`,
@@ -253,9 +274,9 @@ export async function customerCodeChanged(customerId: string, oldCode: string) {
       site: await business(),
       preview: `${c.code} replaces ${oldCode}.`,
       heading: "Your customer code has changed",
-      body: `<p style="margin:0">Hi ${esc(c.name)}, your customer code is now <strong>${esc(c.code)}</strong> instead of ${esc(oldCode)}. Your password and prices are the same. 您的客户编号已由 ${esc(oldCode)} 改为 <strong>${esc(c.code)}</strong>，密码和价格不变。</p>${codePanel(c.code, login?.email ?? null)}`,
+      body: `<p style="margin:0">Hi ${esc(c.name)}, your customer code is now <strong>${esc(c.code)}</strong> instead of ${esc(oldCode)}. ${same} 您的客户编号已由 ${esc(oldCode)} 改为 <strong>${esc(c.code)}</strong>。${sameZh}</p>${codePanel(c.code, login)}`,
     }),
-    text: `Hi ${c.name}, your customer code is now ${c.code} instead of ${oldCode}. Your password and prices are the same. 您的客户编号已由 ${oldCode} 改为 ${c.code}，密码和价格不变。\n\n${codeText(c.code, login?.email ?? null)}`,
+    text: `Hi ${c.name}, your customer code is now ${c.code} instead of ${oldCode}. ${same} 您的客户编号已由 ${oldCode} 改为 ${c.code}。${sameZh}\n\n${codeText(c.code, login)}`,
   });
 }
 
@@ -270,7 +291,7 @@ export async function accountApproved(customerId: string) {
   const to = c && (await customerEmail(db, customerId));
   if (!c || !to) return;
   const base = emailSiteUrl();
-  const [login] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
+  const login = await codeLogin(db, customerId);
   // A first-order offer from the salesperson who signed them up.
   const offer = c.off && c.min !== null && !c.used ? `Your first order comes with $${(c.off / 100).toFixed(2)} off when it's $${(c.min / 100).toFixed(2)} or more (before GST).` : "";
   // Products the salesperson put on their list: the email takes them straight there.
@@ -284,10 +305,10 @@ export async function accountApproved(customerId: string) {
         site: await business(),
       preview: list || "Your prices and online ordering are now open.",
       heading: `Welcome aboard, ${c.name}`,
-      body: `<p style="margin:0">Your trade account is approved. ${login ? "Sign in to see your prices, order online and choose your delivery day." : "You can order from us any time."}</p>${codePanel(c.code, login?.email ?? null)}${list ? `<p style="margin:12px 0 0">${list}</p>` : ""}${offer ? `<p style="margin:12px 0 0"><strong>${offer}</strong></p>` : ""}`,
+      body: `<p style="margin:0">Your trade account is approved. ${login ? "Sign in to see your prices, order online and choose your delivery day." : "You can order from us any time."}</p>${codePanel(c.code, login)}${list ? `<p style="margin:12px 0 0">${list}</p>` : ""}${offer ? `<p style="margin:12px 0 0"><strong>${offer}</strong></p>` : ""}`,
       ...(login ? { button: { label: list ? "See your list" : "Start ordering", url } } : {}),
     }),
-    text: `Welcome aboard, ${c.name}.\n\nYour trade account is approved. ${login ? `Sign in to see your prices and order online: ${url}` : "You can order from us any time."}\n\n${codeText(c.code, login?.email ?? null)}${list ? `\n\n${list}` : ""}${offer ? `\n\n${offer}` : ""}`,
+    text: `Welcome aboard, ${c.name}.\n\nYour trade account is approved. ${login ? `Sign in to see your prices and order online: ${url}` : "You can order from us any time."}\n\n${codeText(c.code, login)}${list ? `\n\n${list}` : ""}${offer ? `\n\n${offer}` : ""}`,
   });
 }
 

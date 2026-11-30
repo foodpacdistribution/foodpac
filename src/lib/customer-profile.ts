@@ -44,7 +44,7 @@ export async function customerProfile(db: DB, id: string, today: string) {
 
   const [login, rep, addresses, sales, deliveries, quoteRows, returnRows, account, credit, visits] = await Promise.all([
     db
-      .select({ email: users.email, name: users.name, createdAt: users.createdAt })
+      .select({ email: users.email, name: users.name, createdAt: users.createdAt, startingPassword: users.mustChangePassword })
       .from(users)
       .where(and(eq(users.customerId, id), eq(users.role, "customer")))
       .limit(1)

@@ -28,7 +28,8 @@ export type Customer = {
   paymentTerms: PaymentTerms;
   creditLimitCents: number | null;
   salesStage: SalesStage;
-  login: { email: string; name: string } | null;
+  /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
+  login: { email: string; name: string; startingPassword: boolean } | null;
   orderCount: number;
   spend90Cents: number;
   unpaidCents: number;
@@ -328,10 +329,21 @@ export function CustomerForm({
   const [code, setCode] = useState(customer?.code ?? "");
   const [loginEmail, setLoginEmail] = useState(customer?.login?.email ?? "");
   // The code is how they sign in, and the login's email is who does: say so when either changes.
+  const [password, setPassword] = useState("");
   const codeChanged = !!customer && !!code.trim() && code.trim() !== customer.code;
   const newOwner = !!customer?.login && loginEmail.trim().toLowerCase() !== customer.login.email;
   const [removing, startRemove] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Whether the code signs them in, now or once this is saved.
+  const hasLogin = !!loginEmail.trim() && (!!customer?.login || password.length >= 8);
+  const vars = { code: code.trim() || customer?.code || tr("Customer code") };
+  const codeSignIn = !hasLogin
+    ? { ok: false, text: tr(customer ? "Can't sign in with the code yet: enter a login email and password below." : "The customer can sign in with this code once it's saved with a login email and password.") }
+    : password.length >= 8
+      ? { ok: true, text: tr("After saving, the customer can sign in with {code} and the new password. Tell them what it is.", vars) }
+      : customer?.login?.startingPassword
+        ? { ok: false, text: tr("Can't sign in with the code yet: still on the starting password. Set a new password below and the code works straight away, or the customer signs in with their email first and chooses their own.") }
+        : { ok: true, text: tr(codeChanged ? "After saving, the customer can sign in with {code} and their password." : "Ready: the customer can sign in with {code} and their password.", vars) };
   useEffect(() => {
     if (state?.ok) onDone();
   }, [state, onDone]);
@@ -341,17 +353,12 @@ export function CustomerForm({
       {customer && <input type="hidden" name="id" value={customer.id} />}
       <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
         <Field label={tr("Customer code")} hint={office ?? (customer ? tr("Stays with the shop when the owner changes. Customers can sign in with it.") : tr("Leave blank to get the next code."))}>
-          <input name="code" disabled={sales} defaultValue={customer?.code ?? ""} onChange={(e) => setCode(e.target.value)} placeholder={customer ? undefined : tr("Automatic")} autoComplete="off" className={cx(inputCls, "font-mono")} />
+          <input name="code" disabled={sales} value={code} onChange={(e) => setCode(e.target.value)} placeholder={customer ? undefined : tr("Automatic")} autoComplete="off" className={cx(inputCls, "font-mono")} />
         </Field>
         <Field label={tr("Business name")} hint={tr("Orders with this exact customer name are linked to this customer.")}>
           <input name="name" required defaultValue={customer?.name} className={inputCls} />
         </Field>
       </div>
-      {codeChanged && (customer.login || customer.email) && (
-        <label className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <input type="checkbox" name="emailCode" defaultChecked /> {tr("Email them their new code (the old one, {code}, will stop working)", { code: customer.code })}
-        </label>
-      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr("Phone")} hint={tr("Also used to match orders.")}>
           <input name="phone" type="tel" defaultValue={customer?.phone ?? ""} className={inputCls} />
@@ -401,6 +408,16 @@ export function CustomerForm({
 
       <fieldset className="space-y-3 rounded-xl border border-line p-3">
         <legend className="px-1 text-xs font-semibold text-slate-700">{tr("Customer portal login")}</legend>
+        {/* The same code as at the top of the form: typing in either changes both, and only the top one is sent. */}
+        <Field label={tr("Customer code sign-in")} hint={office ?? tr("Signs in with this code or the login email, with the same password. Same code as above.")}>
+          <input disabled={sales} value={code} onChange={(e) => setCode(e.target.value)} placeholder={customer?.code ?? tr("Automatic")} autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cx(inputCls, "font-mono")} />
+        </Field>
+        <p className={cx("rounded-lg px-3 py-2 text-xs", codeSignIn.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900")}>{codeSignIn.text}</p>
+        {codeChanged && (customer.login || customer.email) && (
+          <label className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <input type="checkbox" name="emailCode" defaultChecked /> {tr("Email them their new code (the old one, {code}, will stop working)", { code: customer.code })}
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={tr("Login email")}>
             <input name="loginEmail" type="email" autoComplete="off" defaultValue={customer?.login?.email ?? ""} onChange={(e) => setLoginEmail(e.target.value)} className={inputCls} />
@@ -410,7 +427,7 @@ export function CustomerForm({
           </Field>
         </div>
         <Field label={customer?.login ? tr("New password (leave blank to keep)") : tr("Password")} hint={tr("At least 8 characters.")}>
-          <input name="password" type="password" autoComplete="new-password" className={inputCls} />
+          <input name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className={inputCls} />
         </Field>
         {newOwner && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{tr("New owner? Set a new password too: the customer code stays the same, so the old owner could still sign in with it and the old password.")}</p>

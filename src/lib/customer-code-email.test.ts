@@ -68,4 +68,15 @@ describe("the customer code email", () => {
     expect(sent[0].subject).toContain("C1001");
     expect(sent[0].text).toContain("C900");
   });
+
+  it("doesn't say the password is the same, or that the code works, when it isn't so", async () => {
+    await customerCodeChanged(shop, "OLD", { newPassword: true });
+    expect(sent.at(-1)!.text).toContain("new password");
+    expect(sent.at(-1)!.text).not.toContain("密码和价格不变");
+    await state.db.update(users).set({ mustChangePassword: true });
+    await customerCodeChanged(shop, "OLD");
+    expect(sent.at(-1)!.text).toContain("请先用邮箱登录");
+    expect(sent.at(-1)!.text).not.toContain("Sign in with this code or your email");
+    await state.db.update(users).set({ mustChangePassword: false });
+  });
 });
