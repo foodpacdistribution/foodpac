@@ -6,7 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DB } from "./db";
 import { schema } from "./db";
 import { customers, deliveryEvents, deliveryProofs, products, salesOrders, settings, users } from "./db/schema";
-import { accountStatement, finaliseInvoice, invoiceDelivery, reopenInvoice } from "./invoices";
+import { MAX_PRINT, printIds } from "./invoice-print";
+import { accountStatement, finaliseInvoice, invoiceDelivery, invoicesToPrint, reopenInvoice } from "./invoices";
 import { sendInvoice } from "./notify";
 import { cancelOrder } from "./shop";
 import { createStaffOrder, updateStaffOrder } from "./staff-orders";
@@ -140,5 +141,41 @@ describe("proof of delivery on the invoice", () => {
       recipient: "Mei",
       signatureUrl: `/api/proofs/${sig.id}`,
     });
+  });
+});
+
+describe("printing several invoices", () => {
+  it("gives each order its own lines, dates and signature, in the order asked for", async () => {
+    const a = await place(1);
+    const b = await place(2);
+    const c = await place(3);
+    await finaliseInvoice(db, b.id, new Date("2026-11-10T03:00:00Z"));
+    const soB = await get(b.id);
+    // Delivered on the second try: the invoice shows the latest delivery and its signature only.
+    for (const [recipient, at] of [["Ann", "2026-11-12T00:10:00Z"], ["Mei", "2026-11-12T00:42:00Z"]]) {
+      const [ev] = await db.insert(deliveryEvents).values({ orderId: soB.deliveryOrderId!, type: "delivered", recipient, createdAt: new Date(at) }).returning();
+      await db.insert(deliveryProofs).values({ orderId: soB.deliveryOrderId!, eventId: ev.id, kind: "signature", mime: "image/png", bytes: 3, data: new Uint8Array([1, 2, 3]), sha256: "x" });
+    }
+    const list = await invoicesToPrint(db, { ids: [c.id, "00000000-0000-4000-8000-000000000000", b.id, a.id] }, "Australia/Brisbane", new Date("2026-11-20T03:00:00Z"));
+    expect(list.map((i) => i.so.id)).toEqual([c.id, b.id, a.id]);
+    expect(list.map((i) => i.items.map((it) => it.qty))).toEqual([[3], [2], [1]]);
+    expect(list.map((i) => i.issued)).toEqual(["20 November 2026", "10 November 2026", "20 November 2026"]);
+    expect(list.map((i) => i.delivery?.recipient)).toEqual([undefined, "Mei", undefined]);
+    expect(list[1].delivery).toEqual(await invoiceDelivery(db, soB, "Australia/Brisbane"));
+  });
+
+  it("finds them by delivery order too", async () => {
+    const a = await get((await place(1)).id);
+    const b = await get((await place(1)).id);
+    const list = await invoicesToPrint(db, { deliveries: [b.deliveryOrderId!, a.deliveryOrderId!] }, "Australia/Brisbane");
+    expect(list.map((i) => i.so.id)).toEqual([b.id, a.id]);
+    expect(await invoicesToPrint(db, { ids: [] }, "Australia/Brisbane")).toEqual([]);
+  });
+
+  it("reads the ids in the address", () => {
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    expect(printIds(undefined)).toEqual([]);
+    expect(printIds(`${id(2)},junk,${"-".repeat(36)},${id(1)},${id(2)}`)).toEqual([id(2), id(1)]);
+    expect(printIds(Array.from({ length: 250 }, (_, i) => id(i)).join(","))).toHaveLength(MAX_PRINT);
   });
 });

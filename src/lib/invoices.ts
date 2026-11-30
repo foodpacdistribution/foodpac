@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { deliveryEvents, deliveryProofs, products, salesOrders } from "./db/schema";
+import { customers, deliveryEvents, deliveryProofs, products, salesOrderItems, salesOrders } from "./db/schema";
 import { productImageUrl } from "./product-image";
 import { UserError } from "./planning";
 
@@ -100,28 +100,72 @@ export type DeliveryProof = { at: Date; recipient: string | null; signatureId: s
  */
 export async function deliveryProof(db: DB, so: Pick<SO, "deliveryOrderId">): Promise<DeliveryProof | null> {
   if (!so.deliveryOrderId) return null;
-  const [event] = await db
-    .select({ id: deliveryEvents.id, at: deliveryEvents.createdAt, recipient: deliveryEvents.recipient })
+  return (await proofsByDelivery(db, [so.deliveryOrderId])).get(so.deliveryOrderId) ?? null;
+}
+
+/** deliveryProof for many at once: delivery order id → its latest delivery (undelivered ones are left out). */
+async function proofsByDelivery(db: DB, deliveryOrderIds: string[]) {
+  const proofs = new Map<string, DeliveryProof>();
+  if (!deliveryOrderIds.length) return proofs;
+  const events = await db
+    .select({ id: deliveryEvents.id, orderId: deliveryEvents.orderId, at: deliveryEvents.createdAt, recipient: deliveryEvents.recipient })
     .from(deliveryEvents)
-    .where(and(eq(deliveryEvents.orderId, so.deliveryOrderId), eq(deliveryEvents.type, "delivered")))
-    .orderBy(desc(deliveryEvents.createdAt))
-    .limit(1);
-  if (!event) return null;
-  const [sig] = await db
-    .select({ id: deliveryProofs.id })
+    .where(and(inArray(deliveryEvents.orderId, deliveryOrderIds), eq(deliveryEvents.type, "delivered")))
+    .orderBy(asc(deliveryEvents.createdAt));
+  const latest = new Map(events.map((e) => [e.orderId, e]));
+  if (!latest.size) return proofs;
+  const signatures = await db
+    .select({ id: deliveryProofs.id, eventId: deliveryProofs.eventId })
     .from(deliveryProofs)
-    .where(and(eq(deliveryProofs.eventId, event.id), eq(deliveryProofs.kind, "signature")))
-    .limit(1);
-  return { at: event.at, recipient: event.recipient, signatureId: sig?.id ?? null };
+    .where(and(inArray(deliveryProofs.eventId, [...latest.values()].map((e) => e.id)), eq(deliveryProofs.kind, "signature")));
+  const signatureOf = new Map(signatures.map((x) => [x.eventId, x.id]));
+  for (const [orderId, e] of latest) proofs.set(orderId, { at: e.at, recipient: e.recipient, signatureId: signatureOf.get(e.id) ?? null });
+  return proofs;
 }
 
 /** The proof of delivery as the invoice shows it: time in the business's timezone, signature URL. */
 export async function invoiceDelivery(db: DB, so: Pick<SO, "deliveryOrderId">, timeZone: string) {
   const proof = await deliveryProof(db, so);
-  if (!proof) return null;
+  return proof && shownDelivery(proof, timeZone);
+}
+
+function shownDelivery(proof: DeliveryProof, timeZone: string) {
   return {
     at: new Intl.DateTimeFormat("en-AU", { timeZone, dateStyle: "long", timeStyle: "short" }).format(proof.at),
     recipient: proof.recipient,
     signatureUrl: proof.signatureId ? `/api/proofs/${proof.signatureId}` : null,
   };
+}
+
+/**
+ * Everything the chosen orders' invoices show, in the order asked for, in a handful of queries
+ * however many there are. Chosen by sales order (`ids`) or by the delivery order made from them
+ * (`deliveries`); ones that don't exist, or deliveries with no sales order, are left out.
+ */
+export async function invoicesToPrint(db: DB, pick: { ids: string[] } | { deliveries: string[] }, timeZone: string, now = new Date()) {
+  const wanted = "ids" in pick ? pick.ids : pick.deliveries;
+  if (!wanted.length) return [];
+  const column = "ids" in pick ? salesOrders.id : salesOrders.deliveryOrderId;
+  const found = await db.select({ so: salesOrders, customer: customers }).from(salesOrders).innerJoin(customers, eq(customers.id, salesOrders.customerId)).where(inArray(column, wanted));
+  if (!found.length) return [];
+  const [items, proofs] = await Promise.all([
+    db.select().from(salesOrderItems).where(inArray(salesOrderItems.salesOrderId, found.map((r) => r.so.id))),
+    proofsByDelivery(db, found.map((r) => r.so.deliveryOrderId).filter((x): x is string => !!x)),
+  ]);
+  const date = new Intl.DateTimeFormat("en-AU", { timeZone, dateStyle: "long" });
+  const place = new Map(wanted.map((id, i) => [id, i]));
+  const rank = (so: SO) => place.get(("ids" in pick ? so.id : so.deliveryOrderId) ?? "") ?? 0;
+  return found
+    .sort((a, b) => rank(a.so) - rank(b.so))
+    .map(({ so, customer }) => {
+      const proof = so.deliveryOrderId ? proofs.get(so.deliveryOrderId) : undefined;
+      return {
+        so,
+        customer,
+        items: items.filter((it) => it.salesOrderId === so.id),
+        // A final invoice shows its issue date; a proforma is dated the day it's printed.
+        issued: date.format(so.invoicedAt ?? now),
+        delivery: proof ? shownDelivery(proof, timeZone) : null,
+      };
+    });
 }
