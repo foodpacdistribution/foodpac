@@ -40,8 +40,8 @@ export function RegisterForm({ invite = null }: { invite?: { ref: string; rep: s
       <Label text={tr("Business name")} className="sm:col-span-2">
         <input name="business" required autoComplete="organization" defaultValue={invite?.store ?? undefined} readOnly={!!invite?.store} className={cx(input, invite?.store && "bg-leaf-50/60")} />
       </Label>
-      <Label text={tr("ABN (optional)")}>
-        <input name="abn" inputMode="numeric" className={input} />
+      <Label text={tr("ABN")}>
+        <input name="abn" required inputMode="numeric" maxLength={20} placeholder="12 345 678 901" className={input} />
       </Label>
       <Label text={tr("Phone")}>
         <input name="phone" type="tel" autoComplete="tel" className={input} />

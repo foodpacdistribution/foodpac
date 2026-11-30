@@ -25,9 +25,10 @@ let sam: string;
 let lead: string;
 let n = 0;
 
-const signUp = (ref: string | null, business = "Noodle Bar") => {
+const signUp = (ref: string | null, business = "Noodle Bar", abn = "76691771730") => {
   const f = new FormData();
   f.set("business", business);
+  f.set("abn", abn);
   f.set("name", "Mei");
   f.set("email", `mei${++n}@shop.test`);
   f.set("password", "longenough");
@@ -86,5 +87,19 @@ describe("signing up from a leave-behind", () => {
   it("still works as an ordinary sign-up with a bad reference", async () => {
     expect(await signUp("abcdef12.xxxxxxxxxxxx", "Corner Cafe")).toMatchObject({ ok: true });
     expect(await byEmail(`mei${n}@shop.test`)).toMatchObject({ name: "Corner Cafe", salesRepId: null, salesStage: "new" });
+  });
+});
+
+describe("the ABN on a sign-up", () => {
+  it("is required and has to be a real one, and nothing is saved without it", async () => {
+    const before = (await state.db.select().from(customers)).length;
+    for (const abn of ["", "   "]) expect(await signUp(null, "No ABN Cafe", abn)).toEqual({ ok: false, error: "Enter your ABN.", field: "abn" });
+    for (const abn of ["12345678901", "123", "76 691 771 731"]) expect(await signUp(null, "Bad ABN Cafe", abn)).toMatchObject({ ok: false, field: "abn" });
+    expect((await state.db.select().from(customers)).length).toBe(before);
+  });
+
+  it("is kept the way an ABN is written", async () => {
+    expect(await signUp(null, "Good ABN Cafe", "51-824 753556")).toMatchObject({ ok: true });
+    expect(await byEmail(`mei${n}@shop.test`)).toMatchObject({ name: "Good ABN Cafe", abn: "51 824 753 556" });
   });
 });

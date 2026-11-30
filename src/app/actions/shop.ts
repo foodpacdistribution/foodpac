@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { cleanAbn } from "@/lib/abn";
 import { attempt } from "@/lib/action";
 import { assertCustomer, getCurrentCustomer } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp } from "@/lib/auth/password";
@@ -13,7 +14,7 @@ import { countAttempt } from "@/lib/auth/throttle";
 import { getDb } from "@/lib/db";
 import { accountRequested, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
-import { getSettings, UserError } from "@/lib/planning";
+import { FieldError, getSettings, UserError } from "@/lib/planning";
 import { canSeePrices, cancelOrder, getCart, placeOrder, quote } from "@/lib/shop";
 import { openCardSession, refundOrExpire } from "@/lib/payments";
 import { readUnsubscribeToken } from "@/lib/restock";
@@ -387,6 +388,9 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
     if (!business || !name) throw new UserError("Enter your business and your name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email address.");
     if (password.length < 8) throw new UserError("Choose a password of at least 8 characters.");
+    if (!str(form, "abn")) throw new FieldError("Enter your ABN.", "abn");
+    const abn = cleanAbn(str(form, "abn"));
+    if (!abn) throw new FieldError("That isn't a valid ABN. Check its 11 digits.", "abn");
 
     const db = await getDb();
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
@@ -396,7 +400,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
     const ref = await readLeaveBehindRef(db, str(form, "ref", 40));
     if (ref?.customer?.hasLogin) throw new UserError("Your business already has an account. Sign in instead, or ask us for a login of your own.");
 
-    const details = { phone: str(form, "phone", 40), address: str(form, "address", 300), abn: str(form, "abn", 20) };
+    const details = { phone: str(form, "phone", 40), address: str(form, "address", 300), abn };
     const { user, customer } = await db.transaction(async (tx) => {
       let c: typeof customers.$inferSelect;
       if (ref?.customer) {
@@ -423,7 +427,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
       return { user: u, customer: c };
     });
     // An account that's already approved (a store staff set up) needs nothing from the office.
-    if (!customer.approved) after(() => accountRequested({ id: customer.id, name: customer.name, contact: name, email, phone: customer.phone, address: customer.address }));
+    if (!customer.approved) after(() => accountRequested({ id: customer.id, name: customer.name, contact: name, email, phone: customer.phone, address: customer.address, abn: customer.abn }));
     locateCustomersLater();
     const token = await signSession({ sub: user.id, role: "customer", name: user.name, driverId: null, stamp: passwordStamp(user.passwordHash) });
     (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
