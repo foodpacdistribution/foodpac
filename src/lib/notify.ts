@@ -446,7 +446,7 @@ ${statementTable(
       : "";
 
   const text = [
-    `Tax invoice ${so.number} from ${site.name}`,
+    `Tax invoice ${so.number} from ${site.legalName}${site.abn ? ` (ABN ${site.abn})` : ""}`,
     `Issued ${day(so.invoicedAt)}${paid ? " · Paid" : ` · Due ${due(so.dueDate)}`}`,
     "",
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`),
@@ -535,7 +535,7 @@ export async function sendQuote(db: DB, quoteId: string): Promise<{ sent: true; 
     ]);
   const notes = q.notes ? note(esc(q.notes).replace(/\n/g, "<br>")) : "";
   const text = [
-    `Quote ${q.number} from ${site.name}`,
+    `Quote ${q.number} from ${site.legalName}${site.abn ? ` (ABN ${site.abn})` : ""}`,
     `For ${customer} (${code}) · valid until ${valid}`,
     "",
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) @ ${aud(asSold(it).priceCents)} = ${aud(it.lineCents)}`),

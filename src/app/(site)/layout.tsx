@@ -163,7 +163,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </div>
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-4 text-xs text-leaf-100/60 sm:px-6">
-            <p>© {new Date().getFullYear()} {SITE.name}<T>{". Prices exclude GST unless shown otherwise."}</T></p>
+            <p>© {new Date().getFullYear()} {SITE.legalName}{site.abn && ` · ABN ${site.abn}`}<T>{". Prices exclude GST unless shown otherwise."}</T></p>
             <nav aria-label="Legal" className="flex flex-wrap gap-x-4">
               <Link href="/terms" className="py-2 hover:text-white sm:py-0"><T>{"Terms of sale"}</T></Link>
               <Link href="/returns" className="py-2 hover:text-white sm:py-0"><T>{"Returns and refunds"}</T></Link>

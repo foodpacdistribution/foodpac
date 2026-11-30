@@ -70,6 +70,7 @@ export default async function HomePage() {
         "@type": ["Organization", "WholesaleStore"],
         "@id": `${base}/#organization`,
         name: SITE.name,
+        legalName: SITE.legalName,
         url: base,
         logo: `${base}/brand/foodpac-logo-square.png`,
         image: `${base}/opengraph-image.png`,

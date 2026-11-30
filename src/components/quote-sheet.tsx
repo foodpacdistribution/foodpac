@@ -45,7 +45,7 @@ export function QuoteSheet({
             <div className="min-w-0">
               <Logo className="h-11" />
               <div className="mt-4 text-[11.5px] leading-relaxed text-leaf-900/65">
-                <p className="text-[13px] font-semibold text-leaf-950">{site.name}</p>
+                <p className="text-[13px] font-semibold text-leaf-950">{site.legalName}</p>
                 {site.abn && <p>ABN {site.abn}</p>}
                 {site.address && <p>{site.address}</p>}
                 {contact && <p>{contact}</p>}
