@@ -192,7 +192,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               paymentTerms: c.paymentTerms,
               creditLimitCents: c.creditLimitCents,
               salesStage: c.salesStage,
-              login: p.login ? { email: p.login.email, name: p.login.name } : null,
+              login: p.login ? { email: p.login.email, name: p.login.name, startingPassword: p.login.startingPassword } : null,
               orderCount: st.deliveries,
               spend90Cents: st.last90Cents,
               unpaidCents: st.unpaidCents,

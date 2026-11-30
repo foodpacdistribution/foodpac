@@ -35,7 +35,7 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
   }
 
   const user = await findLogin(db, id, password);
-  if (!user) return { error: id.includes("@") ? "Incorrect email or password." : "Incorrect customer code or password. If you haven't chosen your own password yet, sign in with your email." };
+  if (!user) return { error: id.includes("@") ? "Incorrect email or password." : "Incorrect customer code or password. If you haven't chosen your own password yet, sign in with your email, or tap “Forgot password?” to get a link." };
   await clearAttempts(db, [keys[0].key]);
 
   const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash), pwc: user.mustChangePassword });

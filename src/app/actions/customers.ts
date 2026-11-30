@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
+import { loginId } from "@/lib/auth/login-id";
+import { clearAttempts } from "@/lib/auth/throttle";
 import { type BulkLoginResult, createCustomerLogins, setCustomerLogin } from "@/lib/customer-account";
 import { codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
@@ -16,7 +18,7 @@ import { emailEnabled } from "@/lib/email";
 import { customers, type PaymentTerms, users } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
 import { isSalesStage } from "@/lib/sales-stage";
-import { UserError } from "@/lib/planning";
+import { FieldError, UserError } from "@/lib/planning";
 
 /** What only the office sets: the account code and switching a customer off. Sales staff open accounts, so terms, credit limit and approval are theirs too. */
 const OFFICE_ONLY = ["code", "active"] as const;
@@ -59,6 +61,8 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     const loginName = get("loginName") || name;
     const password = get("password");
     if (password && password.length < 8) throw new UserError("Password must be at least 8 characters.");
+    // A login is kept by its email; a password on its own would be lost without a word.
+    if (password && !loginEmail) throw new FieldError("Enter the login email too: the password can't be saved without it.", "loginEmail");
 
     const [before] = id ? await db.select({ code: customers.code, approved: customers.approved, stage: customers.salesStage, rep: customers.salesRepId }).from(customers).where(eq(customers.id, id)).limit(1) : [];
     // The office form can move the sales stage too; the date only changes when the stage does.
@@ -77,13 +81,18 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     }).catch((err) => codeTaken(err, code));
 
     await linkOrdersToCustomer(db, { id: customerId, name, phone: values.phone });
-    // Registration promises an email once the account can order.
     const [saved] = await db.select({ code: customers.code, approved: customers.approved, email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
+    // Wrong tries before the code or password was set don't keep them locked out.
+    if (password || (before && saved.code !== before.code)) {
+      const ids = [loginId(saved.code), ...(loginEmail ? [loginEmail] : [])];
+      await clearAttempts(db, ids.flatMap((i) => [`email:${i}`, `reset:${i}`]));
+    }
+    // Registration promises an email once the account can order.
     if (before && !before.approved && saved.approved) after(() => accountApproved(customerId));
     // A new customer, or one given its first login: their customer code and how to sign in.
     else if (loginCreated || (!id && saved.email)) after(() => accountOpened(customerId, { pending: !saved.approved }));
     // Sign-in with the old code stops working, so they're told (unless the office would rather not).
-    else if (before && saved.code !== before.code && form.get("emailCode") === "on") after(() => customerCodeChanged(customerId, before.code));
+    else if (before && saved.code !== before.code && form.get("emailCode") === "on") after(() => customerCodeChanged(customerId, before.code, { newPassword: !!password }));
     locateCustomersLater();
     revalidatePath("/admin/customers");
     revalidatePath("/admin/pipeline");

@@ -1,11 +1,11 @@
 import "server-only";
-import { and, eq, ne, sql } from "drizzle-orm";
-import { hashPassword } from "./auth/password";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { hashPassword, verifyPassword } from "./auth/password";
 import { postCredit } from "./credit";
 import { checkOffer } from "./first-order-offer";
 import type { DB } from "./db";
 import { customers, type PaymentTerms, type Role, users } from "./db/schema";
-import { UserError } from "./planning";
+import { FieldError, UserError } from "./planning";
 
 // Opening a trade account: what a salesperson does once a store signs. One step takes the
 // business, its portal login, how it pays and any credit to start with, and leaves it ready to order.
@@ -25,24 +25,50 @@ export async function assertNameFree(db: DB, name: string, exceptId?: string | n
 }
 
 /**
+ * Whether this is a starting password many customers were given at once. Logins made together share
+ * a password and a creation time, so a few from each batch are enough to tell.
+ */
+async function isStartingPassword(tx: DB, password: string) {
+  const rows = await tx
+    .select({ hash: users.passwordHash, at: users.createdAt })
+    .from(users)
+    .where(and(eq(users.mustChangePassword, true), eq(users.role, "customer")));
+  const perBatch = new Map<number, number>();
+  const sample = rows.filter((r) => {
+    const n = (perBatch.get(r.at.getTime()) ?? 0) + 1;
+    perBatch.set(r.at.getTime(), n);
+    return n <= 3;
+  });
+  for (let i = 0; i < sample.length; i += 8) {
+    if ((await Promise.all(sample.slice(i, i + 8).map((r) => verifyPassword(password, r.hash)))).some(Boolean)) return true;
+  }
+  return false;
+}
+
+/**
  * Gives a customer its portal login, or changes the one it has. A new login needs a password;
- * an existing one keeps its password unless a new one is given.
+ * an existing one keeps its password unless a new one is given. A password set here is this
+ * customer's own, so their customer code signs them in with it straight away (see findLogin), which
+ * is why the shared starting password isn't accepted.
  */
 export async function setCustomerLogin(tx: DB, customerId: string, l: { email: string; name: string; password?: string | null }) {
   const email = l.email.trim().toLowerCase();
   if (!EMAIL.test(email)) throw new UserError("The login email doesn't look right.");
   if (l.password && l.password.length < 8) throw new UserError("Password must be at least 8 characters.");
-  const [login] = await tx.select().from(users).where(eq(users.customerId, customerId)).limit(1);
+  const [login] = await tx.select().from(users).where(and(eq(users.customerId, customerId), eq(users.role, "customer"))).orderBy(asc(users.createdAt)).limit(1);
   const [taken] = await tx
     .select({ id: users.id })
     .from(users)
     .where(and(eq(users.email, email), ...(login ? [ne(users.id, login.id)] : [])))
     .limit(1);
   if (taken) throw new UserError("That email is already used by another login.");
+  if (l.password && (await isStartingPassword(tx, l.password))) {
+    throw new FieldError("That's the starting password other customers were given. Choose a different one for this customer, so nobody else can sign in with their code.", "password");
+  }
   if (login) {
     await tx
       .update(users)
-      .set({ email, name: l.name, ...(l.password ? { passwordHash: await hashPassword(l.password) } : {}) })
+      .set({ email, name: l.name, ...(l.password ? { passwordHash: await hashPassword(l.password), mustChangePassword: false } : {}) })
       .where(eq(users.id, login.id));
     return { created: false };
   }

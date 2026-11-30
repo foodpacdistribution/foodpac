@@ -15,7 +15,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const db = await getDb();
   const [rows, logins, counts, sales] = await Promise.all([
     db.select().from(customers).orderBy(asc(customers.approved), asc(customers.name)),
-    db.select({ customerId: users.customerId, email: users.email, name: users.name }).from(users).where(eq(users.role, "customer")),
+    db.select({ customerId: users.customerId, email: users.email, name: users.name, startingPassword: users.mustChangePassword }).from(users).where(eq(users.role, "customer")),
     db.select({ customerId: orders.customerId, n: count() }).from(orders).groupBy(orders.customerId),
     db
       .select({
