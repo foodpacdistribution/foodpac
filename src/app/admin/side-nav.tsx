@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Menu as MenuIcon, Package, PackageCheck, PackagePlus, QrCode, Radio, RotateCcw, Scale, ScanText, Settings, ShoppingBag, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
+import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Menu as MenuIcon, Package, PackageCheck, PackagePlus, QrCode, Radio, RotateCcw, Scale, ScanText, Settings, ShoppingBag, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -63,6 +63,7 @@ const SECTIONS = [
     title: "Analytics",
     items: [
       { href: "/admin/reports", label: "Sales Report", icon: TrendingUp },
+      { href: "/admin/xero", label: "Xero Export", icon: FileSpreadsheet },
       { href: "/admin/history", label: "Delivery History", icon: BarChart3 },
     ],
   },
