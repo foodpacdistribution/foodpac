@@ -850,6 +850,11 @@ export const salesOrders = pgTable(
     invoiceSentTo: text("invoice_sent_to"),
     /** Store credit used to pay part (or all) of this order. Amount due = total − this. */
     creditAppliedCents: integer("credit_applied_cents").notNull().default(0),
+    /**
+     * Payments received and recorded (sales_payments, not removed): kept in step by lib/sale-payments.
+     * Amount due = total − credit − this. 0 on card orders and on orders marked paid before payments were recorded.
+     */
+    paidCents: integer("paid_cents").notNull().default(0),
     deliveryOrderId: uuid("delivery_order_id").references(() => orders.id, { onDelete: "set null" }),
     stripeSessionId: text("stripe_session_id"),
     /** Sent with the checkout form so a double-click or retry can't place the order twice. */
@@ -1258,6 +1263,29 @@ export const customerVisitPhotos = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("customer_visit_photos_visit_idx").on(t.visitId)],
+);
+
+export type SalePaymentMethod = "bank_transfer" | "cash" | "cheque" | "card" | "other";
+
+/** Money received from a customer for an order, as it arrives: an order can be paid in parts. Never edited or deleted; a mistake is removed (voided) and stays on record. */
+export const salesPayments = pgTable(
+  "sales_payments",
+  {
+    id: id(),
+    salesOrderId: uuid("sales_order_id")
+      .notNull()
+      .references(() => salesOrders.id, { onDelete: "cascade" }),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    method: text("method").$type<SalePaymentMethod>().notNull(),
+    reference: text("reference"),
+    notes: text("notes"),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [index("sales_payments_order_idx").on(t.salesOrderId), check("sales_payments_amount_ck", sql`${t.amountCents} > 0`)],
 );
 
 export type SupplierPayMethod = "bank_transfer" | "card" | "cash" | "other";

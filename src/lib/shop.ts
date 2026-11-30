@@ -17,7 +17,7 @@ import {
   type settings,
 } from "./db/schema";
 import { shiftDate } from "./dates";
-import { GST_RATE } from "./money";
+import { aud, GST_RATE } from "./money";
 import { orderConfirmed } from "./notify";
 import { UserError } from "./planning";
 import { fillWaiting, returnStock } from "./stock-allocation";
@@ -26,6 +26,7 @@ import { cartonPrice, cartonSize, formatCartons } from "./stock-units";
 import { applyCreditToOrder, creditBalance, releaseOrderCredit } from "./credit";
 import { firstOrderOfferFor, returnFirstOrderOffer, useFirstOrderOffer } from "./first-order-offer";
 import { nowSecondsIn, todayIn } from "./time";
+import { dueSql } from "./sale-payments";
 
 type Settings = typeof settings.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
@@ -429,7 +430,7 @@ export function allowedMethods(c: Customer, stripeOn: boolean): PaymentMethod[] 
 /** Unpaid balance on open invoice orders, for the credit limit check. */
 export async function openBalance(db: DB, customerId: string) {
   const [r] = await db
-    .select({ n: sql<number>`coalesce(sum(${salesOrders.totalCents} - ${salesOrders.creditAppliedCents}), 0)::int` })
+    .select({ n: sql<number>`coalesce(sum(${dueSql}), 0)::int` })
     .from(salesOrders)
     .where(and(eq(salesOrders.customerId, customerId), ne(salesOrders.status, "cancelled"), eq(salesOrders.paymentStatus, "unpaid")));
   return r.n;
@@ -653,9 +654,11 @@ export async function confirmOrder(db: DB, salesOrderId: string) {
  */
 export async function cancelOrder(db: DB, salesOrderId: string) {
   return db.transaction(async (tx) => {
-    const [so] = await tx.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
+    // Locked, so a payment being recorded right now is seen.
+    const [so] = await tx.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).for("update");
     if (!so) throw new UserError("Order not found.");
     if (so.status === "cancelled") return so;
+    if (so.paidCents > 0) throw new UserError(`${aud(so.paidCents)} has been received for this order. Once it has gone back to the customer, remove the payment, then cancel.`);
     if (so.deliveryOrderId) {
       const [d] = await tx.select({ status: orders.status }).from(orders).where(eq(orders.id, so.deliveryOrderId)).limit(1);
       if (d && (d.status === "dispatched" || d.status === "delivered")) {

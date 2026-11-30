@@ -62,7 +62,7 @@ export function MoveDay({ id, today }: { id: string; today: string }) {
   );
 }
 
-export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; fulfilment: FulfilmentStatus; canCancel: boolean; isAdmin: boolean }) {
+export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; recorded: boolean; fulfilment: FulfilmentStatus; canCancel: boolean; isAdmin: boolean }) {
   const tr = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -86,9 +86,15 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
           {tr("Mark")}{" "}{FULFILMENT[next].label.toLowerCase()}
         </button>
       )}
-      {p.status !== "cancelled" && p.paymentMethod !== "card" && (
-        <button disabled={pending} onClick={() => run(() => markPaid(p.id, p.paymentStatus !== "paid"))} className={btn(p.paymentStatus === "paid" ? "ghost" : "success")}>
-          {p.paymentStatus === "paid" ? tr("Mark unpaid") : tr("Record payment")}
+      {p.status !== "cancelled" && p.paymentMethod !== "card" && p.paymentStatus === "unpaid" && (
+        <a href="#payment" className={btn("success")}>
+          {tr("Record payment")}
+        </a>
+      )}
+      {/* With payments on record, removing the wrong one is what makes it unpaid again. */}
+      {p.status !== "cancelled" && p.paymentMethod !== "card" && p.paymentStatus === "paid" && !p.recorded && (
+        <button disabled={pending} onClick={() => run(() => markPaid(p.id, false))} className={btn("ghost")}>
+          {tr("Mark unpaid")}
         </button>
       )}
       {p.canCancel && (

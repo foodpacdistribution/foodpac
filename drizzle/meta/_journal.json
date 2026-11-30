@@ -344,6 +344,13 @@
       "when": 1795746908265,
       "tag": "0048_overdue_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796003728036,
+      "tag": "0049_sales_payments",
+      "breakpoints": true
     }
   ]
 }

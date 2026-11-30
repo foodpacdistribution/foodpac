@@ -4,6 +4,7 @@ import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { customers, orders, salesOrders, users } from "@/lib/db/schema";
 import { CustomersClient } from "./customers-client";
+import { dueSql } from "@/lib/sale-payments";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -19,7 +20,7 @@ export default async function CustomersPage() {
       .select({
         customerId: salesOrders.customerId,
         spend90: sql<number>`coalesce(sum(${salesOrders.totalCents}) filter (where ${salesOrders.createdAt} > now() - interval '90 days'), 0)::int`,
-        unpaid: sql<number>`coalesce(sum(${salesOrders.totalCents} - ${salesOrders.creditAppliedCents}) filter (where ${salesOrders.paymentStatus} = 'unpaid'), 0)::int`,
+        unpaid: sql<number>`coalesce(sum(${dueSql}) filter (where ${salesOrders.paymentStatus} = 'unpaid'), 0)::int`,
         lastOrder: max(salesOrders.createdAt),
       })
       .from(salesOrders)

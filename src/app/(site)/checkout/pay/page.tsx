@@ -8,7 +8,7 @@ import { getCurrentCustomer } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { products, salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { aud } from "@/lib/money";
+import { amountDue, aud } from "@/lib/money";
 import { stripeEmbedded } from "@/lib/stripe";
 import { ProductImage } from "../../shop-ui";
 import { EmbeddedPayment } from "./embedded-payment";
@@ -48,7 +48,7 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
     .leftJoin(products, eq(products.id, salesOrderItems.productId))
     .where(eq(salesOrderItems.salesOrderId, so.id))
     .orderBy(asc(salesOrderItems.id));
-  const toPay = so.totalCents - so.creditAppliedCents;
+  const toPay = amountDue(so);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">

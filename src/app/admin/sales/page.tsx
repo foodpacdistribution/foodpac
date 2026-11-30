@@ -11,6 +11,7 @@ import { SALES_PAGE, salesFilters, salesOrder, salesTotals, salesWhere } from "@
 import { missedDelivery } from "@/lib/staff-orders";
 import { todayIn } from "@/lib/time";
 import { SalesClient } from "./sales-client";
+import { amountDue, isPartPaid } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Sales Orders" };
 
@@ -69,6 +70,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         deliveryDate: so.deliveryDate,
         status: so.status,
         paymentStatus: so.paymentStatus,
+        partPaid: isPartPaid(so),
+        dueCents: amountDue(so),
         paymentMethod: so.paymentMethod,
         fulfilment: so.fulfilment,
         delivery: so.deliveryOrderId ? (delivery.get(so.deliveryOrderId)?.stage ?? null) : null,

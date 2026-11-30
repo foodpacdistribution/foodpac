@@ -5,7 +5,7 @@ import { getCurrentCustomer } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { salesOrders } from "@/lib/db/schema";
-import { aud, PAYMENT_METHOD_LABEL, PAYMENT_TERMS_LABEL } from "@/lib/money";
+import { amountDue, aud, isPartPaid, PAYMENT_METHOD_LABEL, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { PaymentPill, Pill } from "../badges";
@@ -32,8 +32,8 @@ export default async function InvoicesPage() {
   const [credit, creditRows] = await Promise.all([creditAccount(db, c.id), creditHistory(db, c.id, 100)]);
   const fmt = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "medium" });
   const unpaid = rows.filter((r) => r.paymentStatus === "unpaid");
-  // Store credit already used on an order comes off what's owed.
-  const due = (r: (typeof rows)[number]) => r.totalCents - r.creditAppliedCents;
+  // Store credit used and payments received come off what's owed.
+  const due = amountDue;
   const owing = unpaid.reduce((t, r) => t + due(r), 0);
   const overdue = unpaid.filter((r) => r.dueDate && r.dueDate < today);
 
@@ -88,7 +88,14 @@ export default async function InvoicesPage() {
                 <td className="px-2 py-3">
                   {r.paymentStatus === "unpaid" && r.dueDate && r.dueDate < today ? <Pill tone="red"><T>{"Overdue"}</T></Pill> : <PaymentPill s={r.paymentStatus} />}
                 </td>
-                <td className="px-4 py-3 text-right font-medium tabular-nums">{aud(r.totalCents)}</td>
+                <td className="px-4 py-3 text-right font-medium tabular-nums">
+                  {aud(r.totalCents)}
+                  {isPartPaid(r) && (
+                    <span className="block text-xs font-normal text-leaf-900/55">
+                      <T vars={{ amount: aud(due(r)) }}>{"{amount} to pay"}</T>
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
             {!rows.length && (

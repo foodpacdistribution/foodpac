@@ -31,6 +31,9 @@ type Row = {
   deliveryDate: string;
   status: SalesStatus;
   paymentStatus: PaymentStatus;
+  /** Some of it has been received. */
+  partPaid: boolean;
+  dueCents: number;
   paymentMethod: PaymentMethod;
   fulfilment: FulfilmentStatus;
   delivery: PortalStage | null;
@@ -106,7 +109,7 @@ export function SalesClient({
 
   const paymentBadge = (r: Row) => {
     const overdue = r.paymentStatus === "unpaid" && r.dueDate && r.dueDate < today;
-    return <Badge tone={overdue ? "red" : PAYMENT_STATUS[r.paymentStatus].tone}>{overdue ? tr("Overdue") : tr(PAYMENT_STATUS[r.paymentStatus].label)}</Badge>;
+    return <Badge tone={overdue ? "red" : PAYMENT_STATUS[r.paymentStatus].tone}>{overdue ? tr("Overdue") : r.partPaid ? tr("Part paid") : tr(PAYMENT_STATUS[r.paymentStatus].label)}</Badge>;
   };
 
   return (
@@ -210,7 +213,7 @@ export function SalesClient({
               {tr("Move")}
             </button>
           </span>
-          <button disabled={pending} onClick={() => run(() => markManyPaid(ids))} className={btn("secondary", "sm")}>
+          <button disabled={pending} onClick={() => confirm(tr("Mark the ticked orders paid in full? A bank transfer for what is due on each is recorded with today's date.")) && run(() => markManyPaid(ids))} className={btn("secondary", "sm")}>
             <BadgeCheck className="size-3.5" /> {tr("Mark paid")}
           </button>
           {isAdmin && (
@@ -318,7 +321,10 @@ export function SalesClient({
                     </td>
                     <td className="px-2 py-2.5">{r.status === "confirmed" ? <Badge tone={FULFILMENT[r.fulfilment].tone}>{<Tx>{FULFILMENT[r.fulfilment].label}</Tx>}</Badge> : "—"}</td>
                     <td className="px-2 py-2.5">{r.delivery ? <Badge tone={DELIVERY[r.delivery].tone}>{<Tx>{DELIVERY[r.delivery].label}</Tx>}</Badge> : "—"}</td>
-                    <td className="px-4 py-2.5 text-right font-medium tabular-nums">{aud(r.totalCents)}</td>
+                    <td className="px-4 py-2.5 text-right font-medium tabular-nums">
+                      {aud(r.totalCents)}
+                      {r.partPaid && <span className="block text-[11px] font-normal text-slate-500">{tr("{amount} to pay", { amount: aud(r.dueCents) })}</span>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

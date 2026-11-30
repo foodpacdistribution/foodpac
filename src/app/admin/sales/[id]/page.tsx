@@ -14,12 +14,14 @@ import { customerEmail } from "@/lib/notify";
 import { customerReturns, customers, orders, quotes, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { creditBalance } from "@/lib/credit";
 import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
-import { aud, FULFILMENT, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
+import { amountDue, aud, FULFILMENT, isPartPaid, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { mayServeId } from "@/lib/rep-scope";
 import { editBlocker } from "@/lib/staff-orders";
 import { formatMinutesClock, todayIn } from "@/lib/time";
 import { InvoiceActions } from "./invoice-actions";
+import { Payments } from "./payments";
+import { paymentsFor } from "@/lib/sale-payments";
 import { ApplyCredit, MoveDay, SaleActions } from "./sale-actions";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
@@ -35,7 +37,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
   if (!so || !(await mayServeId(db, me, so.customerId))) notFound();
   const office = me.role !== "sales";
-  const [[c], items, s, [d], [by], emailTo, credit, returns, [fromQuote]] = await Promise.all([
+  const [[c], items, s, [d], [by], emailTo, credit, returns, [fromQuote], payments] = await Promise.all([
     db.select().from(customers).where(eq(customers.id, so.customerId)).limit(1),
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)),
     getSettings(db),
@@ -45,8 +47,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     creditBalance(db, so.customerId),
     db.select().from(customerReturns).where(eq(customerReturns.salesOrderId, so.id)),
     db.select({ id: quotes.id, number: quotes.number }).from(quotes).where(eq(quotes.salesOrderId, so.id)).limit(1),
+    paymentsFor(db, so.id),
   ]);
-  const dueCents = so.totalCents - so.creditAppliedCents;
+  const dueCents = amountDue(so);
   const canEdit = !editBlocker(so, d?.status ?? null);
   const waiting = items.reduce((n, it) => n + it.backorderQty, 0);
   // Orders entered in the back office say who took them.
@@ -82,7 +85,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge tone={SALES_STATUS[so.status].tone}>{<Tx>{SALES_STATUS[so.status].label}</Tx>}</Badge>
-            <Badge tone={PAYMENT_STATUS[so.paymentStatus].tone}>{<Tx>{PAYMENT_STATUS[so.paymentStatus].label}</Tx>}</Badge>
+            <Badge tone={PAYMENT_STATUS[so.paymentStatus].tone}>{<Tx>{isPartPaid(so) ? "Part paid" : PAYMENT_STATUS[so.paymentStatus].label}</Tx>}</Badge>
             {so.status === "confirmed" && <Badge tone={FULFILMENT[so.fulfilment].tone}><T>{"Warehouse:"}</T>{" "}{<Tx>{FULFILMENT[so.fulfilment].label}</Tx>}</Badge>}
             {fromQuote && (
               <Link href={`/admin/quotes/${fromQuote.id}`}>
@@ -107,7 +110,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               <LinkPending />
             </Link>
           )}
-        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} fulfilment={so.fulfilment} canCancel={canCancel} isAdmin={me.role === "admin"} />
+        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} fulfilment={so.fulfilment} canCancel={canCancel} isAdmin={me.role === "admin"} />
         </div>}
       </div>
 
@@ -187,12 +190,20 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               <dt><T>{"Total"}</T></dt>
               <dd className="tabular-nums">{aud(so.totalCents)}</dd>
             </div>
-            {so.creditAppliedCents > 0 && (
+            {(so.creditAppliedCents > 0 || so.paidCents > 0) && (
               <>
-                <div className="flex justify-between text-slate-600">
-                  <dt><T>{"Paid with store credit"}</T></dt>
-                  <dd className="tabular-nums">−{aud(so.creditAppliedCents)}</dd>
-                </div>
+                {so.creditAppliedCents > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <dt><T>{"Paid with store credit"}</T></dt>
+                    <dd className="tabular-nums">−{aud(so.creditAppliedCents)}</dd>
+                  </div>
+                )}
+                {so.paidCents > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <dt><T>{"Payments received"}</T></dt>
+                    <dd className="tabular-nums">−{aud(so.paidCents)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between font-semibold">
                   <dt><T>{"Amount due"}</T></dt>
                   <dd className="tabular-nums">{aud(so.paymentStatus === "unpaid" ? dueCents : 0)}</dd>
@@ -228,7 +239,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               )}
             </div>
           </Card>
-          <Card>
+          <Card id="payment">
             <CardHeader title={<T>{"Payment"}</T>} />
             <div className="space-y-1 p-4 text-sm">
               <p>{PAYMENT_METHOD_LABEL[so.paymentMethod]}</p>
@@ -241,6 +252,13 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 <Link href={`/admin/customers/${c.id}#credit`} className="font-medium text-blue-700 hover:underline">{aud(Math.round(credit * 100))}</Link>
               </p>
               {office && so.status !== "cancelled" && so.paymentStatus === "unpaid" && credit > 0 && dueCents > 0 && <ApplyCredit id={so.id} maxCents={Math.min(dueCents, Math.round(credit * 100))} />}
+              <Payments
+                orderId={so.id}
+                payments={payments.map((p) => ({ id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, method: p.method, reference: p.reference, notes: p.notes, by: p.by, removed: !!p.voidedAt }))}
+                dueCents={office && so.status !== "cancelled" && so.paymentMethod !== "card" && so.paymentStatus === "unpaid" ? dueCents : 0}
+                today={today}
+                canRemove={office}
+              />
             </div>
           </Card>
           {returns.length > 0 && (

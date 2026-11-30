@@ -11,13 +11,14 @@ import { assertMayServe, takeOn } from "@/lib/rep-scope";
 import { linkExchangeOrder } from "@/lib/customer-returns";
 import { finaliseInvoice, reopenInvoice } from "@/lib/invoices";
 import { orderConfirmed, sendInvoice } from "@/lib/notify";
-import { type FulfilmentStatus, orders, type PaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { aud, parseDollars } from "@/lib/money";
+import { type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { amountDue, aud, parseDollars } from "@/lib/money";
 import { linkQuoteToOrder, quoteForOrder } from "@/lib/quotes";
 import { createStaffOrder, moveSalesToDay, updateStaffOrder } from "@/lib/staff-orders";
 import { inputToMinutes, todayIn } from "@/lib/time";
 import { prettyDate } from "@/lib/dates";
 import { refundOrExpire } from "@/lib/payments";
+import { recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
 import { reportError } from "@/lib/report-error";
 import { cancelOrder, confirmOrder, deliveryDates } from "@/lib/shop";
@@ -168,40 +169,76 @@ export async function applyOrderCredit(id: string, amount: string) {
   });
 }
 
-/** Record a bank transfer or invoice payment received. */
+/** Records money received for an order: all that's due, or part of it. */
+export async function addSalePayment(id: string, p: { amount: string; method: SalePaymentMethod; paidOn: string; reference: string; notes: string }) {
+  return attempt(async () => {
+    const user = await assertUser(STAFF);
+    const { db } = await load(id);
+    const cents = parseDollars(String(p.amount ?? "").trim());
+    if (!cents) throw new UserError("Enter the amount received.");
+    const today = todayIn((await getSettings(db)).timezone);
+    const so = await recordPayment(db, id, { amountCents: cents, method: p.method, paidOn: String(p.paidOn ?? ""), reference: String(p.reference ?? ""), notes: String(p.notes ?? "") }, today, user.id);
+    revalidate(id);
+    revalidatePath("/portal", "layout");
+    return { message: so.paymentStatus === "paid" ? "Payment recorded. The order is paid in full." : `Payment recorded. ${aud(amountDue(so))} still to pay.` };
+  });
+}
+
+/** Takes back a payment recorded by mistake. */
+export async function removeSalePayment(paymentId: string) {
+  return attempt(async () => {
+    const user = await assertUser(STAFF);
+    const { payment, order } = await voidPayment(await getDb(), String(paymentId), user.id);
+    revalidate(order.id);
+    revalidatePath("/portal", "layout");
+    return { message: `Payment of ${aud(payment.amountCents)} removed` };
+  });
+}
+
+/** Marks an order paid in full (a payment of all that's due), or one marked paid without a payment on record unpaid again. */
 export async function markPaid(id: string, paid: boolean) {
   return attempt(async () => {
+    const user = await assertUser(STAFF);
     const { db, so } = await load(id);
     if (so.status === "cancelled") throw new UserError("This order is cancelled.");
     if (so.paymentMethod === "card" && !paid) throw new UserError("Card payments are refunded by cancelling the order.");
-    await db
-      .update(salesOrders)
-      .set(paid ? { paymentStatus: "paid", paidAt: new Date() } : { paymentStatus: "unpaid", paidAt: null })
-      .where(eq(salesOrders.id, id));
+    if (!paid && so.paidCents > 0) throw new UserError("Remove the payment recorded on this order instead.");
+    if (paid && so.paymentMethod !== "card") {
+      const today = todayIn((await getSettings(db)).timezone);
+      await recordPayment(db, id, { method: "bank_transfer", paidOn: today }, today, user.id);
+    } else {
+      await db
+        .update(salesOrders)
+        .set(paid ? { paymentStatus: "paid", paidAt: new Date() } : { paymentStatus: "unpaid", paidAt: null })
+        .where(eq(salesOrders.id, id));
+    }
     revalidate(id);
     return { message: paid ? "Marked as paid" : "Marked as unpaid" };
   });
 }
 
-/** Marks several bank-transfer / invoice orders as paid at once. Cancelled and card orders are skipped. */
+/** Marks several bank-transfer / invoice orders as paid at once, each with a payment of what was due. Cancelled and card orders are skipped. */
 export async function markManyPaid(ids: string[]) {
   return attempt(async () => {
-    await assertUser(STAFF);
+    const user = await assertUser(STAFF);
     const db = await getDb();
+    const today = todayIn((await getSettings(db)).timezone);
     const rows = await db
-      .update(salesOrders)
-      .set({ paymentStatus: "paid", paidAt: new Date() })
-      .where(
-        and(
-          inArray(salesOrders.id, ids.slice(0, 500)),
-          ne(salesOrders.status, "cancelled"),
-          ne(salesOrders.paymentMethod, "card"),
-          eq(salesOrders.paymentStatus, "unpaid"),
-        ),
-      )
-      .returning({ id: salesOrders.id });
+      .select({ id: salesOrders.id })
+      .from(salesOrders)
+      .where(and(inArray(salesOrders.id, ids.slice(0, 500)), ne(salesOrders.status, "cancelled"), ne(salesOrders.paymentMethod, "card"), eq(salesOrders.paymentStatus, "unpaid")));
+    let done = 0;
+    for (const r of rows) {
+      try {
+        await recordPayment(db, r.id, { method: "bank_transfer", paidOn: today }, today, user.id);
+        done++;
+      } catch (err) {
+        // Paid or cancelled by someone else in the meantime: nothing to do for it.
+        if (!(err instanceof UserError)) throw err;
+      }
+    }
     revalidate();
-    return { message: `${rows.length} order${rows.length === 1 ? "" : "s"} marked as paid` };
+    return { message: `${done} order${done === 1 ? "" : "s"} marked as paid` };
   });
 }
 

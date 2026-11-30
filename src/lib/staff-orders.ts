@@ -11,6 +11,7 @@ import { firstOrderOfferFor, useFirstOrderOffer } from "./first-order-offer";
 import { createDeliveryOrder, dueIn } from "./shop";
 import { fillWaiting, reserveStock, returnStock } from "./stock-allocation";
 import { cartonSize } from "./stock-units";
+import { aud } from "./money";
 
 /** An order as staff type it in: for phone and email orders, or changes a customer asks for. */
 export type StaffOrderInput = {
@@ -164,6 +165,8 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
 
   const result = await db.transaction(async (t) => {
     const tx = t as unknown as DB;
+    // Payments can arrive while the order is being changed: what's been paid is read again, locked.
+    const [{ paidCents, creditAppliedCents, paymentStatus, totalCents }] = await tx.select().from(salesOrders).where(eq(salesOrders.id, so.id)).for("update");
     const old = await tx.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id));
     const byId = await productsFor(tx, [...new Set([...lines.map((l) => l.productId), ...old.flatMap((o) => (o.productId ? [o.productId] : []))])]);
     const freed: string[] = [];
@@ -208,6 +211,8 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
     }
 
     const totals = orderTotals(kept, input.deliveryFeeCents);
+    if (totals.totalCents < paidCents) throw new UserError(`${aud(paidCents)} has already been received for this order, which is more than the new total of ${aud(totals.totalCents)}. Remove the payment first.`);
+    const covered = creditAppliedCents + paidCents;
     const dateChanged = input.deliveryDate !== so.deliveryDate;
     const [customer] = await tx.select({ paymentTerms: customers.paymentTerms }).from(customers).where(eq(customers.id, so.customerId)).limit(1);
     await tx
@@ -225,12 +230,14 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
         ...(dateChanged && so.paymentMethod === "invoice" && customer ? { dueDate: shiftDate(input.deliveryDate, dueIn[customer.paymentTerms]) } : {}),
         // Off the van again (new day, or a failed drop being sent again): back to packed in the warehouse.
         ...(so.fulfilment === "loaded" && (dateChanged || delivery?.status === "failed") ? { fulfilment: "packed" as const } : {}),
-        // Paid entirely with store credit and now costs more: the difference is still to pay.
-        ...(so.creditAppliedCents > 0 && so.creditAppliedCents >= so.totalCents && totals.totalCents > so.creditAppliedCents ? { paymentStatus: "unpaid" as const, paidAt: null } : {}),
+        // Paid in full by store credit and payments, and now costs more: the difference is still to pay.
+        ...(covered > 0 && covered >= totalCents && totals.totalCents > covered && paymentStatus === "paid" ? { paymentStatus: "unpaid" as const, paidAt: null } : {}),
+        // Now no more than what has been paid: nothing left to pay.
+        ...(covered > 0 && covered >= totals.totalCents && paymentStatus === "unpaid" ? { paymentStatus: "paid" as const, paidAt: new Date() } : {}),
       })
       .where(eq(salesOrders.id, so.id));
     // Now cheaper than the credit used on it: the extra credit goes back to the customer.
-    if (so.creditAppliedCents > totals.totalCents) await releaseOrderCredit(tx, so, totals.totalCents, "Order reduced", null);
+    if (covered > totals.totalCents) await releaseOrderCredit(tx, { ...so, creditAppliedCents }, totals.totalCents - paidCents, "Order reduced", null);
 
     // The delivery follows: new day or address takes it off any planned route until it's re-planned.
     let regeocode = false;

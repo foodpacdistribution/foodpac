@@ -348,6 +348,7 @@ export async function cancelMyOrder(salesOrderId: string) {
       .limit(1);
     if (!so) throw new UserError("Order not found.");
     if (so.status === "cancelled") return { message: "Already cancelled" };
+    if (so.paidCents > 0) throw new UserError("We've received a payment for this order. Please call us to cancel it.");
     if (so.fulfilment !== "new") throw new UserError("We've started packing this order. Please call us to change it.");
     if (so.deliveryOrderId) {
       const [d] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, so.deliveryOrderId)).limit(1);

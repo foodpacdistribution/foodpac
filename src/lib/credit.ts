@@ -4,6 +4,7 @@ import type { DB } from "./db";
 import { creditTransactionNo, type CreditTransactionType, customerCreditAccounts, customerCreditTransactions, salesOrders, users } from "./db/schema";
 import { UserError } from "./planning";
 import { guarded, nextNumber } from "./purchasing/common";
+import { amountDue } from "./money";
 
 // Store credit: a customer's wallet. The balance lives on customer_credit_accounts but only moves
 // when a row goes into customer_credit_transactions; a database trigger locks the account, checks
@@ -75,14 +76,14 @@ export async function applyCreditToOrder(tx: DB, salesOrderId: string, cents: nu
   if (!so) throw new UserError("Order not found.");
   if (so.status === "cancelled") throw new UserError("This order is cancelled.");
   if (so.paymentStatus !== "unpaid") throw new UserError("This order is already paid.");
-  const due = so.totalCents - so.creditAppliedCents;
+  const due = amountDue(so);
   const use = Math.min(cents, due);
   if (use <= 0) throw new UserError("Nothing left to pay on this order.");
   await postCredit(tx, { customerId: so.customerId, type: "order_redemption", amount: -use / 100, sourceType: "sales_order", sourceId: so.id, sourceNumber: so.number, description: "Used on order", by });
   const applied = so.creditAppliedCents + use;
   await tx
     .update(salesOrders)
-    .set({ creditAppliedCents: applied, ...(applied >= so.totalCents ? { paymentStatus: "paid" as const, paidAt: new Date() } : {}) })
+    .set({ creditAppliedCents: applied, ...(applied + so.paidCents >= so.totalCents ? { paymentStatus: "paid" as const, paidAt: new Date() } : {}) })
     .where(eq(salesOrders.id, so.id));
   return use;
 }
