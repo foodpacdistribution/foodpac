@@ -683,6 +683,10 @@ dialog[open]::backdrop {
   .invoice-sheet > div:first-child {
     margin-bottom: 6mm;
   }
+  /* Several invoices printed together: each starts on a new page. */
+  .invoice-sheet + .invoice-sheet {
+    break-before: page;
+  }
   .invoice-sheet thead {
     display: table-header-group;
   }

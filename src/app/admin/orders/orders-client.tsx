@@ -15,6 +15,7 @@ import type { orders as ordersTable } from "@/lib/db/schema";
 import { formatClock, formatMinutesClock, minutesToInput } from "@/lib/time";
 import { Tx, useLocale, useT } from "@/components/i18n";
 import { intlLocale } from "@/lib/i18n";
+import { PrintInvoicesLink } from "@/components/print-invoices";
 
 type Order = Omit<typeof ordersTable.$inferSelect, "createdAt" | "updatedAt"> & {
   createdAt: string;
@@ -22,6 +23,8 @@ type Order = Omit<typeof ordersTable.$inferSelect, "createdAt" | "updatedAt"> & 
   /** Position on the driver's planned route for this day (1 = first delivery), and the planned arrival. */
   stopSeq?: number | null;
   stopEtaS?: number | null;
+  /** Made from a sales order, so it has an invoice to print (imported and hand-added ones don't). */
+  hasInvoice: boolean;
 };
 type Driver = { id: string; name: string; color: string };
 type Depot = { id: string; name: string };
@@ -217,6 +220,7 @@ export function OrdersClient(props: {
         {selected.size > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-blue-50/60 px-3 py-2 text-sm">
             <span className="font-medium text-blue-900">{selected.size} {" "}{tr("selected")}</span>
+            <PrintInvoicesLink by="deliveries" ids={orders.filter((o) => selected.has(o.id) && o.hasInvoice).map((o) => o.id)} />
             <button
               className={btn("secondary", "sm")}
               disabled={!!geo}

@@ -12,6 +12,7 @@ import type { FulfilmentStatus, InvoiceStatus, PaymentMethod, PaymentStatus, Sal
 import { aud, FULFILMENT, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } from "@/lib/money";
 import type { PortalStage } from "@/lib/portal";
 import { Tx, useT } from "@/components/i18n";
+import { PrintInvoicesLink } from "@/components/print-invoices";
 
 const DELIVERY: Record<PortalStage, { label: string; tone: "slate" | "violet" | "amber" | "green" | "red" }> = {
   received: { label: "Not planned", tone: "slate" },
@@ -170,6 +171,7 @@ export function SalesClient({
       {ids.length > 0 && (
         <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 shadow-sm backdrop-blur lg:top-2">
           <span className="mr-1 text-xs font-semibold text-blue-900">{tr("{n} selected", { n: ids.length })}</span>
+          <PrintInvoicesLink by="ids" ids={ids} />
           {(["picking", "packed", "loaded"] as const).map((f) => (
             <button key={f} disabled={pending} onClick={() => run(() => setFulfilment(ids, f))} className={btn("secondary", "sm")}>
               {<Tx>{FULFILMENT[f].label}</Tx>}

@@ -1,9 +1,9 @@
-import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 import type { Metadata } from "next";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { checkLocationsLater, restoreDeliveries } from "@/lib/deliveries";
-import { depots, drivers, type OrderStatus, orders, plans, routeStops, routes } from "@/lib/db/schema";
+import { depots, drivers, type OrderStatus, orders, plans, routeStops, routes, salesOrders } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { OrdersClient } from "./orders-client";
@@ -47,6 +47,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     return (sa ? 0 : 1) - (sb ? 0 : 1);
   });
 
+  // Deliveries made from a sales order have an invoice that can be printed.
+  const invoiced = new Set(
+    rows.length
+      ? (await db.select({ id: salesOrders.deliveryOrderId }).from(salesOrders).where(inArray(salesOrders.deliveryOrderId, rows.map((o) => o.id)))).map((r) => r.id)
+      : [],
+  );
+
   const filtered = rows.filter((o) => {
     if (!status) return true;
     if (status === "attention") return needsAttention(o);
@@ -73,7 +80,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       }}
       orders={filtered.map((o) => {
         const st = stopByOrder.get(o.id);
-        return { ...o, createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(), stopSeq: st?.seq ?? null, stopEtaS: st?.etaS ?? null };
+        return { ...o, createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(), stopSeq: st?.seq ?? null, stopEtaS: st?.etaS ?? null, hasInvoice: invoiced.has(o.id) };
       })}
       drivers={driverRows}
       depots={depotRows}
