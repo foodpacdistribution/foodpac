@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.stubEnv("AUTH_SECRET", "test-secret-test-secret-test-secret-1234");
 
-const { checkCustomerCode, saveCustomer } = await import("./customers");
+const { checkCustomerCode, checkCustomerName, saveCustomer } = await import("./customers");
 const { openCustomerAccount } = await import("./pipeline");
 const { login } = await import("./auth");
 const { createCustomerLogins } = await import("@/lib/customer-account");
@@ -107,6 +107,24 @@ describe("a customer code set by the office", () => {
     expect(await signIn("c10111", "noodle-2026")).toMatch(/Too many/);
     await save(boss, { code: "C10111", loginEmail: "boss@noodle.test" });
     expect(await signIn("c10111", "noodle-2026")).toMatch(/^to \//);
+  });
+});
+
+describe("a name another customer has", () => {
+  it("is refused for a new customer or a rename, and pointed out while typing", async () => {
+    for (const name of ["Other", "other", "  OTHER "]) {
+      expect(await saveCustomer(null, formOf({ name, active: "on" })), name).toMatchObject({ ok: false, field: "name", error: expect.stringContaining("“Other” (OLD2)") });
+      expect(await checkCustomerName(name, null)).toEqual({ ok: true, data: { code: "OLD2", name: "Other" } });
+    }
+    expect(await save(boss, { name: "Other" })).toMatchObject({ ok: false, field: "name" });
+    expect(await checkCustomerName("noodle  boss", null)).toMatchObject({ data: { code: "OLD1" } });
+    expect(await checkCustomerName("Noodle Boss", boss)).toEqual({ ok: true, data: null });
+    expect(await state.db.select().from(customers)).toHaveLength(2);
+  });
+
+  it("doesn't stop customers who already share one from being edited", async () => {
+    await state.db.insert(customers).values({ name: "Noodle Boss", code: "OLD3" });
+    expect(await save(boss, { phone: "0400 000 000" })).toMatchObject({ ok: true });
   });
 });
 

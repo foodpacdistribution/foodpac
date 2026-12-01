@@ -3,7 +3,7 @@
 import { Building2, FileText, KeyRound, Mail, MapPin, Package, Pencil, Phone, Plus, Search, Store, Tags, Upload } from "lucide-react";
 import Link from "@/components/link";
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
-import { checkCustomerCode, deleteCustomer, removeCustomerLogin, saveCustomer } from "@/app/actions/customers";
+import { checkCustomerCode, checkCustomerName, deleteCustomer, removeCustomerLogin, saveCustomer } from "@/app/actions/customers";
 import { setSalesStage } from "@/app/actions/pipeline";
 import { FormError, Modal, SubmitButton, KeptForm, Toast, type ToastMessage, useKeptForm } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
@@ -336,6 +336,30 @@ function useCodeTaken(typed: string, customer: Customer | null) {
   return owner && owner.typed === code && !own ? tr("Customer code {code} is already used by {name}. Enter a different one.", { code: owner.code, name: owner.name }) : null;
 }
 
+/** The same for the business name: orders are linked to customers by it. */
+function useNameTaken(typed: string, customer: Customer | null) {
+  const tr = useT();
+  const [twin, setTwin] = useState<{ typed: string; code: string; name: string } | null>(null);
+  const name = typed.trim();
+  const id = customer?.id ?? null;
+  const own = customer?.name === name;
+  useEffect(() => {
+    if (!name || own) return;
+    let stale = false;
+    const t = setTimeout(async () => {
+      const r = await checkCustomerName(name, id).catch(() => null);
+      if (!stale && r?.ok) setTwin(r.data ? { typed: name, ...r.data } : null);
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [name, own, id]);
+  return twin && twin.typed === name && !own
+    ? tr("There's already a customer called “{name}” ({code}). Orders are linked by name, so give this one its own: add the suburb, for example.", { name: twin.name, code: twin.code })
+    : null;
+}
+
 export function CustomerForm({
   customer,
   onDone,
@@ -356,6 +380,8 @@ export function CustomerForm({
   const [state, form] = useKeptForm(saveCustomer);
   const [code, setCode] = useState(customer?.code ?? "");
   const taken = useCodeTaken(code, customer);
+  const [name, setName] = useState(customer?.name ?? "");
+  const nameTaken = useNameTaken(name, customer);
   const [loginEmail, setLoginEmail] = useState(customer?.login?.email ?? "");
   // The code is how they sign in, and the login's email is who does: say so when either changes.
   const [password, setPassword] = useState("");
@@ -406,7 +432,8 @@ export function CustomerForm({
           {taken && <span role="alert" className="mt-1 block text-xs font-medium text-red-700 [[data-error]_&]:hidden">{taken}</span>}
         </Field>
         <Field label={tr("Business name")} hint={tr("Orders with this exact customer name are linked to this customer.")}>
-          <input name="name" required defaultValue={customer?.name} className={inputCls} />
+          <input name="name" required defaultValue={customer?.name} onChange={(e) => setName(e.target.value)} className={cx(inputCls, nameTaken && TAKEN)} />
+          {nameTaken && <span role="alert" className="mt-1 block text-xs font-medium text-red-700 [[data-error]_&]:hidden">{nameTaken}</span>}
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
