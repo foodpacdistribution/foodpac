@@ -85,14 +85,14 @@ async function orderDays(db: DB, timeZone: string, today: string, customerIds: s
   return out;
 }
 
-/** Customers due a reminder today (whether or not reminders are switched on), with their rhythm. */
-export async function customersDueRestock(db: DB) {
+/** Customers due a reminder today by email or by text (whether or not reminders are switched on), with their rhythm. */
+export async function customersDueRestock(db: DB, by: "email" | "text" = "email") {
   const s = await getSettings(db);
   const today = todayIn(s.timezone);
   const list = await db
-    .select({ id: customers.id, name: customers.name, remindedAt: customers.restockRemindedAt })
+    .select({ id: customers.id, name: customers.name, remindedAt: by === "text" ? customers.restockTextedAt : customers.restockRemindedAt })
     .from(customers)
-    .where(and(eq(customers.active, true), eq(customers.approved, true), eq(customers.restockEmails, true)));
+    .where(and(eq(customers.active, true), eq(customers.approved, true), by === "text" ? isNotNull(customers.smsConsentAt) : eq(customers.restockEmails, true)));
   if (!list.length) return [];
   const byCustomer = await orderDays(db, s.timezone, today, list.map((c) => c.id));
   return list.flatMap((c) => {

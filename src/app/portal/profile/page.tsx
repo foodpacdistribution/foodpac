@@ -4,7 +4,11 @@ import { NameForm, PasswordForm, ProfileCard } from "@/components/profile-forms"
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { BusinessForm } from "./business-form";
+import { getDb } from "@/lib/db";
+import { smsEnabled } from "@/lib/sms";
+import { ownTexts } from "@/lib/sms-campaigns";
 import { RestockToggle } from "./restock-toggle";
+import { TextsForm } from "./texts-form";
 import { T } from "@/components/i18n";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -27,6 +31,7 @@ export default async function ProfilePage() {
         </ProfileCard>
       </div>
     );
+  const texts = await ownTexts(await getDb(), c);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
@@ -45,6 +50,12 @@ export default async function ProfilePage() {
       <ProfileCard title={<T>{"Emails"}</T>}>
         <RestockToggle on={c.restockEmails} />
       </ProfileCard>
+      {/* Shown while texts are on, or to anyone who agreed, so they can always stop. */}
+      {(smsEnabled() || texts.on) && (
+        <ProfileCard title={<T>{"Text messages"}</T>}>
+          <TextsForm on={texts.on} mobile={texts.mobile} />
+        </ProfileCard>
+      )}
       <ProfileCard title={<T>{"Your login"}</T>} description={<T>{"The person signed in on this account. Sign in with this email or your customer code."}</T>}>
         <NameForm name={user.name} email={user.email} />
       </ProfileCard>

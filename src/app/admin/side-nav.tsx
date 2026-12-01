@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Menu as MenuIcon, Package, PackageCheck, PackagePlus, QrCode, Radio, RotateCcw, Scale, ScanText, Settings, ShoppingBag, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
+import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Menu as MenuIcon, MessageSquareText, Package, PackageCheck, PackagePlus, QrCode, Radio, RotateCcw, Scale, ScanText, Settings, ShoppingBag, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -56,6 +56,7 @@ const SECTIONS = [
       { href: "/admin/price-matches", label: "Price Matches", icon: Scale },
       { href: "/admin/customer-map", label: "Customer Map", icon: MapPinned },
       { href: "/admin/leave-behind", label: "Leave-behind", icon: QrCode },
+      { href: "/admin/sms", label: "Text Messages", icon: MessageSquareText },
       { href: "/admin/drivers", label: "Drivers", icon: Truck },
     ],
   },

@@ -52,6 +52,8 @@ export const settings = pgTable("settings", {
   notifyCustomers: boolean("notify_customers").notNull().default(false),
   /** Email regular customers when they reach their usual reorder day without ordering (lib/restock). */
   restockReminders: boolean("restock_reminders").notNull().default(false),
+  /** The same reminder as a text message, to customers who agreed to texts (lib/sms-campaigns). */
+  restockTexts: boolean("restock_texts").notNull().default(false),
   /** Email account customers with overdue invoices, once a week while they're overdue (lib/overdue). */
   overdueReminders: boolean("overdue_reminders").notNull().default(false),
   /** Online shop. Money is in cents, ex GST. */
@@ -173,6 +175,18 @@ export const customers = pgTable("customers", {
   restockEmails: boolean("restock_emails").notNull().default(true),
   /** When the last "time to reorder" email went: one per gap between orders. */
   restockRemindedAt: timestamp("restock_reminded_at", { withTimezone: true }),
+  /** The mobile texts go to, when it isn't the phone above (often a shop's landline). */
+  mobile: text("mobile"),
+  /**
+   * When they agreed to texts with offers and reminders, how ("register", "portal", or "office" when
+   * staff recorded it) and who recorded it. Null = not agreed: they're never texted. A number that
+   * replied STOP is in sms_opt_outs, which wins over this.
+   */
+  smsConsentAt: timestamp("sms_consent_at", { withTimezone: true }),
+  smsConsentVia: text("sms_consent_via").$type<"register" | "portal" | "office">(),
+  smsConsentBy: uuid("sms_consent_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  /** When the last "time to reorder" text went: one per gap between orders. */
+  restockTextedAt: timestamp("restock_texted_at", { withTimezone: true }),
   /** The day the last overdue-invoice reminder went (one a week while anything is overdue). */
   overdueRemindedOn: date("overdue_reminded_on", { mode: "string" }),
   /**
@@ -1542,3 +1556,58 @@ export const customerCreditTransactions = pgTable(
     check("customer_credit_tx_amount_ck", sql`${t.amount} <> 0`),
   ],
 );
+
+/** Numbers (+614…) that asked for no more texts: by replying STOP, the link in a text, or on their profile. Only they can undo it. */
+export const smsOptOuts = pgTable("sms_opt_outs", {
+  phone: text("phone").primaryKey(),
+  via: text("via").$type<"reply" | "link" | "portal" | "carrier">().notNull(),
+  createdAt: createdAt(),
+});
+
+/** One send: an offer or reminder written by the office, or a morning's automatic reorder reminders. */
+export const smsCampaigns = pgTable("sms_campaigns", {
+  id: id(),
+  kind: text("kind").$type<"campaign" | "reorder">().notNull(),
+  /** As written, before each customer's name and the opt-out line. */
+  body: text("body").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  /** Stopped by the office, or by a problem that would fail every message (`error`). */
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+  error: text("error"),
+});
+
+export type SmsStatus = "queued" | "sending" | "sent" | "delivered" | "failed" | "skipped";
+
+/** Each text of a send. `sending` is set before the provider is asked, so no text is ever sent twice. */
+export const smsMessages = pgTable(
+  "sms_messages",
+  {
+    id: id(),
+    campaignId: uuid("campaign_id").notNull().references(() => smsCampaigns.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    /** Exactly what is sent. */
+    body: text("body").notNull(),
+    segments: integer("segments").notNull(),
+    status: text("status").$type<SmsStatus>().notNull().default("queued"),
+    /** The opt-out link's code, when the text has one (/s/<code>). */
+    code: text("code").notNull().unique(),
+    providerId: text("provider_id").unique(),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("sms_messages_once").on(t.campaignId, t.phone), index("sms_messages_status_idx").on(t.campaignId, t.status), index("sms_messages_customer_idx").on(t.customerId)],
+);
+
+/** What customers text back (STOP and START too). */
+export const smsReplies = pgTable("sms_replies", {
+  id: id(),
+  providerId: text("provider_id").notNull().unique(),
+  phone: text("phone").notNull(),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  body: text("body").notNull(),
+  createdAt: createdAt(),
+});
