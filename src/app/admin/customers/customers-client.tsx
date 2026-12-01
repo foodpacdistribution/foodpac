@@ -7,12 +7,14 @@ import { checkCustomerCode, deleteCustomer, removeCustomerLogin, saveCustomer } 
 import { setSalesStage } from "@/app/actions/pipeline";
 import { FormError, Modal, SubmitButton, KeptForm, Toast, type ToastMessage, useKeptForm } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
+import type { ShopLogin } from "@/lib/customer-account";
 import type { PaymentTerms, SalesStage } from "@/lib/db/schema";
 import { SALES_STAGES, STAGE_INFO } from "@/lib/sales-stage";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { useT } from "@/components/i18n";
 import { AddressInput } from "@/components/address-input";
 import { OpenAccountForm } from "../pipeline/open-account-form";
+import { SameOwner, useEmailOwner } from "./same-owner";
 import { BulkLoginsForm } from "./bulk-logins";
 
 export type Customer = {
@@ -29,7 +31,7 @@ export type Customer = {
   creditLimitCents: number | null;
   salesStage: SalesStage;
   /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
-  login: { email: string; name: string; startingPassword: boolean } | null;
+  login: ShopLogin | null;
   orderCount: number;
   spend90Cents: number;
   unpaidCents: number;
@@ -359,12 +361,21 @@ export function CustomerForm({
   const [password, setPassword] = useState("");
   const codeChanged = !!customer && !!code.trim() && code.trim() !== customer.code;
   const newOwner = !!customer?.login && loginEmail.trim().toLowerCase() !== customer.login.email;
+  // The email is already an owner's login: this shop can join it (unless it has a login of its own).
+  const emailOwner = useEmailOwner(loginEmail, customer?.id ?? null);
+  const [sameOwner, setSameOwner] = useState(false);
+  const attach = !!emailOwner && !customer?.login && sameOwner;
+  const sharedWith = customer?.login?.otherShops ?? [];
+  const shops = sharedWith.map((x) => `${x.name} (${x.code})`).join(", ");
+  const [scope, setScope] = useState<"own" | "all" | null>(null);
   const [removing, startRemove] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // Whether the code signs them in, now or once this is saved.
   const hasLogin = !!loginEmail.trim() && (!!customer?.login || password.length >= 8);
   const vars = { code: code.trim() || customer?.code || tr("Customer code") };
-  const codeSignIn = !hasLogin
+  const codeSignIn = attach
+    ? { ok: true, text: tr("After saving, the owner can sign in with {code} and their password, straight into this shop.", vars) }
+    : !hasLogin
     ? { ok: false, text: tr(customer ? "Can't sign in with the code yet: enter a login email and password below." : "The customer can sign in with this code once it's saved with a login email and password.") }
     : password.length >= 8
       ? { ok: true, text: tr("After saving, the customer can sign in with {code} and the new password. Tell them what it is.", vars) }
@@ -455,26 +466,57 @@ export function CustomerForm({
             <input name="loginName" autoComplete="off" defaultValue={customer?.login?.name ?? ""} className={inputCls} />
           </Field>
         </div>
-        <Field label={customer?.login ? tr("New password (leave blank to keep)") : tr("Password")} hint={tr("At least 8 characters.")}>
-          <input name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className={inputCls} />
-        </Field>
-        {newOwner && (
+        {emailOwner && !customer?.login && <SameOwner owner={emailOwner} checked={sameOwner} onChange={setSameOwner} />}
+        {!attach && (
+          <Field
+            label={customer?.login ? tr("New password (leave blank to keep)") : tr("Password")}
+            hint={sharedWith.length > 0 && scope !== "own" ? tr("At least 8 characters. It changes for the owner's other shops too: {shops}.", { shops }) : tr("At least 8 characters.")}
+          >
+            <input name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className={inputCls} />
+          </Field>
+        )}
+        {sharedWith.length > 0 && !newOwner && <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">{tr("This login also opens the owner's other shops: {shops}.", { shops })}</p>}
+        {newOwner && sharedWith.length > 0 && (
+          <fieldset className="space-y-2 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+            <legend className="sr-only">{tr("Who the new email is for")}</legend>
+            <p>{tr("This login also opens the owner's other shops: {shops}.", { shops })}</p>
+            <label className="flex items-start gap-2">
+              <input type="radio" name="loginScope" value="own" className="mt-0.5" checked={scope === "own"} onChange={() => setScope("own")} />
+              {tr("A login for this shop only (a manager, say). The owner keeps theirs. Set a password above.")}
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="radio" name="loginScope" value="all" className="mt-0.5" checked={scope === "all"} onChange={() => setScope("all")} />
+              {tr("The owner's new email, for all their shops.")}
+            </label>
+            <p className="text-xs">{tr("If this shop has been sold: take it off the owner's login below first, then give the new owner a login.")}</p>
+          </fieldset>
+        )}
+        {newOwner && sharedWith.length === 0 && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{tr("New owner? Set a new password too: the customer code stays the same, so the old owner could still sign in with it and the old password.")}</p>
         )}
-        {customer?.login && (
-          <button
-            type="button"
-            disabled={removing}
-            onClick={() =>
-              startRemove(async () => {
-                await removeCustomerLogin(customer.id);
-                onDone();
-              })
-            }
-            className={btn("danger", "sm")}
-          >
-            {tr("Remove portal login")}</button>
-        )}
+        {customer?.login &&
+          [customer.login, ...customer.login.alsoLogins].map((l, i) => (
+            <button
+              key={l.email}
+              type="button"
+              disabled={removing}
+              onClick={() =>
+                startRemove(async () => {
+                  await removeCustomerLogin(customer.id, l.email);
+                  onDone();
+                })
+              }
+              className={btn("danger", "sm", "mr-2 max-w-full")}
+            >
+              <span className="truncate">
+                {i === 0 && sharedWith.length > 0
+                  ? tr("Take this shop off {email}'s login", { email: l.email })
+                  : customer.login!.alsoLogins.length > 0
+                    ? tr("Remove login {email}", { email: l.email })
+                    : tr("Remove portal login")}
+              </span>
+            </button>
+          ))}
       </fieldset>
 
       <FormError message={state && !state.ok ? state.error : null} />

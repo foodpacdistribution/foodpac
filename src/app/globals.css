@@ -373,6 +373,13 @@ dialog[open]::backdrop {
   }
 }
 
+/* Pages with their own bar at the bottom (cart, checkout): the back-to-top button sits above it. */
+@media (max-width: 1023px) {
+  :root:has(.page-bar) {
+    --buy-bar: 4.5rem;
+  }
+}
+
 /* Phones: the header's search row slides away while scrolling down (HeaderTuck). */
 .shop-header {
   transition: translate 260ms cubic-bezier(0.32, 0.72, 0, 1);

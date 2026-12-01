@@ -1,10 +1,10 @@
 import "server-only";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "./auth/password";
 import { postCredit } from "./credit";
 import { checkOffer } from "./first-order-offer";
 import type { DB } from "./db";
-import { customers, type PaymentTerms, type Role, users } from "./db/schema";
+import { customerLogins, customers, type PaymentTerms, type Role, users, userShops } from "./db/schema";
 import { FieldError, UserError } from "./planning";
 
 // Opening a trade account: what a salesperson does once a store signs. One step takes the
@@ -45,36 +45,146 @@ async function isStartingPassword(tx: DB, password: string) {
   return false;
 }
 
+async function assertOwnPassword(tx: DB, password: string | null | undefined) {
+  if (password && (await isStartingPassword(tx, password))) {
+    throw new FieldError("That's the starting password other customers were given. Choose a different one for this customer, so nobody else can sign in with their code.", "password");
+  }
+}
+
+/** The shops a login opens, by name. */
+export async function shopsOf(db: DB, userId: string) {
+  return db
+    .select({ id: customers.id, code: customers.code, name: customers.name })
+    .from(customerLogins)
+    .innerJoin(customers, eq(customers.id, customerLogins.customerId))
+    .where(eq(customerLogins.userId, userId))
+    .orderBy(asc(customers.name), asc(customers.code));
+}
+
+/** A shop's login (its own before one it shares with the owner's other shops, oldest first), or undefined. */
+export async function loginOf(db: DB, customerId: string) {
+  const [row] = await db
+    .select({ user: users })
+    .from(customerLogins)
+    .innerJoin(users, eq(users.id, customerLogins.userId))
+    .where(eq(customerLogins.customerId, customerId))
+    .orderBy(desc(customerLogins.home), asc(users.createdAt))
+    .limit(1);
+  return row?.user;
+}
+
+export type ShopLogin = {
+  email: string;
+  name: string;
+  startingPassword: boolean;
+  /** The same owner's other shops, on the same login. */
+  otherShops: { id: string; code: string; name: string }[];
+  /** More logins for this shop (a manager's beside the owner's). */
+  alsoLogins: { email: string; name: string }[];
+};
+
+/** Every shop's login (as loginOf picks it), with the other shops it opens, for the office's lists. */
+export async function loginsByShop(db: DB): Promise<Map<string, ShopLogin>> {
+  const rows = await db
+    .select({ userId: users.id, email: users.email, name: users.name, startingPassword: users.mustChangePassword, id: customers.id, code: customers.code, shop: customers.name })
+    .from(customerLogins)
+    .innerJoin(users, eq(users.id, customerLogins.userId))
+    .innerJoin(customers, eq(customers.id, customerLogins.customerId))
+    .orderBy(desc(customerLogins.home), asc(users.createdAt), asc(customers.name));
+  const shops = new Map<string, { id: string; code: string; name: string }[]>();
+  for (const r of rows) shops.set(r.userId, [...(shops.get(r.userId) ?? []), { id: r.id, code: r.code, name: r.shop }]);
+  const out = new Map<string, ShopLogin>();
+  for (const r of rows) {
+    const first = out.get(r.id);
+    if (first) first.alsoLogins.push({ email: r.email, name: r.name });
+    else out.set(r.id, { email: r.email, name: r.name, startingPassword: r.startingPassword, otherShops: shops.get(r.userId)!.filter((x) => x.id !== r.id), alsoLogins: [] });
+  }
+  return out;
+}
+
+/** Who already signs in with this email, other than this customer's own login: an owner (with their shops) or someone else (staff). */
+export async function emailOwner(db: DB, email: string, customerId: string | null) {
+  const [u] = await db.select({ id: users.id, name: users.name, role: users.role }).from(users).where(eq(users.email, email.trim().toLowerCase())).limit(1);
+  if (!u) return null;
+  if (u.role !== "customer") return { kind: "staff" as const };
+  const shops = await shopsOf(db, u.id);
+  if (customerId && shops.some((s) => s.id === customerId)) return null;
+  return { kind: "customer" as const, id: u.id, name: u.name, shops };
+}
+
+/**
+ * Takes a shop's logins away (or only the one with this email). A login that opens other shops too keeps them (and stays); one that
+ * only opened this shop is deleted.
+ */
+export async function removeShopLogins(tx: DB, customerId: string, email?: string) {
+  const logins = await tx
+    .select({ userId: customerLogins.userId, home: customerLogins.home })
+    .from(customerLogins)
+    .innerJoin(users, eq(users.id, customerLogins.userId))
+    .where(and(eq(customerLogins.customerId, customerId), ...(email ? [eq(users.email, email)] : [])));
+  for (const l of logins) {
+    const others = (await shopsOf(tx, l.userId)).filter((s) => s.id !== customerId);
+    if (!others.length) {
+      await tx.delete(users).where(eq(users.id, l.userId));
+      continue;
+    }
+    // Its own shop goes: one of the others takes that place.
+    if (l.home) await tx.update(users).set({ customerId: others[0].id }).where(eq(users.id, l.userId));
+    await tx.delete(userShops).where(and(eq(userShops.userId, l.userId), inArray(userShops.customerId, l.home ? [customerId, others[0].id] : [customerId])));
+  }
+}
+
 /**
  * Gives a customer its portal login, or changes the one it has. A new login needs a password;
  * an existing one keeps its password unless a new one is given. A password set here is this
  * customer's own, so their customer code signs them in with it straight away (see findLogin), which
  * is why the shared starting password isn't accepted.
+ *
+ * An email that's already an owner's login: with `attach`, this shop is added to that login (same
+ * password, whatever was typed), so they order for both from one account. A login that opens several
+ * shops changes its email for all of them (`scope` "all"), or this shop gets a login of its own beside
+ * it, for a manager say ("own"); which one has to be said.
  */
-export async function setCustomerLogin(tx: DB, customerId: string, l: { email: string; name: string; password?: string | null }) {
+export async function setCustomerLogin(tx: DB, customerId: string, l: { email: string; name: string; password?: string | null; attach?: boolean; scope?: "all" | "own" }): Promise<{ created: boolean; attached: boolean }> {
   const email = l.email.trim().toLowerCase();
   if (!EMAIL.test(email)) throw new UserError("The login email doesn't look right.");
   if (l.password && l.password.length < 8) throw new UserError("Password must be at least 8 characters.");
-  const [login] = await tx.select().from(users).where(and(eq(users.customerId, customerId), eq(users.role, "customer"))).orderBy(asc(users.createdAt)).limit(1);
+  const login = await loginOf(tx, customerId);
+  const owner = login?.email === email ? null : await emailOwner(tx, email, customerId);
+  if (owner?.kind === "staff") throw new FieldError("That email is already used by another login.", "loginEmail");
+  if (owner) {
+    const theirs = owner.shops.map((s) => `${s.name} (${s.code})`).join(", ");
+    if (login) throw new FieldError(`That email is already the login for ${theirs}. To add this shop to it, remove this shop's own login first.`, "loginEmail");
+    if (!l.attach) throw new FieldError(`That email is already the login for ${theirs}. Same owner? Tick “Same owner” to add this shop to it.`, "loginEmail");
+    await tx.insert(userShops).values({ userId: owner.id, customerId }).onConflictDoNothing();
+    return { created: false, attached: true };
+  }
+  const shared = login && login.email !== email ? (await shopsOf(tx, login.id)).length : 0;
+  if (shared > 1 && l.scope === "own") {
+    await assertOwnPassword(tx, l.password);
+    if (!l.password) throw new FieldError("Set a password to create the customer's portal login.", "password");
+    await tx.insert(users).values({ email, name: l.name, role: "customer", customerId, passwordHash: await hashPassword(l.password) });
+    return { created: true, attached: false };
+  }
+  if (shared > 1 && l.scope !== "all") throw new FieldError(`This login opens ${shared} shops. Choose whether the new email is for this shop only or for all of them.`, "loginEmail");
+  // Another login this customer has uses that email.
   const [taken] = await tx
     .select({ id: users.id })
     .from(users)
     .where(and(eq(users.email, email), ...(login ? [ne(users.id, login.id)] : [])))
     .limit(1);
-  if (taken) throw new UserError("That email is already used by another login.");
-  if (l.password && (await isStartingPassword(tx, l.password))) {
-    throw new FieldError("That's the starting password other customers were given. Choose a different one for this customer, so nobody else can sign in with their code.", "password");
-  }
+  if (taken) throw new FieldError("That email is already used by another login.", "loginEmail");
+  await assertOwnPassword(tx, l.password);
   if (login) {
     await tx
       .update(users)
       .set({ email, name: l.name, ...(l.password ? { passwordHash: await hashPassword(l.password), mustChangePassword: false } : {}) })
       .where(eq(users.id, login.id));
-    return { created: false };
+    return { created: false, attached: false };
   }
   if (!l.password) throw new UserError("Set a password to create the customer's portal login.");
   await tx.insert(users).values({ email, name: l.name, role: "customer", customerId, passwordHash: await hashPassword(l.password) });
-  return { created: true };
+  return { created: true, attached: false };
 }
 
 export type OpenAccountInput = {
@@ -86,7 +196,7 @@ export type OpenAccountInput = {
   email?: string | null;
   address?: string | null;
   /** Their portal login. Leave out to keep the one they have, or to open the account without one. */
-  login?: { email: string; name: string; password?: string | null } | null;
+  login?: { email: string; name: string; password?: string | null; attach?: boolean } | null;
   paymentTerms: PaymentTerms;
   /** Max unpaid invoice balance; null = no limit. Ignored for pay-up-front accounts. */
   creditLimitCents: number | null;
@@ -165,10 +275,11 @@ export async function openAccount(db: DB, by: { id: string; role: Role }, input:
     // Whether that code signs them in now: they have a login, with a password of their own (see findLogin).
     const [own] = await tx
       .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.customerId, customerId), eq(users.role, "customer"), eq(users.mustChangePassword, false)))
+      .from(customerLogins)
+      .innerJoin(users, eq(users.id, customerLogins.userId))
+      .where(and(eq(customerLogins.customerId, customerId), eq(users.mustChangePassword, false)))
       .limit(1);
-    return { customerId, code, codeSignIn: !!own, name, phone: details.phone, loginCreated: !!login?.created, creditBalance: credit?.balanceAfter ?? null, offer };
+    return { customerId, code, codeSignIn: !!own, name, phone: details.phone, loginCreated: !!login?.created, loginAttached: !!login?.attached, creditBalance: credit?.balanceAfter ?? null, offer };
   });
 }
 
@@ -193,9 +304,9 @@ export async function createCustomerLogins(db: DB, opts: { password: string; app
   if (opts.apply && opts.password.length < 8) throw new UserError("Password must be at least 8 characters.");
   const [rows, existing] = await Promise.all([
     db.select({ id: customers.id, code: customers.code, name: customers.name, email: customers.email }).from(customers).where(eq(customers.active, true)).orderBy(customers.name),
-    db.select({ email: users.email, customerId: users.customerId }).from(users),
+    db.select({ email: users.email }).from(users),
   ]);
-  const hasLogin = new Set(existing.map((l) => l.customerId).filter(Boolean));
+  const hasLogin = new Set((await db.select({ id: customerLogins.customerId }).from(customerLogins)).map((l) => l.id));
   const used = new Set(existing.map((l) => l.email.trim().toLowerCase()));
   const wanting = rows.filter((c) => !hasLogin.has(c.id)).map((c) => ({ ...c, login: c.email?.match(EMAIL_IN_TEXT)?.[0].toLowerCase() ?? null }));
   const shared = new Map<string, number>();

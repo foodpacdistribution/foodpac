@@ -43,6 +43,7 @@ export default async function CheckoutPage() {
       </h1>
       <CheckoutForm
         idempotencyKey={crypto.randomUUID()}
+        shop={{ id: c.id, name: c.name, code: c.code, several: user.shops.length > 1 }}
         lines={lines.map((l) => ({
           id: l.id,
           name: l.name,

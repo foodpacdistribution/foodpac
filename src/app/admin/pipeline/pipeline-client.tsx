@@ -1,5 +1,6 @@
 "use client";
 
+import type { ShopLogin } from "@/lib/customer-account";
 import {
   Bell,
   BellRing,
@@ -89,7 +90,7 @@ type Lead = {
   paymentTerms: PaymentTerms;
   creditLimitCents: number | null;
   /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
-  login: { email: string; name: string; startingPassword: boolean } | null;
+  login: ShopLogin | null;
   /** Products on their list (from price match or set up by hand). */
   listCount: number;
   stage: SalesStage;

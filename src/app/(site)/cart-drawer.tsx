@@ -24,7 +24,7 @@ export function openCart() {
  * things out, see the total and how far from free delivery, then check out, or close it and carry
  * on shopping exactly where they were. The cart page (/cart) is still there for links to it.
  */
-export function CartDrawer() {
+export function CartDrawer({ shop }: { shop?: string }) {
   const tr = useT();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -72,6 +72,7 @@ export function CartDrawer() {
         <h2 className="font-display text-lg font-semibold tracking-tight">
           {tr("Your cart")}
           {items > 0 && <span className="ml-2 text-sm font-normal text-leaf-900/50 tabular-nums">{items}</span>}
+          {shop && <span className="block truncate text-xs font-normal text-leaf-900/60">{shop}</span>}
         </h2>
         <button type="button" onClick={close} aria-label={tr("Close")} className="-mr-2 grid size-10 place-items-center rounded-full text-leaf-900/70 transition-colors hover:bg-leaf-950/5 hover:text-leaf-950">
           <X className="size-5" />

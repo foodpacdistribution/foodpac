@@ -1,10 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
+import { offerOtherShop } from "@/lib/other-shop";
 import { getDb } from "@/lib/db";
 import { salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { amountDue, aud, isPartPaid, PAYMENT_METHOD_LABEL } from "@/lib/money";
@@ -29,9 +30,10 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
   const [so] = await db
     .select()
     .from(salesOrders)
-    .where(and(eq(salesOrders.id, id), eq(salesOrders.customerId, user.customerId)))
+    .where(eq(salesOrders.id, id))
     .limit(1);
-  if (!so) notFound();
+  offerOtherShop(user, so?.customerId, `/portal/orders/${id}`);
+  if (!so || so.customerId !== user.customerId) notFound();
   const [items, s, delivery] = await Promise.all([
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)),
     getSettings(db),

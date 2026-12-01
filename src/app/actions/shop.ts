@@ -290,6 +290,8 @@ export async function checkout(_prev: unknown, form: FormData) {
     const address = str(form, "address", 300);
     const idempotencyKey = str(form, "idempotencyKey", 80);
     if (!idempotencyKey) throw new UserError("Please reload the page and try again.");
+    // An owner who switched shops in another tab: never this shop's page with the other one's cart.
+    if (str(form, "shop", 40) !== customer.id) throw new UserError(`You're now ordering for ${customer.name}. Go back to the cart and check it before placing the order.`);
     if (!recipient) throw new UserError("Enter who will receive the delivery.");
     if (!address) throw new UserError("Enter the delivery address.");
     const windowStartMin = inputToMinutes(str(form, "windowStart"));
@@ -398,7 +400,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
     if ((await countAttempt(db, [{ key: `register:${ip}`, max: 5 }])) > 0) throw new UserError("Too many sign-ups from this network. Please try again later.");
     const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-    if (taken) throw new UserError("An account with this email already exists. Sign in instead.");
+    if (taken) throw new UserError("An account with this email already exists. Sign in instead. Opening another shop? Contact us and we'll add it to your account.");
     const ref = await readLeaveBehindRef(db, str(form, "ref", 40));
     if (ref?.customer?.hasLogin) throw new UserError("Your business already has an account. Sign in instead, or ask us for a login of your own.");
 

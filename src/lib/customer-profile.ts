@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { creditAccount, creditHistory } from "./credit";
+import { loginOf, loginsByShop } from "./customer-account";
 import type { DB } from "./db";
 import {
   customerAddresses,
@@ -43,12 +44,7 @@ export async function customerProfile(db: DB, id: string, today: string) {
   if (!c) return null;
 
   const [login, rep, addresses, sales, deliveries, quoteRows, returnRows, account, credit, visits] = await Promise.all([
-    db
-      .select({ email: users.email, name: users.name, createdAt: users.createdAt, startingPassword: users.mustChangePassword })
-      .from(users)
-      .where(and(eq(users.customerId, id), eq(users.role, "customer")))
-      .limit(1)
-      .then((r) => r[0] ?? null),
+    Promise.all([loginOf(db, id), loginsByShop(db)]).then(([u, all]) => (u ? { ...all.get(id)!, createdAt: u.createdAt } : null)),
     c.salesRepId ? db.select({ name: users.name }).from(users).where(eq(users.id, c.salesRepId)).limit(1).then((r) => r[0]?.name ?? null) : null,
     db.select().from(customerAddresses).where(eq(customerAddresses.customerId, id)),
     db

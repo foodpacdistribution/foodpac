@@ -4,7 +4,7 @@ import { siteInfo } from "@/app/(site)/site-info";
 import { type DB, getDb } from "./db";
 import { deliveryEvents, orders, routeStops } from "./db/schema";
 import { emailEnabled, esc, layout, rows, sendEmail, sendEmailResult } from "./email";
-import { customerEmail } from "./notify";
+import { customerEmail, shopTag } from "./notify";
 import { getSettings } from "./planning";
 import { emailSiteUrl } from "./site-url";
 import { formatClock } from "./time";
@@ -64,7 +64,7 @@ export async function emailRouteStarted(routeId: string) {
     await sendEmail({
       to,
       ...message(site, order, {
-        subject: first ? `Your delivery is on its way: you're the first stop` : `Your delivery is on its way: expected around ${formatClock(stop.etaS)}`,
+        subject: (first ? `Your delivery is on its way: you're the first stop` : `Your delivery is on its way: expected around ${formatClock(stop.etaS)}`) + (await shopTag(db, order.customerId)),
         heading: "Your delivery is on its way",
         lead: first
           ? `Our driver has just left with your order ${order.orderNumber}. You're the first stop, expected around ${formatClock(stop.etaS)}.`
@@ -96,7 +96,7 @@ export async function emailNextStop(routeId: string) {
   await sendEmail({
     to,
     ...message(siteInfo(s), next.order, {
-      subject: `You're next: your delivery is expected around ${formatClock(next.stop.etaS)}`,
+      subject: `You're next: your delivery is expected around ${formatClock(next.stop.etaS)}${await shopTag(db, next.order.customerId)}`,
       heading: "You're the next stop",
       lead: `Our driver is heading to you next with order ${next.order.orderNumber}, expected around ${formatClock(next.stop.etaS)}.`,
       facts: [["Expected", `around ${formatClock(next.stop.etaS)}`]],
@@ -128,7 +128,7 @@ export async function emailDelivered(stopId: string) {
   await sendEmail({
     to,
     ...message(siteInfo(s), row.order, {
-      subject: `Delivered: order ${row.order.orderNumber}`,
+      subject: `Delivered: order ${row.order.orderNumber}${await shopTag(db, row.order.customerId)}`,
       heading: "Your order has been delivered",
       lead: `Order ${row.order.orderNumber} was delivered at ${at}${ev?.recipient ? `, received by ${ev.recipient}` : ""}. The delivery photo and signature are on the tracking page.`,
       facts: [["Delivered", at], ...(ev?.recipient ? ([["Received by", ev.recipient]] as [string, string][]) : [])],
@@ -150,7 +150,7 @@ export async function emailHeadsUp(db: DB, stop: Stop): Promise<{ sent: true } |
   const r = await sendEmailResult({
     to,
     ...message(siteInfo(s), order, {
-      subject: `Your driver is about 10 minutes away`,
+      subject: `Your driver is about 10 minutes away${await shopTag(db, order.customerId)}`,
       heading: "Your driver is about 10 minutes away",
       lead: `Our driver will be with you in about 10 minutes with order ${order.orderNumber}.`,
       facts: [],

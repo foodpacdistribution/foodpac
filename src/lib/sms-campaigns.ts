@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "
 import { siteInfo } from "@/app/(site)/site-info";
 import { prettyDate } from "./dates";
 import type { DB } from "./db";
-import { customers, smsCampaigns, smsMessages, smsOptOuts, smsReplies, users } from "./db/schema";
+import { customerLogins, customers, smsCampaigns, smsMessages, smsOptOuts, smsReplies, users } from "./db/schema";
 import { esc, layout, officeEmail, rows, sendEmail } from "./email";
 import { lastOrderDays } from "./pipeline";
 import { getSettings, UserError } from "./planning";
@@ -389,7 +389,7 @@ export async function sendReorderTexts(db: DB, now = new Date()) {
   const to = await mayText(db, due.map((d) => d.id));
   if (!to.length) return { sent: 0, due: due.length };
   const locales = new Map(
-    (await db.select({ id: users.customerId, locale: users.locale }).from(users).where(and(eq(users.role, "customer"), inArray(users.customerId, to.map((c) => c.id))))).map((u) => [u.id, u.locale]),
+    (await db.select({ id: customerLogins.customerId, locale: users.locale }).from(customerLogins).innerJoin(users, eq(users.id, customerLogins.userId)).where(inArray(customerLogins.customerId, to.map((c) => c.id)))).map((u) => [u.id, u.locale]),
   );
   const [next] = deliveryDates(s, 1, now);
   const at = formatMinutesClock(s.orderCutoffMin);

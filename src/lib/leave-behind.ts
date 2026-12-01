@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { signingKey } from "./auth/session";
 import type { DB } from "./db";
-import { customers, products, salesOrderItems, salesOrders, type StoreType, users } from "./db/schema";
+import { customerLogins, customers, products, salesOrderItems, salesOrders, type StoreType, users } from "./db/schema";
 
 // The sales leave-behind: a printed page a salesperson leaves at a store, whose QR code opens
 // the sign-up form. The code carries a short signed reference: who left it, and (when printed
@@ -33,7 +33,7 @@ export async function readLeaveBehindRef(db: DB, ref: string | null | undefined)
     .from(users)
     .where(and(sql`${users.id}::text like ${`${rep8}%`}`, inArray(users.role, ["sales", "admin", "dispatcher"])));
   const found = cust8 ? await db.select({ id: customers.id, name: customers.name }).from(customers).where(sql`${customers.id}::text like ${`${cust8}%`}`) : [];
-  const logins = found.length ? await db.select({ customerId: users.customerId }).from(users).where(inArray(users.customerId, found.map((c) => c.id))) : [];
+  const logins = found.length ? await db.select({ customerId: customerLogins.customerId }).from(customerLogins).where(inArray(customerLogins.customerId, found.map((c) => c.id))) : [];
   const stores = cust8 ? found.map((c) => ({ ...c, login: logins.some((l) => l.customerId === c.id) ? c.id : null })) : [null];
   const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
   // Eight characters of an id are as good as unique here; any clash is settled by the signature.

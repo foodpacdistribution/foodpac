@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { Clock, ShoppingCart, Store } from "lucide-react";
 import Link from "@/components/link";
 import { ViewTransition } from "react";
+import { ShopStrip } from "@/components/shop-strip";
 import { AccountMenu } from "@/components/account-menu";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Logo } from "@/components/brand";
@@ -20,6 +21,9 @@ export default async function PortalLayout({ children }: { children: React.React
   const [{ n: cartCount }] = c
     ? await db.select({ n: sql<number>`coalesce(sum(${cartItems.qty}), 0)::int` }).from(cartItems).where(eq(cartItems.customerId, c.id))
     : [{ n: 0 }];
+
+  // Only for an owner of several: everyone else has the one.
+  const shop = user.shops.length > 1 ? user.shops.find((s) => s.id === user.customerId) : undefined;
 
   return (
     <div className="print-plain min-h-dvh bg-cream text-leaf-950">
@@ -44,6 +48,7 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </div>
         <PortalNav />
+        {shop && <ShopStrip shop={shop} shops={user.shops} />}
       </header>
       {c && !c.approved && (
         <div className="no-print border-b border-amber-200 bg-amber-50">
