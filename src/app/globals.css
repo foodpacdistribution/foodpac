@@ -389,6 +389,15 @@ dialog[open]::backdrop {
   transform-origin: 50% 50%;
   will-change: transform;
 }
+/* The page under a photo in flight: its own copy waits for it to land. */
+html[data-photo-flying] .product-photo {
+  visibility: hidden;
+}
+/* Going back, the cover is a still copy of the product's page. */
+.open-scrim * {
+  animation: none !important;
+  transition: none !important;
+}
 .open-photo img {
   width: 100%;
   height: 100%;
