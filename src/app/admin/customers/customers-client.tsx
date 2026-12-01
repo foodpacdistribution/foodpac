@@ -3,7 +3,7 @@
 import { Building2, FileText, KeyRound, Mail, MapPin, Package, Pencil, Phone, Plus, Search, Store, Tags, Upload } from "lucide-react";
 import Link from "@/components/link";
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
-import { deleteCustomer, removeCustomerLogin, saveCustomer } from "@/app/actions/customers";
+import { checkCustomerCode, deleteCustomer, removeCustomerLogin, saveCustomer } from "@/app/actions/customers";
 import { setSalesStage } from "@/app/actions/pipeline";
 import { FormError, Modal, SubmitButton, KeptForm, Toast, type ToastMessage, useKeptForm } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
@@ -308,6 +308,32 @@ export function CustomersClient({
   );
 }
 
+const TAKEN = "border-red-600 focus:border-red-600 focus:ring-red-500/20";
+
+/** A warning while typing when another customer already has this code (once typing pauses). Saving checks again. */
+function useCodeTaken(typed: string, customer: Customer | null) {
+  const tr = useT();
+  const [owner, setOwner] = useState<{ typed: string; code: string; name: string } | null>(null);
+  const code = typed.trim();
+  const id = customer?.id ?? null;
+  const own = customer?.code.toLowerCase() === code.toLowerCase();
+  useEffect(() => {
+    if (!code || own) return;
+    let stale = false;
+    const t = setTimeout(async () => {
+      // No signal: saving will say.
+      const r = await checkCustomerCode(code, id).catch(() => null);
+      if (!stale && r?.ok) setOwner(r.data ? { typed: code, ...r.data } : null);
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [code, own, id]);
+  // Only about what's in the box now.
+  return owner && owner.typed === code && !own ? tr("Customer code {code} is already used by {name}. Enter a different one.", { code: owner.code, name: owner.name }) : null;
+}
+
 export function CustomerForm({
   customer,
   onDone,
@@ -327,6 +353,7 @@ export function CustomerForm({
   const office = sales ? tr("Set by the office.") : undefined;
   const [state, form] = useKeptForm(saveCustomer);
   const [code, setCode] = useState(customer?.code ?? "");
+  const taken = useCodeTaken(code, customer);
   const [loginEmail, setLoginEmail] = useState(customer?.login?.email ?? "");
   // The code is how they sign in, and the login's email is who does: say so when either changes.
   const [password, setPassword] = useState("");
@@ -353,7 +380,8 @@ export function CustomerForm({
       {customer && <input type="hidden" name="id" value={customer.id} />}
       <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
         <Field label={tr("Customer code")} hint={office ?? (customer ? tr("Stays with the shop when the owner changes. Customers can sign in with it.") : tr("Leave blank to get the next code."))}>
-          <input name="code" disabled={sales} value={code} onChange={(e) => setCode(e.target.value)} placeholder={customer ? undefined : tr("Automatic")} autoComplete="off" className={cx(inputCls, "font-mono")} />
+          <input name="code" disabled={sales} value={code} onChange={(e) => setCode(e.target.value)} placeholder={customer ? undefined : tr("Automatic")} autoComplete="off" className={cx(inputCls, "font-mono", taken && TAKEN)} />
+          {taken && <span role="alert" className="mt-1 block text-xs font-medium text-red-700 [[data-error]_&]:hidden">{taken}</span>}
         </Field>
         <Field label={tr("Business name")} hint={tr("Orders with this exact customer name are linked to this customer.")}>
           <input name="name" required defaultValue={customer?.name} className={inputCls} />
@@ -380,7 +408,7 @@ export function CustomerForm({
           <select name="paymentTerms" defaultValue={customer?.paymentTerms ?? "prepay"} className={inputCls}>
             {Object.entries(PAYMENT_TERMS_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </select>
@@ -410,7 +438,8 @@ export function CustomerForm({
         <legend className="px-1 text-xs font-semibold text-slate-700">{tr("Customer portal login")}</legend>
         {/* The same code as at the top of the form: typing in either changes both, and only the top one is sent. */}
         <Field label={tr("Customer code sign-in")} hint={office ?? tr("Signs in with this code or the login email, with the same password. Same code as above.")}>
-          <input disabled={sales} value={code} onChange={(e) => setCode(e.target.value)} placeholder={customer?.code ?? tr("Automatic")} autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cx(inputCls, "font-mono")} />
+          <input disabled={sales} value={code} onChange={(e) => setCode(e.target.value)} placeholder={customer?.code ?? tr("Automatic")} autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cx(inputCls, "font-mono", taken && TAKEN)} />
+          {taken && <span className="mt-1 block text-xs font-medium text-red-700">{taken}</span>}
         </Field>
         <p className={cx("rounded-lg px-3 py-2 text-xs", codeSignIn.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900")}>{codeSignIn.text}</p>
         {codeChanged && (customer.login || customer.email) && (

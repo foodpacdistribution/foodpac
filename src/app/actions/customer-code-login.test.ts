@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.stubEnv("AUTH_SECRET", "test-secret-test-secret-test-secret-1234");
 
-const { saveCustomer } = await import("./customers");
+const { checkCustomerCode, saveCustomer } = await import("./customers");
 const { openCustomerAccount } = await import("./pipeline");
 const { login } = await import("./auth");
 const { createCustomerLogins } = await import("@/lib/customer-account");
@@ -107,6 +107,44 @@ describe("a customer code set by the office", () => {
     expect(await signIn("c10111", "noodle-2026")).toMatch(/Too many/);
     await save(boss, { code: "C10111", loginEmail: "boss@noodle.test" });
     expect(await signIn("c10111", "noodle-2026")).toMatch(/^to \//);
+  });
+});
+
+describe("a code another customer has", () => {
+  const codes = async () => (await state.db.select().from(customers)).map((c) => c.code).sort();
+
+  it("is refused for a new customer and an existing one, however it's written, saying whose it is", async () => {
+    for (const code of ["OLD2", "old2", " Old2 ", "ＯＬＤ２"]) {
+      const error = "Customer code OLD2 is already used by Other. Enter a different one.";
+      expect(await save(boss, { code }), code).toMatchObject({ ok: false, field: "code", error });
+      expect(await saveCustomer(null, formOf({ name: "Third", code, active: "on" })), code).toMatchObject({ ok: false, field: "code", error });
+    }
+    expect(await codes()).toEqual(["OLD1", "OLD2"]);
+  });
+
+  it("is pointed out while typing, but not the customer's own code or a free one", async () => {
+    expect(await checkCustomerCode("old2", boss)).toEqual({ ok: true, data: { code: "OLD2", name: "Other" } });
+    expect(await checkCustomerCode("old1", boss)).toEqual({ ok: true, data: null });
+    expect(await checkCustomerCode("old1", null)).toMatchObject({ data: { name: "Noodle Boss" } });
+    expect(await checkCustomerCode("NEW9", null)).toEqual({ ok: true, data: null });
+    expect(await checkCustomerCode("", null)).toEqual({ ok: true, data: null });
+    expect(await save(boss, { code: "old1" })).toMatchObject({ ok: true });
+  });
+
+  it("can't be had by two customers saved at the same moment", async () => {
+    const r = await Promise.all(["A", "B"].map((n) => saveCustomer(null, formOf({ name: n, code: "C777", active: "on" }))));
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    expect((await codes()).filter((c) => c === "C777")).toHaveLength(1);
+  });
+
+  it("is passed over when codes are given automatically", async () => {
+    const next = async () => {
+      await saveCustomer(null, formOf({ name: `Auto ${Math.random()}`, active: "on" }));
+      return Math.max(...(await codes()).filter((c) => /^C\d+$/.test(c)).map((c) => Number(c.slice(1))));
+    };
+    const n = await next();
+    expect(await save(boss, { code: `c${n + 1}` })).toMatchObject({ ok: true });
+    expect(await next()).toBe(n + 2);
   });
 });
 

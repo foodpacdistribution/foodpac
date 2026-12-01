@@ -48,7 +48,8 @@ export const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/
  * Valley)", "MUVZJQNDMV"), only with runs of spaces made one. Up to 100 characters. Throws the reason.
  */
 export function cleanCode(raw: string): string {
-  const code = raw.trim().replace(/\s+/g, " ");
+  // Full-width letters and digits (Ｃ１０１１２, from a Chinese keyboard) are the same code as plain ones.
+  const code = raw.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (code.length > MAX_CODE_LENGTH) throw new Error(`Customer code "${code.slice(0, 40)}…" is longer than ${MAX_CODE_LENGTH} characters`);
   if (/[\u0000-\u001f\u007f]/.test(code)) throw new Error(`Customer code "${code}" has a hidden character in it`);
   return code;

@@ -8,7 +8,7 @@ import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
 import { loginId } from "@/lib/auth/login-id";
 import { clearAttempts } from "@/lib/auth/throttle";
 import { type BulkLoginResult, createCustomerLogins, setCustomerLogin } from "@/lib/customer-account";
-import { codeTaken } from "@/lib/customer-code";
+import { assertCodeFree, codeOwner, codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
 import { locateCustomersLater } from "@/lib/customer-locations";
@@ -40,6 +40,7 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     } catch (e) {
       throw new UserError(`${(e as Error).message}.`);
     }
+    if (code) await assertCodeFree(db, code, id);
     const all = {
       ...(code ? { code } : {}),
       name,
@@ -97,6 +98,22 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     revalidatePath("/admin/customers");
     revalidatePath("/admin/pipeline");
     return { message: id ? "Customer updated" : `Customer added: ${saved.code}` };
+  });
+}
+
+/** While a code is being typed on the customer form: the other customer who already has it, if any. */
+export async function checkCustomerCode(code: string, customerId: string | null) {
+  return attempt<{ code: string; name: string } | null>(async () => {
+    await assertUser(STAFF);
+    let clean: string;
+    try {
+      clean = cleanCode(String(code ?? ""));
+    } catch (e) {
+      throw new UserError(`${(e as Error).message}.`);
+    }
+    if (!clean) return { data: null };
+    const owner = await codeOwner(await getDb(), clean, customerId);
+    return { data: owner && { code: owner.code, name: owner.name } };
   });
 }
 
