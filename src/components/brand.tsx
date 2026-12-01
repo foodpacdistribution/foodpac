@@ -13,10 +13,10 @@ export function BrandMark({ className }: { className?: string }) {
 export function Logo({ className, badge, priority }: { className?: string; badge?: boolean; priority?: boolean }) {
   const img = (
     <Image
-      src="/brand/foodpac-logo.png"
+      src="/brand/foodpac-logo-web.png"
       alt="Foodpac Distribution"
-      // Intrinsic size near the largest it's shown (h-14), so the srcset serves ~256 px / 384 px
-      // wide files instead of 750 / 1920. It's preloaded on every shop page.
+      // A small copy of foodpac-logo.png (420 px wide, sharp at the largest it's shown, h-14): it's
+      // preloaded on every shop page and served as it is.
       width={179}
       height={64}
       priority={priority}
