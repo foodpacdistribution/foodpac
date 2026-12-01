@@ -89,7 +89,7 @@ export default async function CartPage() {
                     {l.name}
                   </Link>
                   <p className="mt-0.5 text-xs text-leaf-900/55">
-                    {[l.sku, l.packSize, `${aud(l.priceCents)} / ${l.unit}`].filter(Boolean).join(" · ")}
+                    {[l.sku, l.packSize].filter(Boolean).join(" · ")} · {aud(l.priceCents)} / <T>{l.unit}</T>
                   </p>
                   {l.byCarton && l.per && (
                     <p className="mt-0.5 text-xs text-leaf-900/70">
@@ -128,8 +128,8 @@ export default async function CartPage() {
               <Row label={<T>{"Subtotal (ex GST)"}</T>} value={aud(q.subtotalCents)} />
               <Row
                 label={<T>{"Delivery"}</T>}
-                value={q.deliveryFeeCents ? aud(q.deliveryFeeCents) : "Free"}
-                hint={q.deliveryFeeCents && s.freeDeliveryOverCents ? `Free over ${aud(s.freeDeliveryOverCents)}` : undefined}
+                value={q.deliveryFeeCents ? aud(q.deliveryFeeCents) : <T>{"Free"}</T>}
+                hint={q.deliveryFeeCents && s.freeDeliveryOverCents ? <T vars={{ amount: aud(s.freeDeliveryOverCents) }}>{"Free over {amount}"}</T> : undefined}
               />
               <Row label={<T>{"GST"}</T>} value={aud(q.gstCents)} />
               <div className="flex justify-between border-t border-leaf-950/10 pt-3 font-display text-lg font-semibold">
@@ -189,7 +189,7 @@ export default async function CartPage() {
   );
 }
 
-function Row({ label, value, hint }: { label: React.ReactNode; value: string; hint?: React.ReactNode }) {
+function Row({ label, value, hint }: { label: React.ReactNode; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-3 text-leaf-900/75">
       <dt>

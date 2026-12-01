@@ -59,6 +59,11 @@ export function RegisterForm({ invite = null }: { invite?: { ref: string; rep: s
         <input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} />
       </Label>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] size-px opacity-0" />
+      {/* Never ticked for them: agreeing to texts is theirs to do. */}
+      <label className="flex items-start gap-3 text-sm text-leaf-900/75 sm:col-span-2">
+        <input type="checkbox" name="texts" className="mt-0.5 size-4 shrink-0" />
+        <span>{tr("Text me offers and order reminders. I can stop them any time.")}</span>
+      </label>
       <div className="sm:col-span-2">
         <FormError message={state && !state.ok ? state.error : null} />
       </div>

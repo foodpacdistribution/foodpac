@@ -11,6 +11,7 @@ import { cx } from "@/components/ui";
 import { aud } from "@/lib/money";
 import { CartLineRow, CartQty } from "./cart/cart-line";
 import { RollingAmount } from "./cart-badge";
+import { NO_SIGNAL } from "./no-signal";
 import { ProductImage } from "./shop-ui";
 
 /** Opens the cart panel from anywhere on the page (the header's cart, the phone's cart bar). */
@@ -29,11 +30,16 @@ export function CartDrawer() {
   const [open, setOpen] = useState(false);
   const [cart, setCart] = useState<CartSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       setCart(await cartSnapshot());
+      setFailed(false);
+    } catch {
+      // No signal: what was there stays; with nothing to show, it says so.
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -95,6 +101,13 @@ export function CartDrawer() {
               </li>
             ))}
           </ul>
+        ) : !cart && failed ? (
+          <div className="flex h-full flex-col items-center justify-center px-8 py-16 text-center">
+            <p className="text-sm text-leaf-900/70">{tr(NO_SIGNAL)}</p>
+            <button type="button" onClick={() => void load()} className="mt-4 h-11 rounded-md bg-white px-5 text-sm font-semibold ring-1 ring-leaf-950/20 ring-inset">
+              {tr("Try again")}
+            </button>
+          </div>
         ) : !cart || cart.lines.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-8 py-16 text-center">
             <ShoppingBag className="size-9 text-leaf-900/25" strokeWidth={1.5} />
@@ -172,11 +185,11 @@ export function CartDrawer() {
 }
 
 /** The header's cart: opens the panel (a plain link to /cart until the page's script has loaded). */
-export function CartButton({ className, label, children }: { className: string; label: string; children: React.ReactNode }) {
+export function CartButton({ className, label, target = "header", children }: { className: string; label: string; target?: "header" | "bar"; children: React.ReactNode }) {
   return (
     <Link
       href="/cart"
-      data-cart-target="header"
+      data-cart-target={target}
       aria-label={label}
       className={className}
       onClick={(e) => {

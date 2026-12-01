@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE } from "@/lib/auth/dal";
+import { loginId } from "@/lib/auth/login-id";
+import { clearAttempts } from "@/lib/auth/throttle";
 import { assertNameFree, openAccount, PAYMENT_TERMS } from "@/lib/customer-account";
 import { linkOrdersToCustomer } from "@/lib/customers";
 import { locateCustomersLater } from "@/lib/customer-locations";
@@ -103,6 +105,8 @@ export async function saveLead(_prev: unknown, form: FormData) {
 export type OpenedAccount = {
   customerId: string;
   code: string;
+  /** The code signs them in now: they have a login, and not on the starting password. */
+  codeSignIn: boolean;
   name: string;
   login: { email: string; password: string | null } | null;
   creditBalance: number | null;
@@ -147,13 +151,15 @@ export async function openCustomerAccount(_prev: unknown, form: FormData) {
     });
 
     await linkOrdersToCustomer(db, { id: r.customerId, name: r.name, phone: r.phone });
+    // Wrong tries before the account was open don't keep them locked out.
+    if (loginEmail && password) await clearAttempts(db, [loginId(r.code), loginEmail].flatMap((i) => [`email:${i}`, `reset:${i}`]));
     if (form.get("notify") === "on" && (loginEmail || get("email"))) after(() => accountApproved(r.customerId));
     locateCustomersLater();
     refresh();
     revalidatePath(`/admin/customers/${r.customerId}`);
     return {
       message: `Account open: ${r.name}`,
-      data: { customerId: r.customerId, code: r.code, name: r.name, login: loginEmail ? { email: loginEmail, password } : null, creditBalance: r.creditBalance, offer: r.offer },
+      data: { customerId: r.customerId, code: r.code, codeSignIn: r.codeSignIn, name: r.name, login: loginEmail ? { email: loginEmail, password } : null, creditBalance: r.creditBalance, offer: r.offer },
     };
   });
 }

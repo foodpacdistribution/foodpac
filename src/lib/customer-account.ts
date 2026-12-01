@@ -162,7 +162,13 @@ export async function openAccount(db: DB, by: { id: string; role: Role }, input:
         })
       : null;
     const [{ code }] = await tx.select({ code: customers.code }).from(customers).where(eq(customers.id, customerId)).limit(1);
-    return { customerId, code, name, phone: details.phone, loginCreated: !!login?.created, creditBalance: credit?.balanceAfter ?? null, offer };
+    // Whether that code signs them in now: they have a login, with a password of their own (see findLogin).
+    const [own] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.customerId, customerId), eq(users.role, "customer"), eq(users.mustChangePassword, false)))
+      .limit(1);
+    return { customerId, code, codeSignIn: !!own, name, phone: details.phone, loginCreated: !!login?.created, creditBalance: credit?.balanceAfter ?? null, offer };
   });
 }
 

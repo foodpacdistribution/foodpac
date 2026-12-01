@@ -3,7 +3,7 @@
 import { CheckCircle2, TriangleAlert, X } from "lucide-react";
 import { useLinkStatus } from "next/link";
 import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
-import { useFormStatus } from "react-dom";
+import { createPortal, useFormStatus } from "react-dom";
 import { useT } from "./i18n";
 import { btn, cx, Spinner } from "./ui";
 
@@ -242,8 +242,12 @@ export function LinkPending({ className }: { className?: string }) {
 
 export type ToastMessage ={ id: number; text: string; tone: "ok" | "warn" };
 
-/** Brief confirmation at the bottom of the screen ("Delivered · Acme"), gone after a moment. */
-export function Toast({ toast, onDone }: { toast: ToastMessage | null; onDone: () => void }) {
+/**
+ * Brief confirmation at the bottom of the screen ("Delivered · Acme"), gone after a moment.
+ * `float` puts it at the page's root and above the shop's bottom bar, for use inside something
+ * that moves (a product card), which would otherwise be what it's placed against.
+ */
+export function Toast({ toast, onDone, float }: { toast: ToastMessage | null; onDone: () => void; float?: boolean }) {
   const tr = useT();
   useEffect(() => {
     if (!toast) return;
@@ -251,8 +255,12 @@ export function Toast({ toast, onDone }: { toast: ToastMessage | null; onDone: (
     return () => clearTimeout(t);
   }, [toast, onDone]);
   if (!toast) return null;
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4" role="status" aria-live="polite">
+  const box = (
+    <div
+      className={cx("pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4", float ? "bottom-[calc(1.5rem+var(--buy-bar,0px)+env(safe-area-inset-bottom))]" : "bottom-6")}
+      role="status"
+      aria-live="polite"
+    >
       <p
         key={toast.id}
         className={cx(
@@ -265,6 +273,7 @@ export function Toast({ toast, onDone }: { toast: ToastMessage | null; onDone: (
       </p>
     </div>
   );
+  return float ? createPortal(box, document.body) : box;
 }
 
 export function FormError({ message }: { message?: string | null }) {

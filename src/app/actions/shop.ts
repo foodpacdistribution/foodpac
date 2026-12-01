@@ -11,13 +11,15 @@ import { assertCustomer, getCurrentCustomer } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp } from "@/lib/auth/password";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth/session";
 import { countAttempt } from "@/lib/auth/throttle";
-import { getDb } from "@/lib/db";
+import { type DB, getDb } from "@/lib/db";
 import { accountOpened, accountRequested, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
 import { canSeePrices, cancelOrder, getCart, placeOrder, quote } from "@/lib/shop";
 import { openCardSession, refundOrExpire } from "@/lib/payments";
 import { readUnsubscribeToken } from "@/lib/restock";
+import { optOut, optOutByCode, recordConsent, setOwnTexts } from "@/lib/sms-campaigns";
+import { auMobile, showMobile } from "@/lib/sms-text";
 import { readLeaveBehindRef } from "@/lib/leave-behind";
 import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
 import { geocodeOrderIds } from "@/lib/sync";
@@ -423,6 +425,11 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
           .values({ name: business, email, ...details, approved: false, registeredOnline: true, ...(ref ? { salesRepId: ref.rep.id, salesStage: "interested" as const } : {}) })
           .returning();
       }
+      // Ticked by them: offers and reminders by text. (Their number's own opt-out, if any, still stands.)
+      if (form.get("texts") === "on" && auMobile(details.phone)) {
+        await tx.update(customers).set({ mobile: showMobile(auMobile(details.phone)!) }).where(eq(customers.id, c.id));
+        await recordConsent(tx as unknown as DB, [c.id], true, "register", null);
+      }
       const [u] = await tx.insert(users).values({ email, name, role: "customer", customerId: c.id, passwordHash: await hashPassword(password) }).returning();
       return { user: u, customer: c };
     });
@@ -488,6 +495,27 @@ export async function setMyRestockEmails(on: boolean) {
     await db.update(customers).set({ restockEmails: on === true }).where(eq(customers.id, customer.id));
     revalidatePath("/portal/profile");
     return { message: on ? "Reorder reminders on" : "Reorder reminders off" };
+  });
+}
+
+/** The customer's own texts (offers and reorder reminders), on or off, and the mobile they go to. */
+export async function setMyTexts(on: boolean, mobile: string) {
+  return attempt(async () => {
+    const { customer } = await assertCustomer();
+    await setOwnTexts(await getDb(), customer.id, on === true, String(mobile ?? ""));
+    revalidatePath("/portal/profile");
+    return { message: on ? "Texts on" : "Texts off" };
+  });
+}
+
+/** The opt-out link in a text: no login needed, the link's code says which number. */
+export async function optOutOfTexts(code: string) {
+  return attempt(async () => {
+    const db = await getDb();
+    const m = await optOutByCode(db, String(code));
+    if (!m) throw new UserError("This link isn't valid.");
+    await optOut(db, m.phone, "link");
+    return { message: "Done. You won't get any more texts from us." };
   });
 }
 

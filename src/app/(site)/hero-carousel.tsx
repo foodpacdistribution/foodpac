@@ -35,7 +35,7 @@ export function HeroCarousel({ slides, interval = 7000 }: { slides: CarouselSlid
   const [offscreen, setOffscreen] = useState(false);
   const reduce = useSyncExternalStore(reducedMotion.subscribe, reducedMotion.get, () => false);
   const root = useRef<HTMLElement>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swipe = useRef<{ x: number; y: number; sideways?: boolean } | null>(null);
 
   const autoplay = n > 1 && !reduce && !stopped;
   const holding = hover || focused || offscreen;
@@ -55,6 +55,21 @@ export function HeroCarousel({ slides, interval = 7000 }: { slides: CarouselSlid
   };
   const next = () => go(index + 1, "next");
   const prev = () => go(index - 1, "prev");
+
+  // The poster's words move with the finger, and fade as they go; let go, and they settle or change.
+  const drag = (dx: number | null) => {
+    const el = root.current;
+    if (!el) return;
+    if (dx === null) {
+      delete el.dataset.dragging;
+      el.style.removeProperty("--drag");
+      el.style.removeProperty("--drag-fade");
+    } else {
+      el.dataset.dragging = "";
+      el.style.setProperty("--drag", `${dx * 0.7}px`);
+      el.style.setProperty("--drag-fade", String(1 - Math.min(0.6, Math.abs(dx) / 420)));
+    }
+  };
 
   if (!n) return null;
 
@@ -80,14 +95,25 @@ export function HeroCarousel({ slides, interval = 7000 }: { slides: CarouselSlid
       onPointerDown={(e) => {
         if (e.pointerType !== "mouse") swipe.current = { x: e.clientX, y: e.clientY };
       }}
+      onPointerMove={(e) => {
+        const s = swipe.current;
+        if (!s || n < 2 || reduce) return;
+        const dx = e.clientX - s.x;
+        if (!s.sideways && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.2) s.sideways = true;
+        if (s.sideways) drag(dx);
+      }}
       onPointerUp={(e) => {
         const s = swipe.current;
         swipe.current = null;
         if (!s) return;
+        drag(null);
         const dx = e.clientX - s.x;
         if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) (dx < 0 ? next : prev)();
       }}
-      onPointerCancel={() => (swipe.current = null)}
+      onPointerCancel={() => {
+        swipe.current = null;
+        drag(null);
+      }}
     >
       {/* Every poster sits in the same cell, so the carousel is as tall as the tallest one and never jumps. */}
       <div className="grid" aria-live={autoplay && !holding ? "off" : "polite"}>

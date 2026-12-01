@@ -7,6 +7,7 @@ import { Toast, type ToastMessage } from "@/components/client-ui";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
+import { NO_SIGNAL } from "./no-signal";
 
 /**
  * Heart that keeps a product on the customer's own list ("My list"). Fills straight away and
@@ -44,7 +45,7 @@ export function FavouriteButton({
   const look =
     variant === "float"
       ? cx(
-          "grid size-9 place-items-center rounded-full bg-white/85 shadow-[0_1px_3px_rgb(11_42_28/0.12)] backdrop-blur-sm transition-[opacity,scale,background-color] duration-200 hover:bg-white",
+          "grid size-9 place-items-center rounded-full bg-white/90 shadow-[0_1px_3px_rgb(11_42_28/0.12)] transition-[opacity,scale,background-color] duration-200 hover:bg-white",
           !on && "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100",
         )
       : variant === "icon"
@@ -81,7 +82,7 @@ export function FavouriteButton({
           setOn(next);
           setPop((p) => p + 1);
           start(async () => {
-            const r = await setFavourite(productId, next);
+            const r = await setFavourite(productId, next).catch(() => ({ ok: false as const, error: NO_SIGNAL }));
             if (!r.ok) {
               setOn(!next);
               setToast({ id: Date.now(), text: r.error, tone: "warn" });
@@ -93,7 +94,7 @@ export function FavouriteButton({
         {heart}
         {variant === "pill" && tr(on ? "Saved to My list" : "Save to My list")}
       </button>
-      <Toast toast={toast} onDone={() => setToast(null)} />
+      <Toast float toast={toast} onDone={() => setToast(null)} />
     </>
   );
 }

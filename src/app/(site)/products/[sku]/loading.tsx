@@ -1,5 +1,5 @@
-import { ProductSkeleton } from "@/components/shop-skeleton";
+import { OpeningProduct } from "./opening-product";
 
 export default function Loading() {
-  return <ProductSkeleton />;
+  return <OpeningProduct />;
 }

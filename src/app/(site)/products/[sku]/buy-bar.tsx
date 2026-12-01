@@ -33,8 +33,8 @@ export function BuyBar({ watch, children }: { watch: string; children: React.Rea
       ref={bar}
       inert={!show}
       className={cx(
-        "fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(17_58_39/0.25)] backdrop-blur transition-transform duration-300 ease-out lg:hidden",
-        show ? "translate-y-0" : "translate-y-full",
+        "buy-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] transition-[translate,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:hidden",
+        show ? "translate-y-0 shadow-[0_-8px_24px_-12px_rgb(17_58_39/0.25)]" : "translate-y-full",
       )}
     >
       {children}

@@ -12,7 +12,7 @@ import { lastVisits } from "./visit-log";
  * Each customer's latest order day: shop orders (not cancelled) and delivery orders (phone,
  * email, imports). An upcoming delivery counts as ordering today.
  */
-async function lastOrderDays(db: DB, timeZone: string, today: string) {
+export async function lastOrderDays(db: DB, timeZone: string, today: string) {
   const [shop, deliveries] = await Promise.all([
     db
       .select({ id: salesOrders.customerId, day: sql<string>`max((${salesOrders.createdAt} at time zone ${timeZone})::date)::text` })
@@ -89,6 +89,7 @@ export async function loadPipeline(db: DB) {
     db
       .select({
         id: customers.id,
+        code: customers.code,
         name: customers.name,
         phone: customers.phone,
         email: customers.email,

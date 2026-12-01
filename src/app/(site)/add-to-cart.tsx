@@ -9,6 +9,7 @@ import { cartonSize } from "@/lib/stock-units";
 import { bumpCart, flyToCart } from "./cart-badge";
 import { SellBy } from "./sell-by";
 import { useT } from "@/components/i18n";
+import { NO_SIGNAL } from "./no-signal";
 
 /**
  * Quantity stepper (starts at the minimum order) and Add to cart. Stock is checked again at checkout.
@@ -21,6 +22,7 @@ export function AddToCart({
   packSize = "",
   unit = "",
   size = "md",
+  strong,
 }: {
   productId: string;
   minQty: number;
@@ -28,6 +30,8 @@ export function AddToCart({
   packSize?: string;
   unit?: string;
   size?: "md" | "lg";
+  /** The page's main button at the smaller size (the product page's bottom bar). */
+  strong?: boolean;
 }) {
   const tr = useT();
   const per = cartonSize(packSize, unit);
@@ -61,9 +65,9 @@ export function AddToCart({
           }}
         />
       )}
-      <div className={cx("flex items-center", lg ? "gap-2" : "gap-1.5")}>
-        <div className={cx("flex shrink-0 items-center rounded-md border bg-white", lg ? "h-12 border-leaf-950/20" : "h-9 border-leaf-950/12")}>
-          <button type="button" aria-label={tr("Less")} disabled={qty <= minQty} onClick={() => setQty((q) => Math.max(minQty, q - 1))} className={cx("grid place-items-center text-leaf-900 disabled:opacity-30", lg ? "size-12" : "size-8 sm:size-9")}>
+      <div className={cx("flex items-center", lg ? "gap-2" : "gap-1.5 @max-[8.25rem]:flex-wrap")}>
+        <div className={cx("flex shrink-0 items-center rounded-md border bg-white", lg ? "h-12 border-leaf-950/20" : "h-9 border-leaf-950/12 max-sm:h-10 @max-[8.25rem]:w-full @max-[8.25rem]:justify-between")}>
+          <button type="button" aria-label={tr("Less")} disabled={qty <= minQty} onClick={() => setQty((q) => Math.max(minQty, q - 1))} className={cx("grid place-items-center rounded-md text-leaf-900 transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8 disabled:opacity-30", lg ? "size-12" : "size-8 sm:size-9")}>
             <Minus className="size-3.5" />
           </button>
           <input
@@ -74,7 +78,7 @@ export function AddToCart({
             onBlur={() => setQty((q) => Math.max(minQty, q))}
             className={cx("bg-transparent text-center font-semibold tabular-nums outline-none", lg ? "w-12 text-base" : "w-7 text-sm sm:w-8")}
           />
-          <button type="button" aria-label={tr("More")} onClick={() => setQty((q) => q + 1)} className={cx("grid place-items-center text-leaf-900", lg ? "size-12" : "size-8 sm:size-9")}>
+          <button type="button" aria-label={tr("More")} onClick={() => setQty((q) => q + 1)} className={cx("grid place-items-center rounded-md text-leaf-900 transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8", lg ? "size-12" : "size-8 sm:size-9")}>
             <Plus className="size-3.5" />
           </button>
         </div>
@@ -88,7 +92,8 @@ export function AddToCart({
             bumpCart(n);
             setAdded((k) => k + 1);
             start(async () => {
-              const r = await addToCart(productId, n, byCarton);
+              // No signal: said here, rather than the whole page giving way to an error.
+              const r = await addToCart(productId, n, byCarton).catch(() => ({ ok: false as const, error: NO_SIGNAL }));
               if (!r.ok) {
                 bumpCart(-n);
                 setAdded(0);
@@ -103,24 +108,23 @@ export function AddToCart({
             lg
               ? cx("h-12 px-3 text-base text-white sm:px-6", added > 0 ? "bg-leaf-700" : "bg-leaf-800 hover:bg-leaf-900")
               : cx(
-                  "h-9 px-2 text-sm sm:px-3",
-                  added > 0 ? "bg-leaf-800 text-white" : "bg-white text-leaf-950 ring-1 ring-leaf-950/25 ring-inset hover:bg-leaf-950 hover:text-white hover:ring-leaf-950",
+                  "h-9 px-2 text-sm max-sm:h-10 sm:px-3 @max-[8.25rem]:basis-full",
+                  added > 0 || strong ? "bg-leaf-800 text-white" : "bg-leaf-100 text-leaf-950 sm:bg-white sm:ring-1 ring-leaf-950/25 ring-inset hover:bg-leaf-950 hover:text-white hover:ring-leaf-950",
                 ),
           )}
         >
           {added > 0 ? (
             <span key={added} className="flex animate-pop items-center gap-2">
-              <Check className="size-4 shrink-0" strokeWidth={3} /> <span className={cx(!lg && "@max-[11rem]:sr-only")}>{tr("Added")}</span></span>
+              <Check className="size-4 shrink-0" strokeWidth={3} /> <span className={cx(!lg && "@min-[8.25rem]:@max-[11rem]:sr-only")}>{tr("Added")}</span></span>
           ) : (
             <>
               <ShoppingCart className="size-4 shrink-0" />
-              <span className={cx("truncate", !lg && "@max-[11rem]:sr-only")}>{tr(out ? (lg ? "Out of stock" : "Sold out") : "Add")}</span>
-              {lg && !out && tr(" to cart")}
+              <span className={cx("truncate", !lg && "@min-[8.25rem]:@max-[11rem]:sr-only")}>{tr(out ? (lg ? "Out of stock" : "Sold out") : lg ? "Add to cart" : "Add")}</span>
             </>
           )}
         </button>
       </div>
-      <Toast toast={toast} onDone={() => setToast(null)} />
+      <Toast float toast={toast} onDone={() => setToast(null)} />
     </div>
   );
 }

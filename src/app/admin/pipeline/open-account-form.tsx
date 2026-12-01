@@ -14,6 +14,7 @@ import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 /** What's already known about the store, from the pipeline or the customer list. */
 export type AccountStart = {
   id: string;
+  code: string;
   name: string;
   phone: string | null;
   email: string | null;
@@ -21,7 +22,8 @@ export type AccountStart = {
   abn: string | null;
   paymentTerms: PaymentTerms;
   creditLimitCents: number | null;
-  login: { email: string; name: string } | null;
+  /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
+  login: { email: string; name: string; startingPassword: boolean } | null;
   /** Products already on their list (price matched, or added by hand). */
   listCount?: number;
 };
@@ -51,6 +53,26 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
   const [credit, setCredit] = useState("");
   const login = start?.login ?? null;
   const shownLoginEmail = loginEmail ?? contactEmail;
+  // Whether the code will sign them in once this is saved (see findLogin).
+  const codeSignIn = login
+    ? !login.startingPassword
+      ? { ok: true, text: tr("They sign in with this code or their email, and the password they have.") }
+      : password.trim()
+        ? { ok: true, text: tr("They sign in with this code or their email, and the new password below.") }
+        : { ok: false, text: tr("Still on the starting password: the code won't sign them in until they choose their own password, or you set one below.") }
+    : shownLoginEmail.trim()
+      ? { ok: true, text: tr("They sign in with this code or their email, and the password below.") }
+      : { ok: false, text: tr("Without a login email they can't sign in, with the code or otherwise. Fill it in below for them to order online.") };
+  const passwordField = (label: string, hint: string, required: boolean) => (
+    <Field label={label} hint={hint}>
+      <div className="flex gap-2">
+        <input name="password" required={required} minLength={8} autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} className={cx(inputCls, "font-mono")} />
+        <button type="button" className={btn("secondary", "md", "shrink-0")} onClick={() => setPassword(newPassword())} title={tr("Make a new password")}>
+          <Dices className="size-4" /> <span className="max-sm:sr-only">{tr("New")}</span>
+        </button>
+      </div>
+    </Field>
+  );
 
   if (state?.ok && state.data) return <Opened account={state.data} terms={terms} onClose={() => onClose(state.message)} />;
 
@@ -81,14 +103,22 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
       </Section>
 
       <Section icon={KeyRound} title={tr("Login to order online")}>
+        <div className={cx("rounded-lg px-3 py-2 text-sm", codeSignIn.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900")}>
+          <p className="flex items-baseline justify-between gap-3">
+            <span>{tr("Customer code")}</span>
+            {start ? <span className="font-mono font-semibold break-all">{start.code}</span> : <span className="text-right font-medium">{tr("Given automatically when you open the account")}</span>}
+          </p>
+          <p className="mt-1 text-xs">{codeSignIn.text}</p>
+        </div>
         {login ? (
           <>
-            {/* Kept as they are; the password stays the one they have. */}
+            {/* Kept as they are; the password too, unless it's a starting one, which their code doesn't work with. */}
             <input type="hidden" name="loginEmail" value={login.email} />
             <input type="hidden" name="loginName" value={login.name} />
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
               {tr("Already signs in as {email}.", { email: login.email })}
             </p>
+            {login.startingPassword && passwordField("New password", "Replaces their starting password, so pass it on. Clear it to keep the starting one.", false)}
           </>
         ) : (
           <>
@@ -100,14 +130,7 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
                 <input name="loginName" autoComplete="off" placeholder={tr("e.g. Amy (owner)")} className={inputCls} />
               </Field>
             </div>
-            <Field label="Password" hint="At least 8 characters. You'll see it again at the end to pass on.">
-              <div className="flex gap-2">
-                <input name="password" autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} className={cx(inputCls, "font-mono")} />
-                <button type="button" className={btn("secondary", "md", "shrink-0")} onClick={() => setPassword(newPassword())} title={tr("Make a new password")}>
-                  <Dices className="size-4" /> <span className="max-sm:sr-only">{tr("New")}</span>
-                </button>
-              </div>
-            </Field>
+            {passwordField("Password", "At least 8 characters. You'll see it again at the end to pass on.", !!shownLoginEmail.trim())}
           </>
         )}
         {(login || shownLoginEmail) && (
@@ -218,7 +241,14 @@ function Opened({ account, terms, onClose }: { account: OpenedAccount; terms: Pa
         </div>
       </div>
       <dl className="divide-y divide-line rounded-xl border border-line text-sm">
-        <Row label={tr("Customer code")}><span className="font-mono font-semibold">{account.code}</span></Row>
+        <Row label={tr("Customer code")}>
+          <span className="font-mono font-semibold">{account.code}</span>
+          <span className={cx("block text-xs font-normal", account.codeSignIn ? "text-emerald-700" : "text-amber-700")}>
+            {account.codeSignIn
+              ? tr("They can sign in with it now")
+              : tr(account.login ? "Doesn't sign them in yet: still on the starting password" : "Doesn't sign them in: no login yet")}
+          </span>
+        </Row>
         <Row label={tr("Login")}>{account.login ? account.login.email : <span className="text-slate-500">{tr("None: they order through you")}</span>}</Row>
         {account.login && (
           <Row label={tr("Password")}>

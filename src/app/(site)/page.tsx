@@ -14,8 +14,9 @@ import { PosterSlide, UploadedPosterSlide } from "./posters";
 import { Contact, HowItWorks } from "./sections";
 import { postalAddress, siteInfo, SITE_DESCRIPTION } from "./site-info";
 import { shareCard } from "./share-card";
-import { ProductCard, ProductCount, ProductImage } from "./shop-ui";
+import { ProductCard, ProductCount, ProductImage, SHELF } from "./shop-ui";
 import { T, Tx } from "@/components/i18n";
+import { cx } from "@/components/ui";
 import { getT, languageAlternates } from "@/lib/i18n/server";
 import { getShopper } from "./shopper";
 
@@ -159,15 +160,15 @@ export default async function HomePage() {
       {recent.length > 0 && (
         <Shelf title={<T>{"Buy again"}</T>} link={{ href: "/portal/quick-order", label: "Quick order" }}>
           {recent.map((p) => (
-            <ProductCard key={p.id} p={p} signedIn />
+            <ProductCard key={p.id} p={p} signedIn morph />
           ))}
         </Shelf>
       )}
 
-      <section className="mx-auto max-w-6xl px-4 pt-12 sm:px-6">
+      <section className="mx-auto max-w-6xl px-4 pt-9 sm:px-6 sm:pt-12">
         <SectionHead title={<T>{"Shop by range"}</T>} link={{ href: "/products", label: "All products" }} />
         {/* Each range as a tile with one of its products, like a section opener in a printed catalogue. */}
-        <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-9 lg:grid-cols-3 lg:gap-x-6">
+        <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-9 lg:grid-cols-3 lg:gap-x-6">
           {ranges.map(({ title, text, icon: Icon }) => {
             const photo = rangePhotos.find((p) => p.category === title);
             return (
@@ -200,12 +201,13 @@ export default async function HomePage() {
 
       <Shelf title={featured.length ? "Popular products" : "Products"} link={{ href: "/products", label: "See all" }}>
         {popular.map((p) => (
-          <ProductCard key={p.id} p={p} signedIn={!!viewer} />
+          // A product also in "Buy again" glides into its page from there (one of each on a page).
+          <ProductCard key={p.id} p={p} signedIn={!!viewer} morph={!recent.some((r) => r.id === p.id)} />
         ))}
       </Shelf>
 
       {viewer && (
-        <section className="mx-auto max-w-6xl px-4 pb-4 sm:px-6">
+        <section className="mx-auto max-w-6xl px-4 pt-6 pb-4 sm:px-6">
           <Link href="/portal/quick-order" className="group flex items-center gap-4 rounded-lg border border-leaf-950/15 bg-white p-5 hover:border-leaf-950/30">
             <span className="flex-1">
               <span className="block font-semibold"><T>{"Quick order by SKU"}</T></span>
@@ -237,9 +239,9 @@ function SectionHead({ title, link }: { title: React.ReactNode; link: { href: st
 
 function Shelf({ title, link, children }: { title: React.ReactNode; link: { href: string; label: string }; children: React.ReactNode }) {
   return (
-    <section className="mx-auto max-w-6xl px-4 pt-12 sm:px-6">
+    <section className="mx-auto max-w-6xl px-4 pt-9 sm:px-6 sm:pt-12">
       <SectionHead title={title} link={link} />
-      <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-9 lg:grid-cols-4 lg:gap-x-6">{children}</div>
+      <div className={cx("mt-4 sm:mt-6", SHELF)}>{children}</div>
     </section>
   );
 }
