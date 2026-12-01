@@ -13,7 +13,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  headers: async () => [{ source: "/((?!_next/image).*)", headers: securityHeaders }],
+  headers: async () => [
+    { source: "/(.*)", headers: securityHeaders },
+    // On every page and hardly ever changed: kept for a week instead of asked for again each time.
+    { source: "/brand/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+  ],
   // The contact form is a section of the home page; /contact is where people look for it.
   redirects: async () => [
     { source: "/contact", destination: "/#contact", permanent: true },
@@ -31,21 +35,10 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pdfkit"],
   // Read at run time by lib/invoice-pdf.ts (emailed invoices).
   outputFileTracingIncludes: { "/admin/sales/**": ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"] },
-  images: {
-    // Only our own logo files, product photos and home page posters are optimised (no query strings).
-    localPatterns: [
-      { pathname: "/brand/**", search: "" },
-      { pathname: "/api/products/**", search: "" },
-      { pathname: "/api/posters/**", search: "" },
-    ],
-    formats: ["image/avif", "image/webp"],
-    // Fewer sizes than the default: every width is listed in the page for every photo, and each one
-    // is another copy to generate. 2048 is enough for the full-width posters.
-    deviceSizes: [640, 828, 1200, 2048],
-    imageSizes: [48, 96, 128, 256, 384],
-    // Product photo URLs change whenever the photo does, so optimised copies can be kept long.
-    minimumCacheTTL: 2678400,
-  },
+  // Pictures are served as they are, not through Vercel's image service: that has a monthly limit,
+  // and once it was reached every product photo came back "402 Payment required" (Dec 2026). Photos
+  // are already shrunk when they're uploaded (about 50 KB each) and cached by the CDN for a year.
+  images: { unoptimized: true },
   experimental: {
     // Off: inlined, the whole stylesheet (~170 KB) went into every page three times over (the HTML
     // and its data) and again with each click. As a file it's ~27 KB compressed, downloaded once and
