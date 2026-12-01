@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { siteInfo } from "@/app/(site)/site-info";
 import { ProductCard } from "@/app/(site)/shop-ui";
 import { cx } from "@/components/ui";
-import { getCurrentCustomer } from "@/lib/auth/dal";
+import { getCurrentCustomer, isStaffShop } from "@/lib/auth/dal";
 import { linkOrdersToCustomer } from "@/lib/customers";
 import { prettyDate } from "@/lib/dates";
 import { creditBalance } from "@/lib/credit";
@@ -32,7 +32,8 @@ export default async function PortalOverview() {
   if (!viewer) return null;
   const { customer: c, user } = viewer;
   const db = await getDb();
-  await linkOrdersToCustomer(db, c);
+  // Not an admin's own account: it isn't a business older orders could be for.
+  if (!isStaffShop(c, user)) await linkOrdersToCustomer(db, c);
   const s = await getSettings(db);
   const site = siteInfo(s);
   const today = todayIn(s.timezone);

@@ -6,7 +6,7 @@ import { ShopStrip } from "@/components/shop-strip";
 import { AccountMenu } from "@/components/account-menu";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Logo } from "@/components/brand";
-import { requireUser } from "@/lib/auth/dal";
+import { requireShopper } from "@/lib/auth/dal";
 import { accountLinks } from "@/lib/account";
 import { getDb } from "@/lib/db";
 import { cartItems, customers } from "@/lib/db/schema";
@@ -15,7 +15,7 @@ import { PortalNav } from "./portal-nav";
 import { T } from "@/components/i18n";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser(["customer"]);
+  const user = await requireShopper();
   const db = await getDb();
   const [c] = user.customerId ? await db.select().from(customers).where(eq(customers.id, user.customerId)).limit(1) : [];
   const [{ n: cartCount }] = c
@@ -44,7 +44,7 @@ export default async function PortalLayout({ children }: { children: React.React
               <ShoppingCart className="size-4 sm:size-3.5" /> <span className="max-sm:sr-only"><T>{"Cart"}</T></span>
               <CartBadge count={cartCount} />
             </Link>
-            <AccountMenu name={user.name} email={user.email} role="customer" subtitle={c?.name} links={accountLinks("customer")} />
+            <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={user.role === "customer" ? c?.name : undefined} links={accountLinks(user.role)} />
           </div>
         </div>
         <PortalNav />

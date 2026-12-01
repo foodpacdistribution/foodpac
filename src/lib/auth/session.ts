@@ -61,7 +61,7 @@ export function afterLogin(role: Role, next: string | null | undefined) {
       ? !under("/admin") && !under("/driver") && !under("/quick-route")
       : role === "driver"
         ? under("/driver") || path === "/quick-route" || !(under("/admin") || under("/portal"))
-        : !under("/portal") && !under("/driver");
+        : (role === "admin" || !under("/portal")) && !under("/driver");
   return ok ? next : home;
 }
 

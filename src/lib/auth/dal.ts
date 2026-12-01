@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, is, SQL, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -113,18 +113,59 @@ export const STAFF: Role[] = ["admin", "dispatcher"];
 /** Everyone who works the sales pipeline: office staff and sales staff. */
 export const PIPELINE: Role[] = ["admin", "dispatcher", "sales"];
 
-/** The signed-in customer's business, or null for guests, staff and drivers. */
+/** Who may use the shop's own pages (cart, checkout, My account): customers, and admins with their own shop account. */
+export const SHOPPERS: Role[] = ["customer", "admin"];
+
+/**
+ * The shop someone orders for: a customer's, or an admin's own. An admin's shop account is the
+ * customer with the admin's own id. It isn't in customer_logins: it opens nothing for anyone else,
+ * and changing it (or deleting it) as a customer never touches the admin's login.
+ */
+const shopIdOf = (user: CurrentUser) => (user.role === "admin" ? user.id : user.customerId);
+
+/** An admin's own shop account, by the admin's id. */
+export const isStaffShop = (customer: { id: string }, user: { id: string }) => customer.id === user.id;
+
+/** For My account pages: `customerId` is the shop they order for, an admin's own too. */
+export async function requireShopper(): Promise<CurrentUser> {
+  const user = await requireUser(SHOPPERS);
+  return { ...user, customerId: shopIdOf(user) };
+}
+
+type Customer = typeof customers.$inferSelect;
+
+/** What an admin's shop account starts as. Told apart from real customers by its name. */
+const staffShop = (user: CurrentUser) => ({ id: user.id, name: `${user.name} (staff)`, email: user.email, salesStage: "won" as const, restockEmails: false });
+
+/** The same before it exists (they haven't put anything in the cart yet): every column at its default. */
+function staffShopToBe(user: CurrentUser): Customer {
+  const blank = Object.fromEntries(
+    Object.entries(getTableColumns(customers)).map(([k, c]) => [k, c.default !== undefined && !is(c.default, SQL) ? c.default : c.dataType === "date" && c.notNull ? new Date(0) : null]),
+  );
+  return { ...(blank as Customer), code: "", ...staffShop(user) };
+}
+
+/** The signed-in customer's business (or an admin's own shop account); null for guests, other staff and drivers. */
 export const getCurrentCustomer = cache(async () => {
   const user = await getCurrentUser();
-  if (!user || user.role !== "customer" || !user.customerId) return null;
+  const id = user && SHOPPERS.includes(user.role) ? shopIdOf(user) : null;
+  if (!user || !id) return null;
   const db = await getDb();
-  const [c] = await db.select().from(customers).where(eq(customers.id, user.customerId)).limit(1);
+  const [c] = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
+  if (user.role === "admin") return { user, customer: c ?? staffShopToBe(user) };
   return c ? { user, customer: c } : null;
 });
 
 /** For customer server actions: throws instead of redirecting. */
 export async function assertCustomer() {
-  const r = await getCurrentCustomer();
+  let r = await getCurrentCustomer();
+  // An admin's shop account is made the first time they do something with it.
+  if (r?.user.role === "admin" && !r.customer.code) {
+    const db = await getDb();
+    await db.insert(customers).values(staffShop(r.user)).onConflictDoNothing();
+    const [c] = await db.select().from(customers).where(eq(customers.id, r.user.id)).limit(1);
+    if (c) r = { ...r, customer: c };
+  }
   if (!r && (await getCurrentUser())?.mustChooseShop) throw new AuthError("Choose which shop you're ordering for first.");
   if (!r) throw new AuthError("Please sign in with your customer account.");
   if (!r.customer.active) throw new AuthError("Your account is inactive. Please contact us.");

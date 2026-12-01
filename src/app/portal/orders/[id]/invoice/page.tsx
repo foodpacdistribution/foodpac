@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { InvoiceSheet } from "@/components/invoice-sheet";
-import { requireUser } from "@/lib/auth/dal";
+import { requireShopper } from "@/lib/auth/dal";
 import { offerOtherShop } from "@/lib/other-shop";
 import { getDb } from "@/lib/db";
 import { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser(["customer"]);
+  const user = await requireShopper();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || !user.customerId) notFound();
   const db = await getDb();

@@ -11,7 +11,10 @@ describe("afterLogin", () => {
   it("never sends a role somewhere it can't go", () => {
     expect(afterLogin("customer", "/admin/sales")).toBe("/portal");
     expect(afterLogin("driver", "/admin")).toBe("/driver");
-    expect(afterLogin("admin", "/portal")).toBe("/admin");
+    expect(afterLogin("dispatcher", "/portal")).toBe("/admin");
+    // Admins order from a shop account of their own.
+    expect(afterLogin("admin", "/portal/orders")).toBe("/portal/orders");
+    expect(afterLogin("admin", "/driver")).toBe("/admin");
     expect(afterLogin("sales", "/admin/sales")).toBe("/admin/pipeline");
     expect(afterLogin("sales", "/quick-route")).toBe("/admin/pipeline");
   });

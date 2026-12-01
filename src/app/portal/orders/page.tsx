@@ -1,7 +1,7 @@
 import { Receipt } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
-import { requireUser } from "@/lib/auth/dal";
+import { requireShopper } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { listSalesOrders } from "./data";
 import { SalesOrderList } from "./list";
@@ -10,7 +10,7 @@ import { T } from "@/components/i18n";
 export const metadata: Metadata = { title: "My orders" };
 
 export default async function OrdersPage() {
-  const user = await requireUser(["customer"]);
+  const user = await requireShopper();
   const rows = user.customerId ? await listSalesOrders(await getDb(), user.customerId) : [];
   return (
     <>

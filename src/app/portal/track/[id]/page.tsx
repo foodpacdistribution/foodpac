@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { cx } from "@/components/ui";
-import { requireUser } from "@/lib/auth/dal";
+import { requireShopper } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -21,7 +21,7 @@ import { T, Tx } from "@/components/i18n";
 export const metadata: Metadata = { title: "Order tracking" };
 
 export default async function PortalOrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser(["customer"]);
+  const user = await requireShopper();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || !user.customerId) notFound();
   const db = await getDb();
