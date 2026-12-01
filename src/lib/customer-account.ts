@@ -14,13 +14,19 @@ export const PAYMENT_TERMS: readonly PaymentTerms[] = ["prepay", "net7", "net14"
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Another customer with this name (whatever its case and spacing), or null. */
+export async function nameTwin(db: DB, name: string, exceptId?: string | null) {
+  const [twin] = await db
+    .select({ code: customers.code, name: customers.name })
+    .from(customers)
+    .where(and(sql`lower(regexp_replace(trim(${customers.name}), '\\s+', ' ', 'g')) = ${name.trim().replace(/\s+/g, " ").toLowerCase()}`, ...(exceptId ? [ne(customers.id, exceptId)] : [])))
+    .limit(1);
+  return twin ?? null;
+}
+
 /** Orders are matched to customers by name, so two customers with one name would muddle them. */
 export async function assertNameFree(db: DB, name: string, exceptId?: string | null) {
-  const [twin] = await db
-    .select({ name: customers.name })
-    .from(customers)
-    .where(and(sql`lower(${customers.name}) = lower(${name})`, ...(exceptId ? [ne(customers.id, exceptId)] : [])))
-    .limit(1);
+  const twin = await nameTwin(db, name, exceptId);
   if (twin) throw new UserError(`There's already a customer called “${twin.name}”. Search for it and update that one instead.`);
 }
 

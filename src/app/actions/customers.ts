@@ -7,7 +7,7 @@ import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
 import { loginId } from "@/lib/auth/login-id";
 import { clearAttempts } from "@/lib/auth/throttle";
-import { type BulkLoginResult, createCustomerLogins, emailOwner, removeShopLogins, sameContactEmail, setCustomerLogin } from "@/lib/customer-account";
+import { type BulkLoginResult, createCustomerLogins, emailOwner, nameTwin, removeShopLogins, sameContactEmail, setCustomerLogin } from "@/lib/customer-account";
 import { assertCodeFree, codeOwner, codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
@@ -67,7 +67,10 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     // A login is kept by its email; a password on its own would be lost without a word.
     if (password && !loginEmail) throw new FieldError("Enter the login email too: the password can't be saved without it.", "loginEmail");
 
-    const [before] = id ? await db.select({ code: customers.code, approved: customers.approved, stage: customers.salesStage, rep: customers.salesRepId }).from(customers).where(eq(customers.id, id)).limit(1) : [];
+    const [before] = id ? await db.select({ name: customers.name, code: customers.code, approved: customers.approved, stage: customers.salesStage, rep: customers.salesRepId }).from(customers).where(eq(customers.id, id)).limit(1) : [];
+    // Orders are matched to customers by name. (Ones that already share a name can still be edited.)
+    const twin = before?.name === name ? null : await nameTwin(db, name, id);
+    if (twin) throw new FieldError(`There's already a customer called “${twin.name}” (${twin.code}). Orders are linked by name, so give this one its own: add the suburb, for example.`, "name");
     // The office form can move the sales stage too; the date only changes when the stage does.
     const stageFields = isSalesStage(stage) && stage !== before?.stage ? { salesStage: stage, salesStageAt: new Date(), ...(stage !== "not_now" ? { notNowReason: null } : {}) } : {};
     // As on the pipeline: a salesperson who moves an unassigned customer along takes it on.
@@ -133,6 +136,14 @@ export async function checkEmail(email: string, customerId: string | null) {
     const db = await getDb();
     const [owner, contactOf] = await Promise.all([emailOwner(db, String(email ?? ""), customerId), sameContactEmail(db, String(email ?? ""), customerId)]);
     return { data: { owner, contactOf } };
+  });
+}
+
+/** While a business name is being typed: another customer with the same one, if any. */
+export async function checkCustomerName(name: string, customerId: string | null) {
+  return attempt<{ code: string; name: string } | null>(async () => {
+    await assertUser(PIPELINE);
+    return { data: String(name ?? "").trim() ? await nameTwin(await getDb(), String(name), customerId) : null };
   });
 }
 
