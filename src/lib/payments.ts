@@ -1,13 +1,14 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { getDb } from "./db";
+import { type DB, getDb } from "./db";
 import { getLocale } from "./i18n/server";
 import { salesOrders } from "./db/schema";
 import { markCardPaid } from "./shop";
-import { bindSession, createCheckoutSession, createInlineSession, expireCheckoutSession, getCheckoutSession, stripeEmbedded, stripeEnabled, type StripeSession } from "./stripe";
+import { bindSession, createCheckoutSession, createInlineSession, expireCheckoutSession, getCheckoutSession, notRealMoney, stripeEmbedded, stripeEnabled, type StripeSession } from "./stripe";
 import { amountDue } from "./money";
 import { FieldError, UserError } from "./planning";
 import { refundLatePayment } from "./refunds";
+import { reportError } from "./report-error";
 
 /** Return from Stripe: confirm straight away if the payment went through (the webhook may lag or not be set up). Says where the payment stands ("open": not finished). */
 export async function confirmCardReturn(salesOrderId: string, sessionId: string) {
@@ -15,12 +16,33 @@ export async function confirmCardReturn(salesOrderId: string, sessionId: string)
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
   if (!so || so.stripeSessionId !== sessionId || so.paymentStatus === "paid" || !stripeEnabled()) return null;
   const session = await getCheckoutSession(sessionId);
-  if (session.payment_status === "paid" && session.metadata?.sales_order_id === so.id) {
-    const done = await markCardPaid(db, so.id);
-    // Cancelled as they were paying: the money goes straight back.
-    if (done?.status === "cancelled") await refundLatePayment(db, so.id);
-  }
+  if (session.metadata?.sales_order_id === so.id) await settlePayment(db, so.id, session);
   return session.status;
+}
+
+/**
+ * Marks an order paid by a Checkout, if Stripe really took the money for it: charged (not a test
+ * payment), in dollars, and all that was due. Anything else is left unpaid and the office told. The
+ * only way an online order becomes paid.
+ */
+export async function settlePayment(db: DB, salesOrderId: string, session: StripeSession) {
+  if (session.payment_status !== "paid") return;
+  if (notRealMoney(session)) {
+    await reportError(new Error("A test payment was ignored on the live site"), { area: "Online payment", detail: `Order ${salesOrderId}: nobody was charged, so it stays unpaid.` });
+    return;
+  }
+  const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
+  if (!so) return;
+  if (so.status !== "cancelled" && so.paymentStatus !== "paid") {
+    const short = (session.amount_total ?? 0) < amountDue(so);
+    if (short || (session.currency ?? "aud") !== "aud") {
+      await reportError(new Error("A payment doesn't match its order"), { area: "Online payment", detail: `Order ${so.number}: ${session.currency ?? ""} ${session.amount_total} cents paid, ${amountDue(so)} due. Left unpaid; check it in Stripe.` });
+      return;
+    }
+  }
+  const done = await markCardPaid(db, so.id);
+  // Cancelled as they were paying: the money goes straight back.
+  if (done?.status === "cancelled") await refundLatePayment(db, so.id);
 }
 
 /**

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { ChevronRight, Clock, PackageSearch } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
-import { requireUser } from "@/lib/auth/dal";
+import { requireShopper } from "@/lib/auth/dal";
 import { linkOrdersToCustomer } from "@/lib/customers";
 import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
@@ -17,12 +17,13 @@ import { dateFormat } from "@/lib/i18n/server";
 export const metadata: Metadata = { title: "Deliveries" };
 
 export default async function PortalDeliveries() {
-  const user = await requireUser(["customer"]);
+  const user = await requireShopper();
   const db = await getDb();
   const s = await getSettings(db);
   const today = todayIn(s.timezone);
   const [c] = user.customerId ? await db.select().from(customers).where(eq(customers.id, user.customerId)).limit(1) : [];
-  if (c) await linkOrdersToCustomer(db, c);
+  // Not an admin's own account: it isn't a business older orders could be for.
+  if (c && c.id !== user.id) await linkOrdersToCustomer(db, c);
   const rows = c ? await listPortalOrders(db, c.id, today) : [];
 
   const current = rows.filter((o) => o.deliveryDate >= today && o.stage !== "delivered" && o.stage !== "failed");

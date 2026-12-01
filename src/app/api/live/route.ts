@@ -21,6 +21,8 @@ export async function GET(req: Request) {
   const scope = new URL(req.url).searchParams.get("scope") ?? "";
   const db = await getDb();
   let row: Row | undefined;
+  // My account pages: a customer's shop, or an admin's own.
+  const shopId = user.role === "customer" ? user.customerId : user.role === "admin" && scope === "customer" ? user.id : null;
 
   if (STAFF.includes(user.role) && (scope === "admin" || scope === "tracking")) {
     row = await staffFingerprint(scope, async () => {
@@ -67,19 +69,19 @@ export async function GET(req: Request) {
       `),
     );
     row = { ...row, later: later?.later ?? "" };
-  } else if (user.role === "customer" && user.customerId) {
+  } else if (shopId) {
     row = rowsOf(
       await db.execute(sql`
         select
-          (select count(*) from orders where customer_id = ${user.customerId})::int as orders,
-          (select coalesce(max(updated_at), 'epoch') from orders where customer_id = ${user.customerId})::text as orders_at,
-          (select count(*) from sales_orders where customer_id = ${user.customerId})::int as sales,
-          (select coalesce(max(greatest(created_at, coalesce(paid_at, created_at))), 'epoch') || string_agg(status || fulfilment || payment_status, '') from sales_orders where customer_id = ${user.customerId}) as sales_at,
-          (select coalesce(max(s.completed_at), 'epoch')::text || count(*) from route_stops s join orders o on o.id = s.order_id where o.customer_id = ${user.customerId}) as stops,
+          (select count(*) from orders where customer_id = ${shopId})::int as orders,
+          (select coalesce(max(updated_at), 'epoch') from orders where customer_id = ${shopId})::text as orders_at,
+          (select count(*) from sales_orders where customer_id = ${shopId})::int as sales,
+          (select coalesce(max(greatest(created_at, coalesce(paid_at, created_at))), 'epoch') || string_agg(status || fulfilment || payment_status, '') from sales_orders where customer_id = ${shopId}) as sales_at,
+          (select coalesce(max(s.completed_at), 'epoch')::text || count(*) from route_stops s join orders o on o.id = s.order_id where o.customer_id = ${shopId}) as stops,
           (select coalesce(max(v.recorded_at), 'epoch')::text from vehicle_locations v
              join routes r on r.id = v.route_id and r.status = 'in_progress'
              join route_stops s on s.route_id = r.id and s.status = 'pending'
-             join orders o on o.id = s.order_id and o.customer_id = ${user.customerId}
+             join orders o on o.id = s.order_id and o.customer_id = ${shopId}
            where v.recorded_at > now() - interval '30 minutes') as gps_at
       `),
     )[0];

@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type DB, schema } from "@/lib/db";
 import { cartItems, customers, products, salesOrders, settings, users } from "@/lib/db/schema";
 
@@ -27,12 +27,16 @@ vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
 vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "pk_test_x");
 vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
 
+const alerts = vi.hoisted(() => [] as string[]);
+vi.mock("@/lib/report-error", async (orig) => ({ ...(await orig<typeof import("@/lib/report-error")>()), reportError: async (e: Error) => void alerts.push(e.message) }));
+
 const { checkout, startCardPayment } = await import("./shop");
+const { stripeEmbedded, stripeEnabled, checkStripe } = await import("@/lib/stripe");
 const { confirmCardReturn } = await import("@/lib/payments");
 const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 
 /** Stripe, as far as Checkouts go. */
-type S = { id: string; status: string; ui_mode: string; payment_status: string; amount_total: number; expires_at: number; metadata: Record<string, string>; payment_intent: string | null; client_secret: string; url: null };
+type S = { id: string; status: string; ui_mode: string; payment_status: string; amount_total: number; expires_at: number; metadata: Record<string, string>; payment_intent: string | null; client_secret: string; url: null; livemode?: boolean; currency?: string };
 const sessions = new Map<string, S>();
 let calls: string[] = [];
 let n = 0;
@@ -47,6 +51,7 @@ vi.stubGlobal("fetch", async (url: string, init: { method: string; body?: URLSea
     sessions.set(s.id, s);
     return json(s);
   }
+  if (path === "account") return json({ charges_enabled: true, payouts_enabled: true });
   const s = sessions.get(path.split("/")[2])!;
   if (path.endsWith("/expire")) s.status = "expired";
   for (const [k, v] of b) if (k.startsWith("metadata[")) s.metadata[k.slice(9, -1)] = v;
@@ -188,4 +193,71 @@ it("without card fields, a card order still goes to the payment page", async () 
   await expect(checkout(undefined, formOf())).rejects.toThrow(/^to \/checkout\/pay\?order=/);
   expect((await state.db.select().from(salesOrders).where(eq(salesOrders.customerId, state.customer.id)))[0].status).toBe("pending");
   expect(calls).toContain("POST checkout/sessions");
+});
+
+describe("on the live site, only real money counts", () => {
+  beforeEach(() => void (alerts.length = 0));
+  afterEach(() => {
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "pk_test_x");
+  });
+  const live = (secret = "sk_live_x", pub = "pk_live_x") => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("STRIPE_SECRET_KEY", secret);
+    vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", pub);
+  };
+  /** An order placed with the card fields, waiting for its payment. */
+  const placed = async () => {
+    const s = await start();
+    await checkout(undefined, formOf({ cardSession: s.sessionId }));
+    return sessions.get(s.sessionId)!;
+  };
+  const paid = (s: S, over: Partial<S> = {}) => Object.assign(s, { status: "complete", payment_status: "paid", livemode: true, currency: "aud", ...over });
+
+  it("test keys don't take cards at all; live ones do", async () => {
+    live("sk_test_x", "pk_test_x");
+    expect([stripeEnabled(), stripeEmbedded()]).toEqual([false, false]);
+    expect(await startCardPayment(false)).toMatchObject({ ok: false });
+    expect(await checkStripe()).toMatchObject({ mode: "test", taking: false });
+    live();
+    expect([stripeEnabled(), stripeEmbedded()]).toEqual([true, true]);
+    expect(await checkStripe()).toEqual({ mode: "live", taking: true, problems: [], account: { charges: true, payouts: true } });
+    // A pair that doesn't match can't take a card on our page; Stripe's own page still works.
+    live("sk_live_x", "pk_test_x");
+    expect([stripeEnabled(), stripeEmbedded()]).toEqual([true, false]);
+    expect((await checkStripe()).problems).toHaveLength(1);
+    live("rk_live_x");
+    expect(stripeEnabled()).toBe(true);
+  });
+
+  it("a live payment marks the order paid", async () => {
+    live();
+    const s = await placed();
+    await send("checkout.session.completed", paid(s));
+    expect(await order()).toMatchObject({ status: "confirmed", paymentStatus: "paid" });
+    expect(alerts).toEqual([]);
+  });
+
+  it("a test payment doesn't, by message or on the way back, and a test one expiring cancels nothing", async () => {
+    live();
+    const s = await placed();
+    expect(await (await send("checkout.session.completed", paid(s, { livemode: false }))).json()).toEqual({ ignored: true });
+    await send("checkout.session.expired", { ...s, status: "expired", payment_status: "unpaid" });
+    await confirmCardReturn((await order()).id, s.id);
+    expect(await order()).toMatchObject({ status: "pending", paymentStatus: "unpaid" });
+    expect(alerts).toEqual(["A test payment was ignored on the live site"]);
+  });
+
+  it("a payment for less than is due, or in other money, doesn't, and the office hears", async () => {
+    live();
+    const s = await placed();
+    const whole = s.amount_total;
+    await send("checkout.session.completed", paid(s, { amount_total: whole - 1 }));
+    await send("checkout.session.completed", paid(s, { amount_total: whole, currency: "usd" }));
+    expect(await order()).toMatchObject({ status: "pending", paymentStatus: "unpaid" });
+    expect(alerts).toEqual(["A payment doesn't match its order", "A payment doesn't match its order"]);
+    await send("checkout.session.completed", paid(s));
+    expect(await order()).toMatchObject({ paymentStatus: "paid" });
+  });
 });

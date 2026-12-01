@@ -63,7 +63,8 @@ export async function proxy(request: NextRequest) {
   if (session.role === "customer" && !pathname.startsWith("/portal")) {
     return NextResponse.redirect(new URL(pathname === "/account" ? "/portal/profile" : "/portal", request.url));
   }
-  if (session.role !== "customer" && pathname.startsWith("/portal")) return NextResponse.redirect(new URL(homeFor(session.role), request.url));
+  // Admins have a shop account of their own, so they have My account too.
+  if (session.role !== "customer" && session.role !== "admin" && pathname.startsWith("/portal")) return NextResponse.redirect(new URL(homeFor(session.role), request.url));
   return NextResponse.next();
 }
 

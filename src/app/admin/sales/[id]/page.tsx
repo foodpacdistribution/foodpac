@@ -19,6 +19,7 @@ import { getSettings } from "@/lib/planning";
 import { mayServeId } from "@/lib/rep-scope";
 import { editBlocker } from "@/lib/staff-orders";
 import { formatMinutesClock, todayIn } from "@/lib/time";
+import { isTestPayment } from "@/lib/stripe";
 import { RefundRow } from "./refund-row";
 import { InvoiceActions } from "./invoice-actions";
 import { Payments } from "./payments";
@@ -250,6 +251,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               {so.dueDate && <p className="text-slate-600"><T>{"Due"}</T>{" "}{<Tx>{prettyDate(so.dueDate)}</Tx>}</p>}
               {so.paidAt && <p className="text-slate-600"><T>{"Paid"}</T>{" "}{fmt.format(so.paidAt)}</p>}
               {so.stripeSessionId && <p className="truncate text-xs text-slate-400"><T>{"Stripe"}</T>{" "}{so.stripeSessionId}</p>}
+              {isTestPayment(so.stripeSessionId) && so.paymentStatus === "paid" && (
+                <p className="my-2 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-800"><T>{"Test payment: no money came in for this order."}</T></p>
+              )}
               {refunds.map((r) => (
                 <RefundRow key={r.id} orderId={so.id} refund={{ id: r.id, amount: aud(r.amountCents), status: r.status, when: r.sentAt ? fmt.format(r.sentAt) : null, error: r.error, reference: r.providerId }} canSend={office} />
               ))}

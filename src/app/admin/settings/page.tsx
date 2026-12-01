@@ -1,8 +1,8 @@
-import { asc, desc, ne } from "drizzle-orm";
+import { and, asc, desc, eq, like, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
-import { apiKeys, depots, orderFeeds, users } from "@/lib/db/schema";
+import { apiKeys, depots, orderFeeds, salesOrders, users } from "@/lib/db/schema";
 import { geocoderName } from "@/lib/geo/geocode";
 import { routingName } from "@/lib/geo/routing";
 import { getSettings } from "@/lib/planning";
@@ -10,7 +10,8 @@ import { IntegrationsCard } from "./integrations";
 import { SettingsClient } from "./settings-client";
 import { ShopSettingsCard } from "./shop-settings";
 import { BusinessDetailsCard } from "./business-details";
-import { stripeEnabled } from "@/lib/stripe";
+import { checkStripe, stripeEnabled } from "@/lib/stripe";
+import { StripeCard } from "./stripe-card";
 import { databaseUrl } from "@/lib/db/url";
 import { emailDomainStatus, officeEmail, resendKeyHasExtra, senderAddress } from "@/lib/email";
 import { customersDueRestock } from "@/lib/restock";
@@ -32,7 +33,7 @@ export default async function SettingsPage() {
   const saved = (await cookies()).get(THEME_COOKIE)?.value;
   const db = await getDb();
   const s0 = await getSettings(db);
-  const [s, userRows, depotRows, keyRows, feedRows, emailDomain, restockDue, overdue] = await Promise.all([
+  const [s, userRows, depotRows, keyRows, feedRows, emailDomain, restockDue, overdue, stripeCheck, testPaid] = await Promise.all([
     Promise.resolve(s0),
     db.select({ id: users.id, name: users.name, email: users.email, role: users.role, extraRoles: users.extraRoles, driverId: users.driverId }).from(users).where(ne(users.role, "customer")).orderBy(asc(users.role), asc(users.name)),
     db.select().from(depots).orderBy(asc(depots.createdAt)),
@@ -41,6 +42,9 @@ export default async function SettingsPage() {
     emailDomainStatus(),
     customersDueRestock(db),
     customersOverdue(db, todayIn(s0.timezone)),
+    checkStripe(),
+    // Counted as paid, though only test keys were used.
+    db.select({ id: salesOrders.id, number: salesOrders.number }).from(salesOrders).where(and(like(salesOrders.stripeSessionId, "cs\\_test\\_%"), eq(salesOrders.paymentStatus, "paid"))).orderBy(desc(salesOrders.createdAt)).limit(50),
   ]);
 
   return (
@@ -56,7 +60,7 @@ export default async function SettingsPage() {
         geocoder: geocoderName() === "google" ? "Google Geocoding API" : "OpenStreetMap Nominatim (free, 1 request/sec)",
         "map display": process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ? "Google Maps" : "OpenStreetMap — set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY for Google Maps",
         routing: routingName(),
-        "card payments": stripeEnabled() ? "Stripe" : "Off — set STRIPE_SECRET_KEY to accept cards",
+        "card payments": stripeEnabled() ? "Stripe" : process.env.STRIPE_SECRET_KEY ? "Off — the Stripe keys aren't live ones" : "Off — set STRIPE_SECRET_KEY to accept cards",
         "scheduled sync": process.env.CRON_SECRET ? "Cron enabled (see vercel.json for the schedule)" : "Set CRON_SECRET to enable scheduled feed sync",
       }}
     >
@@ -68,6 +72,7 @@ export default async function SettingsPage() {
       </Card>
       <BusinessDetailsCard contactPhone={s.contactPhone} contactEmail={s.contactEmail} contactAddress={s.contactAddress} abn={s.abn || SITE.abn} openingHours={s.openingHours} />
       <EmailCard sender={senderAddress()} office={officeEmail()} domain={emailDomain} keyHasExtra={resendKeyHasExtra()} myEmail={me.email} />
+      <StripeCard check={stripeCheck} testPaid={testPaid} />
       <ShopSettingsCard
         deliveryFeeCents={s.deliveryFeeCents}
         freeDeliveryOverCents={s.freeDeliveryOverCents}

@@ -10,7 +10,7 @@ import { customerEmail, shopTag } from "./notify";
 import { getSettings, UserError } from "./planning";
 import { cancelOrder } from "./shop";
 import { emailSiteUrl } from "./site-url";
-import { expireCheckoutSession, getCheckoutSession, listRefunds, refundPayment, StripeRefused, type StripeSession, stripeEnabled } from "./stripe";
+import { expireCheckoutSession, getCheckoutSession, listRefunds, notRealMoney, refundPayment, StripeRefused, type StripeSession, stripeEnabled } from "./stripe";
 
 // Money back to how the customer paid (card, Apple Pay, Alipay… whatever Stripe took it by). The
 // refund is written down with the cancellation or return it's for, then sent to Stripe: at once, and
@@ -21,9 +21,12 @@ type Order = typeof salesOrders.$inferSelect;
 
 /** What an order took through Stripe, and what of it can still go back. Null when it wasn't paid that way. */
 export async function refundable(so: Pick<Order, "paymentMethod" | "stripeSessionId">) {
-  if (so.paymentMethod !== "card" || !so.stripeSessionId || !stripeEnabled()) return null;
+  if (so.paymentMethod !== "card" || !so.stripeSessionId || !stripeEnabled() || nothingCharged(so)) return null;
   return left(await getCheckoutSession(so.stripeSessionId));
 }
+
+/** Paid with test keys, before the live ones went in: no money to give back, and Stripe's live side doesn't know it. */
+const nothingCharged = (so: { stripeSessionId: string | null }) => notRealMoney({ id: so.stripeSessionId ?? "", livemode: true });
 
 async function left(session: StripeSession) {
   if (session.payment_status !== "paid" || !session.payment_intent) return null;
@@ -38,7 +41,7 @@ async function left(session: StripeSession) {
  */
 export async function cancelAndRefund(db: DB, so: Order, opts: { to: "original" | "credit"; by: string | null }) {
   let paid: Awaited<ReturnType<typeof refundable>> = null;
-  if (so.paymentMethod === "card" && so.stripeSessionId && stripeEnabled()) {
+  if (so.paymentMethod === "card" && so.stripeSessionId && stripeEnabled() && !nothingCharged(so)) {
     let session = await getCheckoutSession(so.stripeSessionId).catch((e: unknown) => {
       console.error(e);
       throw new UserError("We couldn't check the payment just now, so nothing was cancelled. Please try again in a minute.");

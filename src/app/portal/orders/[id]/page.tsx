@@ -3,7 +3,7 @@ import { RotateCcw, ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth/dal";
+import { requireShopper } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { offerOtherShop } from "@/lib/other-shop";
 import { getDb } from "@/lib/db";
@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: "Order" };
 const PORTAL_RETURN = { asked: "Waiting for our answer", requested: "Approved: send it back", received: "Goods checked in", completed: "Paid back", cancelled: "Not accepted" } as const;
 
 export default async function SalesOrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser(["customer"]);
+  const user = await requireShopper();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || !user.customerId) notFound();
   const db = await getDb();

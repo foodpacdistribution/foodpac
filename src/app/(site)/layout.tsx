@@ -51,7 +51,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           <SearchBox className="hidden flex-1 md:flex" />
           <nav className="ml-auto flex items-center gap-1 text-sm font-medium">
             {user ? (
-              <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={viewer?.customer.name} links={accountLinks(user.role)} />
+              <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={user.role === "customer" ? viewer?.customer.name : undefined} links={accountLinks(user.role)} />
             ) : (
               <>
                 <LanguageSwitch className="mr-1 hidden sm:inline-flex" />
