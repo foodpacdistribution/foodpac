@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { getSettings } from "@/lib/planning";
-import { smsEnabled, smsFrom, smsTwoWay, smsWebhookUrl } from "@/lib/sms";
+import { smsEnabled, smsFrom, smsTwoWay } from "@/lib/sms";
 import { listCampaigns, listReplies, orderLink, smsContacts } from "@/lib/sms-campaigns";
 import { todayIn } from "@/lib/time";
 import { SmsClient } from "./sms-client";
@@ -20,7 +20,7 @@ export default async function SmsPage() {
     <SmsClient
       isAdmin={me.role === "admin"}
       today={todayIn(s.timezone)}
-      setup={{ enabled: smsEnabled(), from: smsFrom() ?? null, twoWay: smsTwoWay(), inbound: smsWebhookUrl("inbound"), orderLink: orderLink() }}
+      setup={{ enabled: smsEnabled(), from: smsFrom() ?? null, twoWay: smsTwoWay(), orderLink: orderLink() }}
       reorderTexts={s.restockTexts}
       contacts={contacts}
       campaigns={campaigns.map(({ createdAt, stoppedAt, ...c }) => ({ ...c, at: when.format(createdAt), stopped: !!stoppedAt }))}
