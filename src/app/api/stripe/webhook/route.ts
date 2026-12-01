@@ -10,9 +10,12 @@ export async function POST(req: Request) {
   if (!event) return new Response("Invalid signature", { status: 400 });
 
   const session = event.data.object;
-  const orderId = session.metadata?.sales_order_id;
-  if (!orderId) return Response.json({ ignored: true });
   const db = await getDb();
+  // Card fields on the checkout page open a Checkout before there's an order, so it may only be known by its id.
+  const orderId =
+    session.metadata?.sales_order_id ??
+    (await db.select({ id: salesOrders.id }).from(salesOrders).where(eq(salesOrders.stripeSessionId, session.id)).limit(1))[0]?.id;
+  if (!orderId) return Response.json({ ignored: true });
 
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     if (session.payment_status === "paid") await markCardPaid(db, orderId);

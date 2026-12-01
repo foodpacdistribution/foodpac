@@ -10,7 +10,7 @@ import { getDb } from "@/lib/db";
 import { customerAddresses } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
 import { allowedMethods, canSeePrices, getCart, openBalance, quote } from "@/lib/shop";
-import { stripeEnabled } from "@/lib/stripe";
+import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
 import { CheckoutForm } from "./checkout-form";
 import { T } from "@/components/i18n";
 
@@ -55,6 +55,7 @@ export default async function CheckoutPage() {
           photo: { id: l.id, name: l.name, category: l.category, hasImage: l.hasImage, imageAt: new Date(l.imageAt).toISOString() },
         }))}
         quote={q}
+        cardKey={stripeEmbedded() ? process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY! : null}
         methods={allowedMethods(c, stripeEnabled())}
         terms={c.paymentTerms}
         creditLeftCents={c.creditLimitCents === null ? null : c.creditLimitCents - balance}
