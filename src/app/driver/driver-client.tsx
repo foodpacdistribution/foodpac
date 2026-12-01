@@ -34,6 +34,8 @@ export type StopItem = {
   waiting: number;
   /** From an invoice line without a quantity: show the item, not a made-up count. */
   noQty?: boolean;
+  /** Shop and staff orders: `qty` is in `unit` ("1 carton"), shown together. Imported invoices show "2×". */
+  counted?: boolean;
   /** What it looks like: the product's photo, or the one printed on the invoice. */
   image?: string;
 };
@@ -628,7 +630,7 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
                         <span className="block truncate text-xs text-slate-400">
                           {items[s.orderId]
                             .filter((i) => i.qty > 0)
-                            .map((i) => `${i.qty}× ${i.name}`)
+                            .map((i) => (i.counted ? `${i.qty} ${tr(i.unit)} ${i.name}` : `${i.qty}× ${i.name}`))
                             .join(" · ")}
                         </span>
                       )}
@@ -975,10 +977,10 @@ function ItemChecklist({ items, demand, ticked, onToggle }: { items: StopItem[];
                     <Package className="size-5" />
                   </span>
                 )}
-                <span className="w-9 shrink-0 text-right text-base font-semibold tabular-nums text-slate-900">{i.noQty ? "•" : `${i.qty}×`}</span>
+                <span className={cx("shrink-0 text-right text-base font-semibold tabular-nums text-slate-900", i.counted ? "w-14 leading-tight" : "w-9")}>{i.noQty ? "•" : i.counted ? `${i.qty} ${tr(i.unit)}` : `${i.qty}×`}</span>
                 <span className={cx("min-w-0 flex-1 text-sm transition-colors duration-200", on ? "text-slate-500 line-through" : "text-slate-800")}>
                   {i.name}
-                  {(i.packSize || i.unit || i.sku) && <span className="block text-[11px] text-slate-400">{[i.packSize, i.unit, i.sku].filter(Boolean).join(" · ")}</span>}
+                  {(i.packSize || i.unit || i.sku) && <span className="block text-[11px] text-slate-400">{[i.packSize, !i.counted && i.unit, i.sku].filter(Boolean).join(" · ")}</span>}
                 </span>
               </label>
             </li>
@@ -993,7 +995,7 @@ function ItemChecklist({ items, demand, ticked, onToggle }: { items: StopItem[];
       {short.length > 0 && (
         <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
           {tr("Not on the van (waiting for stock):")}{" "}
-          {short.map((i) => `${i.waiting}× ${i.name}`).join(" · ")}
+          {short.map((i) => (i.counted ? `${i.waiting} ${tr(i.unit)} ${i.name}` : `${i.waiting}× ${i.name}`)).join(" · ")}
         </p>
       )}
     </div>

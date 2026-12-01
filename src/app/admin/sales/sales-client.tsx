@@ -12,6 +12,7 @@ import { aud, FULFILMENT, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } f
 import type { PortalStage } from "@/lib/portal";
 import { Tx, useT } from "@/components/i18n";
 import { PrintInvoicesLink } from "@/components/print-invoices";
+import { pickListsHref } from "@/lib/invoice-print";
 import { BatchInvoices, type BatchReport, BatchReportCard } from "./batch-invoices";
 
 const DELIVERY: Record<PortalStage, { label: string; tone: "slate" | "violet" | "amber" | "green" | "red" }> = {
@@ -82,6 +83,7 @@ export function SalesClient({
   const [batch, setBatch] = useState<BatchReport | null>(null);
   const toggle = (id: string) => setSelected((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
   const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
+  const toPick = rows.filter((r) => selected.has(r.id) && r.status === "confirmed").map((r) => r.id);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const filtered = !!(filters.q || filters.from || filters.to);
   const pages = Math.max(1, Math.ceil(totals.orders / pageSize));
@@ -205,6 +207,12 @@ export function SalesClient({
         <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 shadow-sm backdrop-blur lg:top-2">
           <span className="mr-1 text-xs font-semibold text-blue-900">{tr("{n} selected", { n: ids.length })}</span>
           <PrintInvoicesLink by="ids" ids={ids} />
+          {/* Only confirmed orders are picked. A plain link: hovering it shouldn't make the PDF. */}
+          {toPick.length > 0 && (
+            <a href={pickListsHref(toPick)} download className={btn("secondary", "sm")}>
+              <Download className="size-3.5" /> {tr("Download pick lists ({n})", { n: toPick.length })}
+            </a>
+          )}
           <BatchInvoices rows={rows.filter((r) => selected.has(r.id))} emailEnabled={emailEnabled} onDone={() => setSelected(new Set())} onResult={setBatch} />
           {(["picking", "packed", "loaded"] as const).map((f) => (
             <button key={f} disabled={pending} onClick={() => run(() => setFulfilment(ids, f))} className={btn("secondary", "sm")}>
