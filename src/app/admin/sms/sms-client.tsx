@@ -18,7 +18,7 @@ import { STORE_TYPE_KEYS, STORE_TYPES } from "@/lib/store-types";
 type Result = ActionResult<unknown>;
 type Campaign = Omit<Awaited<ReturnType<typeof listCampaigns>>[number], "createdAt" | "stoppedAt"> & { at: string; stopped: boolean };
 type Reply = Omit<Awaited<ReturnType<typeof listReplies>>[number], "at"> & { at: string };
-type Setup = { enabled: boolean; from: string | null; twoWay: boolean; inbound: string; orderLink: string };
+type Setup = { enabled: boolean; from: string | null; twoWay: boolean; orderLink: string };
 
 const TABS = { write: "Write", history: "History", contacts: "Who gets texts", replies: "Replies" } as const;
 type Tab = keyof typeof TABS;
@@ -43,7 +43,6 @@ export function SmsClient(p: { isAdmin: boolean; today: string; setup: Setup; re
   return (
     <div>
       <PageHeader title="Text Messages" subtitle="Text customers who agreed to it: offers, news, and reminders to order." />
-      {!p.setup.enabled && <SetupCard inbound={p.setup.inbound} />}
       <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto [scrollbar-width:none]">
         {(Object.keys(TABS) as Tab[]).map((t) => (
           <button
@@ -76,25 +75,6 @@ export function SmsClient(p: { isAdmin: boolean; today: string; setup: Setup; re
       {tab === "replies" && <Replies replies={p.replies} twoWay={p.setup.twoWay} />}
       <Toast toast={toast} onDone={() => setToast(null)} />
     </div>
-  );
-}
-
-function SetupCard({ inbound }: { inbound: string }) {
-  const tr = useT();
-  return (
-    <Card className="mb-4">
-      <CardHeader title="Texts aren't switched on yet" subtitle="You can write messages and record who agreed to texts now; sending needs a Twilio account." />
-      <ol className="list-decimal space-y-1.5 py-3 pr-4 pl-9 text-sm text-slate-700">
-        <li>{tr("Open an account at twilio.com, add credit, and buy an Australian mobile number that can send and receive texts.")}</li>
-        <li>
-          {tr("In Twilio, open the number and set “A message comes in” to this address (POST), so STOP and replies reach us:")}{" "}
-          <code className="rounded bg-slate-100 px-1 font-mono text-xs break-all">{inbound}</code>
-        </li>
-        <li>
-          {tr("In Vercel → Settings → Environment Variables, add these three, then redeploy:")} <code className="font-mono text-xs">TWILIO_ACCOUNT_SID</code>, <code className="font-mono text-xs">TWILIO_AUTH_TOKEN</code>, <code className="font-mono text-xs">TWILIO_FROM</code> ({tr("the number, as +614…")})
-        </li>
-      </ol>
-    </Card>
   );
 }
 
