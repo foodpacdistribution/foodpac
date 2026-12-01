@@ -26,7 +26,7 @@ export function arrivesStill() {
 }
 
 /** The list a product was opened from, and where its card was on the screen. Kept only while on that product's page. */
-let origin: { path: string; sku: string; tile: DOMRect | null; hasImage: boolean } | null = null;
+let origin: { path: string; sku: string; tile: DOMRect | null; hasImage: boolean; tucked: boolean } | null = null;
 const here = () => location.pathname + location.search;
 const productPath = (sku: string) => `/products/${encodeURIComponent(sku)}`;
 
@@ -44,7 +44,8 @@ const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.pla
 export const opensWithMotion = () => matchMedia("(max-width: 639px)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches && "animate" in Element.prototype;
 
 /**
- * Starts the flight from a card, and calls `go` (which opens the page) once it's on the screen.
+ * Starts the flight from a card, and calls `go` (which puts the product's page in place of the
+ * history entry made here) once it's on the screen.
  * `tile` is the card's photo tile; without a photo the page just fades in.
  */
 export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boolean, go: () => void) {
@@ -62,7 +63,10 @@ export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boo
   let clone: HTMLElement | null = null;
   let landed: Promise<unknown> = Promise.resolve();
   const from = tile?.getBoundingClientRect();
-  origin = { path: here(), sku, tile: from ?? null, hasImage };
+  origin = { path: here(), sku, tile: from ?? null, hasImage, tucked: header?.dataset.tucked !== undefined };
+  // Before anything is drawn over the list: Safari photographs the screen as the entry is made, and
+  // shows that picture under the finger when they swipe back.
+  history.pushState(null, "", productPath(sku));
   if (tile && hasImage && from && from.width) {
     const width = document.documentElement.clientWidth;
     const height = (width * 4) / 5;
@@ -241,10 +245,20 @@ export function backToList(path: string) {
   return true;
 }
 
+/** The header as the list was left (see HeaderTuck), without sliding there. */
+function tuckAtOnce() {
+  const header = document.querySelector<HTMLElement>(".shop-header");
+  if (!header) return;
+  header.style.transition = "none";
+  header.dataset.tucked = "";
+  setTimeout(() => (header.style.transition = ""), 400);
+}
+
 /** Watches the browser's own back. Before the page changes (it's the first to hear), so the product's photo is still there. */
 export function watchBack() {
   const on = (e: PopStateEvent) => {
     popped = true;
+    if (origin && here() === origin.path && origin.tucked) tuckAtOnce();
     // The phone slides the page back itself (a swipe; on iPhones nearly always, and not all say so):
     // anything more would show the product again for a moment.
     if (returning || isIOS() || (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition) return;
