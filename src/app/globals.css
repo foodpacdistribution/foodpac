@@ -791,21 +791,46 @@ html[style*="overflow: hidden"] :is(.shop-header, .cart-bar, .buy-bar) {
   }
 }
 
-/* Invoices print on A4: the sheet fills the printable area, the column headings repeat on each
-   page, and a line, the totals or the payment details never break across two pages. */
+/* Everything prints on A4 with no page margin: with none, the browser has nowhere to put its own
+   date, title, web address and page number. The body's padding is the margin instead, repeated on
+   every page (box-decoration-break). A browser that can't repeat it keeps ordinary page margins.
+   The test is for interpolate-size, which came to Chrome and Edge together with the repeating: asked
+   about box-decoration-break itself, the build adds the -webkit- name, and Safari would say yes to
+   that without repeating anything. */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm 12mm 14mm;
+    margin: 8mm 10mm;
   }
+  body {
+    min-height: 0 !important;
+  }
+}
+@supports (interpolate-size: allow-keywords) {
+  @media print {
+    @page {
+      margin: 0;
+    }
+    body {
+      padding: 8mm 10mm !important;
+      box-decoration-break: clone;
+    }
+  }
+}
+
+/* Invoices: the sheet fills the printable area, the column headings repeat on each page, and a
+   line, or the totals with the payment details, never break across two pages. */
+@media print {
   html,
   body {
     background: #fff !important;
   }
-  body:has(.invoice-sheet) .print-plain {
+  /* The body's padding does the spacing on paper. */
+  .print-plain {
     margin: 0 !important;
     padding: 0 !important;
     max-width: none !important;
+    min-height: 0 !important;
     background: #fff !important;
   }
   .invoice-page {
@@ -814,9 +839,9 @@ html[style*="overflow: hidden"] :is(.shop-header, .cart-bar, .buy-bar) {
   .invoice-sheet {
     width: auto !important;
     max-width: none !important;
-    /* One printable A4 page tall (297mm less the margins), so a short invoice keeps its payment
-       details at the foot of the page, as on screen. A longer one simply flows onto more pages. */
-    min-height: 268mm !important;
+    /* One printable A4 page tall (297mm less the margins), so a short quote or leaflet keeps its
+       foot at the foot of the page, as on screen. A longer one simply flows onto more pages. */
+    min-height: 278mm !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
@@ -832,6 +857,73 @@ html[style*="overflow: hidden"] :is(.shop-header, .cart-bar, .buy-bar) {
   }
   .invoice-sheet > div:first-child {
     margin-bottom: 6mm;
+  }
+  /* Customer invoices are kept to as few pages as they can be: only as tall as what's on them, the
+     lines close together, and the payment details beside the totals instead of below them. */
+  .invoice-sheet.invoice-compact,
+  .invoice-compact > div {
+    display: block !important;
+    min-height: 0 !important;
+    margin-bottom: 0 !important;
+    overflow: visible !important;
+  }
+  .invoice-compact section {
+    margin-top: 1mm !important;
+  }
+  .invoice-compact .invoice-lines {
+    margin-top: 3mm !important;
+  }
+  .invoice-compact td,
+  .invoice-compact th {
+    padding-top: 0.7mm !important;
+    padding-bottom: 0.7mm !important;
+    font-size: 8.25pt;
+    line-height: 1.2;
+  }
+  .invoice-compact td img {
+    width: 7mm;
+    height: 7mm;
+  }
+  .invoice-compact .invoice-end {
+    display: grid;
+    grid-template-columns: 1fr 88mm;
+    gap: 2mm 6mm;
+    margin-top: 2mm;
+    break-inside: avoid;
+  }
+  .invoice-compact .invoice-end > * {
+    grid-column: 2;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .invoice-compact .invoice-end > div {
+    grid-row: 1 / span 2;
+  }
+  .invoice-compact .invoice-end > footer {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 8.25pt;
+    line-height: 1.4;
+  }
+  /* The signature goes under the payment details, small enough not to push the invoice onto another page. */
+  .invoice-compact .invoice-end > section {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+  .invoice-compact .invoice-end > section > div {
+    padding: 0;
+  }
+  .invoice-compact .invoice-end > section > div > * {
+    margin-top: 0.5mm;
+  }
+  .invoice-compact .invoice-end > section > div > div {
+    width: 38mm;
+  }
+  .invoice-compact .invoice-end dl > div {
+    margin-top: 0 !important;
+    padding-top: 0.6mm !important;
+    padding-bottom: 0.6mm !important;
   }
   /* Several invoices printed together: each starts on a new page. */
   .invoice-sheet + .invoice-sheet {

@@ -92,7 +92,7 @@ export function Drawer({
   );
   if (!browser) return null;
   return createPortal(
-    <div className={cx("fixed inset-0 z-50", !open && "pointer-events-none")} inert={!open}>
+    <div className={cx("no-print fixed inset-0 z-50", !open && "pointer-events-none")} inert={!open}>
       <div ref={backdrop} aria-hidden onClick={onClose} className="drawer-backdrop absolute inset-0 bg-slate-900/15" style={{ opacity: open ? 1 : 0 }} />
       <div
         ref={panel}
