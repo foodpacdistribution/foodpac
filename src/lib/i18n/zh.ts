@@ -2124,6 +2124,7 @@ export const ZH: Record<string, string> = {
   "Take this shop off {email}'s login": "把这家店从 {email} 的账号移除",
   "Remove login {email}": "移除登录 {email}",
   "Same owner’s other shops:": "同一老板的其他店铺：",
+  "This email is already the contact email of {shops}. Check it isn't the same customer added twice.": "此邮箱已是 {shops} 的联系邮箱，请确认不是重复添加同一个客户。",
   "Free over {amount}": "满 {amount} 免运费",
   "Show more ({n} more)": "显示更多(还有 {n} 个)",
   "Also works as": "兼任",

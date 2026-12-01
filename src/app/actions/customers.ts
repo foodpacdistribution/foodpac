@@ -7,7 +7,7 @@ import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
 import { loginId } from "@/lib/auth/login-id";
 import { clearAttempts } from "@/lib/auth/throttle";
-import { type BulkLoginResult, createCustomerLogins, emailOwner, removeShopLogins, setCustomerLogin } from "@/lib/customer-account";
+import { type BulkLoginResult, createCustomerLogins, emailOwner, removeShopLogins, sameContactEmail, setCustomerLogin } from "@/lib/customer-account";
 import { assertCodeFree, codeOwner, codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
@@ -123,11 +123,16 @@ export async function checkCustomerCode(code: string, customerId: string | null)
   });
 }
 
-/** While a login email is being typed: whose login it already is (an owner and their shops, or staff), if not this customer's. */
-export async function checkLoginEmail(email: string, customerId: string | null) {
-  return attempt<Awaited<ReturnType<typeof emailOwner>>>(async () => {
+/**
+ * While an email is being typed: whose login it already is (an owner and their shops, or staff), if
+ * not this customer's, and the other customers with it as their contact email.
+ */
+export async function checkEmail(email: string, customerId: string | null) {
+  return attempt<{ owner: Awaited<ReturnType<typeof emailOwner>>; contactOf: { code: string; name: string }[] }>(async () => {
     await assertUser(PIPELINE);
-    return { data: await emailOwner(await getDb(), String(email ?? ""), customerId) };
+    const db = await getDb();
+    const [owner, contactOf] = await Promise.all([emailOwner(db, String(email ?? ""), customerId), sameContactEmail(db, String(email ?? ""), customerId)]);
+    return { data: { owner, contactOf } };
   });
 }
 

@@ -40,6 +40,7 @@ const { createCustomerLogins, emailOwner, loginOf, loginsByShop, removeShopLogin
 const { removeCustomer } = await import("@/lib/customers");
 const { shopTag } = await import("@/lib/notify");
 const { checkout } = await import("./shop");
+const { checkEmail } = await import("./customers");
 
 const formOf = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -109,6 +110,20 @@ describe("adding a shop to its owner's login", () => {
     expect((await createCustomerLogins(state.db, { password: "", apply: false })).create).toEqual([]);
     expect(await shopTag(state.db, B)).toBe(" · Sushi B (C1002)");
     expect(await shopTag(state.db, X)).toBe("");
+  });
+});
+
+describe("an email typed on the customer form", () => {
+  it("says whose login it is and whose contact email, to staff only", async () => {
+    await state.db.insert(users).values({ email: "office@x.test", name: "Office", role: "admin", passwordHash: "x" });
+    await signIn("boss@x.test");
+    expect(await checkEmail("boss@x.test", null)).toMatchObject({ ok: false });
+    const [staff] = await state.db.select().from(users).where(eq(users.email, "office@x.test"));
+    const { renewSession } = await import("@/lib/auth/dal");
+    await renewSession(staff, "admin");
+    expect(await checkEmail(" Boss@x.test ", B)).toMatchObject({ ok: true, data: { owner: { kind: "customer", name: "Amy", shops: [{ code: "C1001" }] }, contactOf: [{ code: "C1001" }] } });
+    expect(await checkEmail("boss@x.test", null)).toMatchObject({ data: { contactOf: [{ code: "C1001" }, { code: "C1002" }] } });
+    expect(await checkEmail("nobody@x.test", null)).toEqual({ ok: true, data: { owner: null, contactOf: [] } });
   });
 });
 
