@@ -1,7 +1,7 @@
-import { ViewTransition } from "react";
 import { getDb } from "@/lib/db";
 import { listCategories } from "@/lib/shop";
 import { categoryHref } from "../content";
+import { ListMotion } from "../page-motion";
 import { CategorySidebar } from "../category-nav";
 import { T } from "@/components/i18n";
 
@@ -29,9 +29,7 @@ export default async function CatalogLayout({ children }: { children: React.Reac
           />
         </nav>
       </aside>
-      <ViewTransition update={{ nav: "list-nav", default: "none" }} default="none">
-        <section className="min-w-0">{children}</section>
-      </ViewTransition>
+      <ListMotion className="min-w-0">{children}</ListMotion>
     </main>
   );
 }

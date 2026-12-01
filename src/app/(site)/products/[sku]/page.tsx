@@ -11,6 +11,7 @@ import { categoryHref, OG_IMAGE, SITE } from "../../content";
 import { AddToCart } from "../../add-to-cart";
 import { BuyBar } from "./buy-bar";
 import { PhotoUnderlay, ProductHeading } from "./opening-product";
+import { ListCrumb } from "../../list-crumb";
 import { BarCart } from "../../cart-count";
 import { FavouriteButton } from "../../favourite-button";
 import { CartonPriceLine, Price, PRODUCT_PHOTO, ProductCard, ProductImage, SHELF, StockLabel } from "../../shop-ui";
@@ -87,13 +88,13 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
         }}
       />
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm text-leaf-900/55">
-        <Link href="/products" className="shrink-0 transition-colors hover:text-leaf-950">
+        <ListCrumb href="/products" className="-my-2 shrink-0 py-2 transition-colors hover:text-leaf-950">
           <T>{"All products"}</T>
-        </Link>
+        </ListCrumb>
         <span aria-hidden className="text-leaf-900/25">/</span>
-        <Link href={categoryHref(p.category)} className="truncate transition-colors hover:text-leaf-950">
+        <ListCrumb href={categoryHref(p.category)} className="-my-2 truncate py-2 transition-colors hover:text-leaf-950">
           <T>{p.category}</T>
-        </Link>
+        </ListCrumb>
       </nav>
       <div className="mt-3 grid gap-5 sm:mt-4 sm:gap-8 lg:mt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
         {/* The photo: edge to edge on a phone; on a computer it stays in view beside the details. */}

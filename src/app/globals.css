@@ -377,8 +377,8 @@ dialog[open]::backdrop {
   pointer-events: none;
 }
 .open-scrim {
-  right: 0;
-  bottom: 0;
+  /* The whole screen: the header is above it, wherever it has been scrolled or tucked to. */
+  inset: 0;
   background: var(--color-cream);
   will-change: opacity;
 }

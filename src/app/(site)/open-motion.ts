@@ -8,8 +8,28 @@ const FLIGHT_MS = 380;
 /** The page isn't here after this long: stop covering it. */
 const GIVE_UP_MS = 6000;
 
+const FLIGHT_BACK_MS = 320;
+
 type Flight = { sku: string; scrim: HTMLElement; clone: HTMLElement | null; landed: Promise<unknown>; arrive: () => void };
 let flight: Flight | null = null;
+/** On the way back to the list. */
+let returning = false;
+
+/** Something is flying already, so the page itself needn't fade. */
+export const inFlight = () => flight !== null || returning;
+
+/** The list a product was opened from, and where its card was on the screen. Kept only while on that product's page. */
+let origin: { path: string; sku: string; tile: DOMRect | null; hasImage: boolean } | null = null;
+const here = () => location.pathname + location.search;
+const productPath = (sku: string) => `/products/${encodeURIComponent(sku)}`;
+
+/** The page being looked at. Going anywhere but between the list and the product opened from it forgets the list. */
+export function notePage(pathname: string) {
+  if (origin && pathname !== productPath(origin.sku) && pathname !== origin.path.split("?")[0]) origin = null;
+}
+
+/** The list this product was opened from, when that's the page before this one. */
+export const cameFrom = (path: string) => !!origin && origin.path.split("?")[0] === path;
 
 /** Phones and tablets held upright, unless movement is turned down. */
 export const opensWithMotion = () => matchMedia("(max-width: 639px)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches && "animate" in Element.prototype;
@@ -25,16 +45,15 @@ export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boo
   const header = document.querySelector<HTMLElement>(".shop-header");
   // Where the header ends once the page is at its top: it's shown whole there.
   const top = header?.offsetHeight ?? 0;
-  const shown = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
 
   const scrim = document.createElement("div");
   scrim.className = "open-scrim";
   scrim.setAttribute("aria-hidden", "true");
-  scrim.style.top = `${Math.min(shown, top)}px`;
 
   let clone: HTMLElement | null = null;
   let landed: Promise<unknown> = Promise.resolve();
   const from = tile?.getBoundingClientRect();
+  origin = { path: here(), sku, tile: from ?? null, hasImage };
   if (tile && hasImage && from && from.width) {
     const width = document.documentElement.clientWidth;
     const height = (width * 4) / 5;
@@ -45,14 +64,7 @@ export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boo
     clone.setAttribute("aria-hidden", "true");
     // Full size from the start and scaled down to the card: the picture is drawn once, sharp.
     Object.assign(clone.style, { top: `${y}px`, width: `${width}px`, height: `${height}px` });
-    const img = tile.querySelector("img");
-    if (img) {
-      const copy = document.createElement("img");
-      copy.src = img.currentSrc || img.src;
-      copy.alt = "";
-      copy.decoding = "sync";
-      clone.append(copy);
-    }
+    clone.append(...copyPhoto(tile));
     const s = from.width / width;
     const dx = from.left + from.width / 2 - width / 2;
     const dy = from.top + from.height / 2 - (y + height / 2);
@@ -89,6 +101,125 @@ export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boo
 
   // The first frame goes out before the page starts being built.
   requestAnimationFrame(() => setTimeout(go, 0));
+}
+
+/** The picture in a tile, ready to fly. */
+function copyPhoto(tile: HTMLElement) {
+  const img = tile.querySelector<HTMLImageElement>("img:not([data-underlay])");
+  if (!img) return [];
+  const copy = document.createElement("img");
+  copy.src = img.currentSrc || img.src;
+  copy.alt = "";
+  copy.decoding = "sync";
+  return [copy];
+}
+
+const cardTile = (sku: string) => {
+  for (const card of document.querySelectorAll<HTMLElement>("[data-product-card]")) {
+    if (card.dataset.sku !== sku) continue;
+    const tile = card.querySelector<HTMLElement>("[data-tile]");
+    const r = tile?.getBoundingClientRect();
+    // On the screen, or nearly: not a card the list hasn't scrolled back to.
+    if (tile && r && r.width && r.bottom > 0 && r.top < innerHeight) return tile;
+  }
+  return null;
+};
+
+/**
+ * Back to the list: the product's photo flies to its card as the list shows through. `go` (the
+ * breadcrumb) is called once the first frame is out, with the photo already heading for where the
+ * card was; without it (the browser's back) the list is about to be drawn, and the photo sets off
+ * for the card as soon as it is.
+ */
+function flyBack(go?: () => void) {
+  const from = origin;
+  if (!from || returning) return;
+  returning = true;
+  flight?.scrim.remove();
+  flight?.clone?.remove();
+  flight = null;
+  const hero = document.querySelector<HTMLElement>(".product-photo");
+  const r = hero?.getBoundingClientRect();
+  const headerEnd = Math.max(0, document.querySelector(".shop-header")?.getBoundingClientRect().bottom ?? 0);
+  const scrim = document.createElement("div");
+  scrim.className = "open-scrim";
+  scrim.setAttribute("aria-hidden", "true");
+  let clone: HTMLElement | null = null;
+  // Not from a photo that has been scrolled away.
+  if (hero && from.hasImage && r && r.width && r.bottom > headerEnd + 40) {
+    clone = document.createElement("div");
+    clone.className = "open-photo";
+    clone.setAttribute("aria-hidden", "true");
+    Object.assign(clone.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px` });
+    clone.append(...copyPhoto(hero));
+  }
+  document.body.append(scrim, ...(clone ? [clone] : []));
+
+  let tile: HTMLElement | null = null;
+  let over = false;
+  const end = () => {
+    if (over) return;
+    over = true;
+    returning = false;
+    removeEventListener("touchstart", end);
+    if (tile) tile.style.visibility = "";
+    scrim.remove();
+    clone?.remove();
+  };
+  const at = (b: DOMRect) => `translate3d(${b.left + b.width / 2 - (r!.left + r!.width / 2)}px, ${b.top + b.height / 2 - (r!.top + r!.height / 2)}px, 0) scale(${b.width / r!.width})`;
+  let flying: Promise<unknown> | null = null;
+  const fly = (b: DOMRect) => {
+    flying = clone!.animate([{ transform: "none" }, { transform: at(b) }], { duration: FLIGHT_BACK_MS, easing: EASE, fill: "both" }).finished.catch(() => {});
+  };
+  if (go) {
+    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out", fill: "both" });
+    if (clone && from.tile) fly(from.tile);
+    requestAnimationFrame(() => setTimeout(go, 0));
+  }
+
+  const began = performance.now();
+  const look = () => {
+    if (over) return;
+    // The list is drawn when the product's photo has gone from the page.
+    const back = !document.querySelector(".product-photo") && here() === from.path;
+    if (!back) return performance.now() - began > GIVE_UP_MS ? end() : requestAnimationFrame(look);
+    // Put back where it was scrolled to, the card is there; if it isn't, the list simply fades in.
+    tile = cardTile(from.sku);
+    const b = tile?.getBoundingClientRect();
+    if (clone && tile && b) {
+      tile.style.visibility = "hidden";
+      // Already on its way, to the right place? Otherwise it sets off now.
+      if (!flying || !from.tile || Math.abs(from.tile.top - b.top) > 2 || Math.abs(from.tile.left - b.left) > 2) fly(b);
+    } else if (clone) flying = clone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "both" }).finished.catch(() => {});
+    // A finger on the list wants the list.
+    addEventListener("touchstart", end, { passive: true });
+    const out = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: "ease-out", fill: "both" }).finished.catch(() => {});
+    void Promise.all([flying, out]).then(async () => {
+      if (over) return;
+      if (tile) tile.style.visibility = "";
+      await clone?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: "both" }).finished.catch(() => {});
+      end();
+    });
+  };
+  requestAnimationFrame(look);
+}
+
+/** The breadcrumb to the list they came from: back to it, where they were. False when that isn't the page before this one. */
+export function backToList(path: string) {
+  if (!cameFrom(path) || !opensWithMotion()) return false;
+  flyBack(() => history.back());
+  return true;
+}
+
+/** Watches the browser's own back. Before the page changes (it's the first to hear), so the product's photo is still there. */
+export function watchBack() {
+  const on = (e: PopStateEvent) => {
+    // The phone has slid the page back itself (Safari's swipe): nothing to add.
+    if ((e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition) return;
+    if (origin && here() === origin.path && document.querySelector(".product-photo") && opensWithMotion()) flyBack();
+  };
+  addEventListener("popstate", on, { capture: true });
+  return () => removeEventListener("popstate", on, { capture: true });
 }
 
 /** The product's page (or its stand-in while it loads) is on the screen. */

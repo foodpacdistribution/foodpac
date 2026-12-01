@@ -3,7 +3,6 @@ import { AccountMenu } from "@/components/account-menu";
 import { LanguageSwitch } from "@/components/language-switch";
 import { ShopStrip } from "@/components/shop-strip";
 import Link from "@/components/link";
-import { ViewTransition } from "react";
 import { Logo } from "@/components/brand";
 import { getCurrentCustomer, getCurrentUser } from "@/lib/auth/dal";
 import { accountLinks } from "@/lib/account";
@@ -19,6 +18,7 @@ import { CartBar } from "./cart-bar";
 import { CartCount } from "./cart-count";
 import { CartButton, CartDrawer } from "./cart-drawer";
 import { CategoryNav } from "./category-nav";
+import { PageMotion } from "./page-motion";
 import { HeaderTuck } from "./header-tuck";
 import { SearchBox } from "./search-box";
 import { SiteAnalytics } from "./site-analytics";
@@ -95,14 +95,11 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       </header>
 
 
-      {/* On a link click the new page rises in as the old one fades; the header and footer stay put.
-          Links carry the "nav" type (components/link.tsx). Anything else (the page refreshing after
-          a cart change, a filter) just updates in place: a crossfade there made the page flash. */}
-      <ViewTransition update={{ nav: "page-nav", default: "none" }} default="none">
-        <div className="flex-1">
-          <CartCount count={cartCount}>{children}</CartCount>
-        </div>
-      </ViewTransition>
+      {/* Links carry the "nav" type (components/link.tsx): only they move the page. Anything else (the
+          page refreshing after a cart change, a filter) just updates in place. */}
+      <PageMotion className="flex-1">
+        <CartCount count={cartCount}>{children}</CartCount>
+      </PageMotion>
 
       <BackToTop />
 
