@@ -1426,8 +1426,8 @@ export const creditTransactionNo = pgSequence("credit_transaction_no", { startWi
 export type CustomerReturnReason = "ordered_by_mistake" | "no_longer_needed" | "wrong_product" | "damaged" | "defective" | "other";
 /** refund = money back; credit = store credit for next time; exchange = credit put straight towards a replacement order. */
 export type CustomerReturnResolution = "refund" | "credit" | "exchange";
-/** requested = waiting for the goods; received = checked in the warehouse; completed = refund/credit given. */
-export type CustomerReturnStatus = "requested" | "received" | "completed" | "cancelled";
+/** asked = the customer asked for it online, the office hasn't answered; requested = waiting for the goods; received = checked in the warehouse; completed = refund/credit given. */
+export type CustomerReturnStatus = "asked" | "requested" | "received" | "completed" | "cancelled";
 /** What the warehouse decided for returned goods: back on the shelf, or not sellable. */
 export type ReturnedCondition = "restock" | "damaged" | "write_off";
 export type CustomerRefundMethod = "card" | "bank_transfer" | "cash" | "other";
@@ -1447,6 +1447,8 @@ export const customerReturns = pgTable(
     reason: text("reason").$type<CustomerReturnReason>().notNull(),
     resolution: text("resolution").$type<CustomerReturnResolution>().notNull(),
     notes: text("notes"),
+    /** What the office told the customer when saying yes or no to a return asked for online. */
+    answer: text("answer"),
     /** Value of the returned goods at the price paid, incl. GST (delivery isn't refunded). */
     subtotal: money("subtotal").notNull(),
     gst: money("gst").notNull(),
@@ -1470,6 +1472,38 @@ export const customerReturns = pgTable(
     index("customer_returns_customer_idx").on(t.customerId),
     index("customer_returns_status_idx").on(t.status),
     check("customer_returns_money_ck", sql`${t.total} >= 0 AND ${t.refundAmount} >= 0 AND ${t.creditAmount} >= 0 AND ${t.refundAmount} + ${t.creditAmount} <= ${t.total}`),
+  ],
+);
+
+/**
+ * Money going back to how the customer paid, through Stripe: a cancelled order's, or a return's. The
+ * row is written with the cancellation itself and sent afterwards, so a refund Stripe couldn't take
+ * just then is never lost: it stays here as failed, for the office to send again.
+ */
+export type OrderRefundStatus = "pending" | "sent" | "failed";
+export const orderRefunds = pgTable(
+  "order_refunds",
+  {
+    id: id(),
+    salesOrderId: uuid("sales_order_id").notNull().references(() => salesOrders.id, { onDelete: "cascade" }),
+    /** The return it's for; null for a cancelled order (one each). */
+    customerReturnId: uuid("customer_return_id").references(() => customerReturns.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    status: text("status").$type<OrderRefundStatus>().notNull().default("pending"),
+    /** Goes up when Stripe definitely refused, so trying again is a new request to it and not a repeat. */
+    attempt: integer("attempt").notNull().default(1),
+    /** Stripe's refund (re_…). */
+    providerId: text("provider_id"),
+    error: text("error"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("order_refunds_status_idx").on(t.status),
+    uniqueIndex("order_refunds_return_key").on(t.customerReturnId),
+    uniqueIndex("order_refunds_cancel_key").on(t.salesOrderId).where(sql`customer_return_id is null`),
+    check("order_refunds_amount_ck", sql`${t.amountCents} > 0`),
   ],
 );
 

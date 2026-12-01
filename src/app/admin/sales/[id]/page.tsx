@@ -11,7 +11,7 @@ import { getDb } from "@/lib/db";
 import { emailEnabled } from "@/lib/email";
 import { finaliseBlocker, reopenBlocker } from "@/lib/invoices";
 import { customerEmail } from "@/lib/notify";
-import { customerReturns, customers, orders, quotes, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
+import { customerReturns, customers, orderRefunds, orders, quotes, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { creditBalance } from "@/lib/credit";
 import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
 import { amountDue, aud, FULFILMENT, isPartPaid, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
@@ -19,6 +19,7 @@ import { getSettings } from "@/lib/planning";
 import { mayServeId } from "@/lib/rep-scope";
 import { editBlocker } from "@/lib/staff-orders";
 import { formatMinutesClock, todayIn } from "@/lib/time";
+import { RefundRow } from "./refund-row";
 import { InvoiceActions } from "./invoice-actions";
 import { Payments } from "./payments";
 import { paymentsFor } from "@/lib/sale-payments";
@@ -38,7 +39,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
   if (!so || !(await mayServeId(db, me, so.customerId))) notFound();
   const office = me.role !== "sales";
-  const [[c], items, s, [d], [by], emailTo, credit, returns, [fromQuote], payments] = await Promise.all([
+  const [[c], items, s, [d], [by], emailTo, credit, returns, [fromQuote], payments, refunds] = await Promise.all([
     db.select().from(customers).where(eq(customers.id, so.customerId)).limit(1),
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)),
     getSettings(db),
@@ -49,6 +50,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     db.select().from(customerReturns).where(eq(customerReturns.salesOrderId, so.id)),
     db.select({ id: quotes.id, number: quotes.number }).from(quotes).where(eq(quotes.salesOrderId, so.id)).limit(1),
     paymentsFor(db, so.id),
+    db.select().from(orderRefunds).where(eq(orderRefunds.salesOrderId, so.id)),
   ]);
   const dueCents = amountDue(so);
   const canEdit = !editBlocker(so, d?.status ?? null);
@@ -248,6 +250,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               {so.dueDate && <p className="text-slate-600"><T>{"Due"}</T>{" "}{<Tx>{prettyDate(so.dueDate)}</Tx>}</p>}
               {so.paidAt && <p className="text-slate-600"><T>{"Paid"}</T>{" "}{fmt.format(so.paidAt)}</p>}
               {so.stripeSessionId && <p className="truncate text-xs text-slate-400"><T>{"Stripe"}</T>{" "}{so.stripeSessionId}</p>}
+              {refunds.map((r) => (
+                <RefundRow key={r.id} orderId={so.id} refund={{ id: r.id, amount: aud(r.amountCents), status: r.status, when: r.sentAt ? fmt.format(r.sentAt) : null, error: r.error, reference: r.providerId }} canSend={office} />
+              ))}
               <p className="pt-1 text-slate-600">
                 <T>{"Store credit available:"}</T>{" "}
                 <Link href={`/admin/customers/${c.id}#credit`} className="font-medium text-blue-700 hover:underline">{aud(Math.round(credit * 100))}</Link>

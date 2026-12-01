@@ -3,6 +3,7 @@ import type { Tone } from "@/components/ui";
 import type { CreditTransactionType, CustomerRefundMethod, CustomerReturnReason, CustomerReturnResolution, CustomerReturnStatus, ReturnedCondition } from "@/lib/db/schema";
 
 export const CUSTOMER_RETURN_STATUS: Record<CustomerReturnStatus, { label: string; tone: Tone }> = {
+  asked: { label: "Asked by the customer", tone: "red" },
   requested: { label: "Waiting for the goods", tone: "amber" },
   received: { label: "Goods checked in", tone: "violet" },
   completed: { label: "Completed", tone: "green" },

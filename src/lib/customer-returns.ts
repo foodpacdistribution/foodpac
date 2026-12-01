@@ -8,6 +8,7 @@ import {
   type CustomerRefundMethod,
   type CustomerReturnReason,
   type CustomerReturnResolution,
+  orderRefunds,
   orders,
   type ReturnedCondition,
   salesOrderItems,
@@ -15,11 +16,13 @@ import {
 } from "./db/schema";
 import { postCredit } from "./credit";
 import { CUSTOMER_RETURN_REASON } from "./customer-return-labels";
+import { GST_RATE } from "./money";
 import { UserError } from "./planning";
 import { guarded, nextNumber } from "./purchasing/common";
 import { lineTotal, purchaseTotals, toCents } from "./purchasing/labels";
 import { fillWaiting } from "./stock-allocation";
-import { refundPayment, stripeEnabled, getCheckoutSession } from "./stripe";
+import { refundable, sendRefund } from "./refunds";
+import { stripeEnabled } from "./stripe";
 
 // A customer sends goods back (bought the wrong thing, doesn't want it, wrong item sent, damaged,
 // faulty). Steps:
@@ -64,7 +67,7 @@ export type CustomerReturnInput = {
 };
 
 /** Step 1: record what the customer is sending back and how they'll be paid back. Stock doesn't change. */
-export async function createCustomerReturn(db: DB, userId: string, input: CustomerReturnInput) {
+export async function createCustomerReturn(db: DB, userId: string, input: CustomerReturnInput, asked = false) {
   if (!(input.reason in CUSTOMER_RETURN_REASONS)) throw new UserError("Choose why it's coming back.");
   if (!["refund", "credit", "exchange"].includes(input.resolution)) throw new UserError("Choose refund, store credit or exchange.");
   const lines = input.lines.filter((l) => l.qty > 0);
@@ -90,7 +93,7 @@ export async function createCustomerReturn(db: DB, userId: string, input: Custom
       const totals = purchaseTotals(items);
       const [r] = await tx
         .insert(customerReturns)
-        .values({ returnNumber: nextNumber("CR-", customerReturnNo.seqName!), salesOrderId: so.id, customerId: so.customerId, reason: input.reason, resolution: input.resolution, notes: input.notes, ...totals, createdBy: userId })
+        .values({ returnNumber: nextNumber("CR-", customerReturnNo.seqName!), salesOrderId: so.id, customerId: so.customerId, reason: input.reason, resolution: input.resolution, ...(asked ? { status: "asked" as const } : {}), notes: input.notes, ...totals, createdBy: userId })
         .returning();
       await tx.insert(customerReturnItems).values(items.map((it) => ({ ...it, customerReturnId: r.id })));
       return r;
@@ -109,6 +112,7 @@ export async function receiveCustomerReturn(db: DB, userId: string, id: string, 
       const tx = t as unknown as DB;
       const [r] = await tx.select().from(customerReturns).where(eq(customerReturns.id, id)).for("update");
       if (!r) throw new UserError("Return not found.");
+      if (r.status === "asked") throw new UserError("Say yes to the return first.");
       if (r.status !== "requested") throw new UserError("These goods have already been checked in.");
       const items = await tx.select().from(customerReturnItems).where(eq(customerReturnItems.customerReturnId, id));
       // Parent first: the restock trigger records who did it.
@@ -128,48 +132,68 @@ export async function receiveCustomerReturn(db: DB, userId: string, id: string, 
   );
 }
 
-/** Step 3: pay the customer back. Refund = money out (card refunds go through Stripe); credit / exchange = store credit. */
-export async function completeCustomerReturn(db: DB, userId: string, id: string, refund?: { method: CustomerRefundMethod; reference: string | null }) {
-  return guarded(() =>
+/** A return's lines as checked in, and its order. */
+export async function returnFacts(db: DB, id: string) {
+  const items = await db.select().from(customerReturnItems).where(eq(customerReturnItems.customerReturnId, id));
+  const [so] = await db.select({ paymentMethod: salesOrders.paymentMethod }).from(customerReturns).innerJoin(salesOrders, eq(salesOrders.id, customerReturns.salesOrderId)).where(eq(customerReturns.id, id)).limit(1);
+  return [items, so] as const;
+}
+
+/** What the goods that actually came back are worth (all of it when none did: kept by the customer, say). */
+export function receivedValue(r: { total: number; subtotal: number }, items: { qty: number; receivedQty: number | null; lineTotal: number; gst: boolean }[]) {
+  const got = items.reduce((t, it) => t + (it.receivedQty ?? 0), 0);
+  if (!got || items.every((it) => it.receivedQty === it.qty)) return r.total;
+  const part = items.reduce((t, it) => t + ((it.receivedQty ?? 0) / it.qty) * it.lineTotal * (1 + (it.gst ? GST_RATE : 0)), 0);
+  return Math.min(r.total, Math.round(part * 100) / 100);
+}
+
+/**
+ * Step 3: pay the customer back, all of the return's value or `amount` of it. Refund = money out: an
+ * order paid online goes back through Stripe to how it was paid, and anything beyond what was charged
+ * there (they paid the rest with store credit) becomes store credit again. Credit / exchange = store credit.
+ */
+export async function completeCustomerReturn(db: DB, userId: string, id: string, refund?: { method: CustomerRefundMethod; reference: string | null }, amount?: number) {
+  // Asked before anything changes: if Stripe can't say what was paid, nothing is completed.
+  const [first] = refund?.method === "card" ? await db.select({ so: salesOrders }).from(customerReturns).innerJoin(salesOrders, eq(salesOrders.id, customerReturns.salesOrderId)).where(eq(customerReturns.id, id)).limit(1) : [];
+  const online = first && first.so.paymentMethod === "card" && first.so.stripeSessionId && stripeEnabled();
+  const paid = online
+    ? await refundable(first.so).catch((e: unknown) => {
+        console.error(e);
+        throw new UserError("Stripe couldn't be reached, so nothing has been refunded. Try again in a minute.");
+      })
+    : null;
+  if (online && !paid) throw new UserError("Stripe has no payment for this order to refund.");
+  const { r, refundId } = await guarded(() =>
     db.transaction(async (t) => {
       const tx = t as unknown as DB;
       const [r] = await tx.select().from(customerReturns).where(eq(customerReturns.id, id)).for("update");
       if (!r) throw new UserError("Return not found.");
+      if (r.status === "asked") throw new UserError("Say yes to the return first.");
       if (r.status === "requested") throw new UserError("Check the goods in first.");
       if (r.status !== "received") throw new UserError("This return is already completed.");
-      if (r.resolution === "refund") {
-        if (!refund) throw new UserError("Choose how the money went back.");
-        const [so] = await tx.select().from(salesOrders).where(eq(salesOrders.id, r.salesOrderId)).limit(1);
-        let reference = refund.reference;
-        // A card order paid through Stripe is refunded there, for just this amount.
-        if (refund.method === "card" && so?.paymentMethod === "card" && so.stripeSessionId && stripeEnabled()) {
-          const session = await getCheckoutSession(so.stripeSessionId);
-          if (!session.payment_intent) throw new UserError("Stripe has no payment for this order to refund.");
-          const re = await refundPayment(session.payment_intent, toCents(r.total)).catch((e: Error) => {
-            throw new UserError(`The card refund didn't go through: ${e.message.replace(/^Stripe: /, "")}`);
-          });
-          reference = `Stripe ${re.id}`;
-        }
-        await tx
-          .update(customerReturns)
-          .set({ status: "completed", refundAmount: r.total, refundMethod: refund.method, refundReference: reference, completedBy: userId, completedAt: new Date() })
-          .where(eq(customerReturns.id, id));
-      } else {
-        await postCredit(tx, {
-          customerId: r.customerId,
-          type: "return_credit",
-          amount: r.total,
-          sourceType: "customer_return",
-          sourceId: r.id,
-          sourceNumber: r.returnNumber,
-          description: r.resolution === "exchange" ? "Exchange: towards replacement goods" : "Returned goods",
-          by: userId,
-        });
-        await tx.update(customerReturns).set({ status: "completed", creditAmount: r.total, completedBy: userId, completedAt: new Date() }).where(eq(customerReturns.id, id));
+      const total = amount ?? r.total;
+      if (!(total > 0) || total > r.total) throw new UserError(`The amount must be between $0.01 and $${r.total.toFixed(2)}.`);
+      const credit = (cents: number, description: string) =>
+        postCredit(tx, { customerId: r.customerId, type: "return_credit", amount: cents / 100, sourceType: "customer_return", sourceId: r.id, sourceNumber: r.returnNumber, description, by: userId });
+      if (r.resolution !== "refund") {
+        await credit(toCents(total), r.resolution === "exchange" ? "Exchange: towards replacement goods" : "Returned goods");
+        await tx.update(customerReturns).set({ status: "completed", creditAmount: total, completedBy: userId, completedAt: new Date() }).where(eq(customerReturns.id, id));
+        return { r, refundId: null };
       }
-      return r;
+      if (!refund) throw new UserError("Choose how the money went back.");
+      const back = paid ? Math.min(toCents(total), paid.leftCents) : toCents(total);
+      const rest = toCents(total) - back;
+      if (rest > 0) await credit(rest, "Returned goods");
+      await tx
+        .update(customerReturns)
+        .set({ status: "completed", refundAmount: back / 100, creditAmount: rest / 100, refundMethod: refund.method, refundReference: refund.reference, completedBy: userId, completedAt: new Date() })
+        .where(eq(customerReturns.id, id));
+      const [row] = paid && back > 0 ? await tx.insert(orderRefunds).values({ salesOrderId: r.salesOrderId, customerReturnId: r.id, amountCents: back, createdBy: userId }).returning({ id: orderRefunds.id }) : [];
+      return { r, refundId: row?.id ?? null };
     }),
   );
+  const sent = refundId ? await sendRefund(db, refundId) : null;
+  return { ...r, sent };
 }
 
 export async function cancelCustomerReturn(db: DB, id: string) {

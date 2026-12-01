@@ -11,17 +11,17 @@ import { assertMayServe, takeOn } from "@/lib/rep-scope";
 import { linkExchangeOrder } from "@/lib/customer-returns";
 import { finaliseInvoice, reopenInvoice } from "@/lib/invoices";
 import { orderConfirmed, sendInvoice } from "@/lib/notify";
-import { type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { orderRefunds, type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { amountDue, aud, parseDollars } from "@/lib/money";
 import { linkQuoteToOrder, quoteForOrder } from "@/lib/quotes";
 import { createStaffOrder, moveSalesToDay, updateStaffOrder } from "@/lib/staff-orders";
 import { inputToMinutes, todayIn } from "@/lib/time";
 import { prettyDate } from "@/lib/dates";
-import { refundOrExpire } from "@/lib/payments";
+import { cancelAndRefund, sendRefund } from "@/lib/refunds";
 import { recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
 import { reportError } from "@/lib/report-error";
-import { cancelOrder, confirmOrder, deliveryDates } from "@/lib/shop";
+import { confirmOrder, deliveryDates } from "@/lib/shop";
 import { pruneEmptyRoutes } from "@/lib/shipments";
 import { fillWaiting, returnStock } from "@/lib/stock-allocation";
 import type { DB } from "@/lib/db";
@@ -285,13 +285,24 @@ export async function moveSalesDay(ids: string[], date: string) {
 export async function cancelSale(id: string) {
   return attempt(async () => {
     const { db, so } = await load(id);
+    const user = await assertUser(STAFF);
     if (so.status === "cancelled") return { message: "Already cancelled" };
-    // Cancel first (it refuses once the van has left), then refund. If the refund call fails the
-    // order shows as cancelled but still paid, so staff can see it needs refunding by hand.
-    await cancelOrder(db, id);
-    await refundOrExpire(so);
+    const r = await cancelAndRefund(db, so, { to: "original", by: user.id });
     revalidate(id);
-    return { message: so.paymentMethod === "card" && so.paymentStatus === "paid" ? "Cancelled and refunded" : "Order cancelled" };
+    return { message: r.sent === null ? "Order cancelled" : r.sent ? "Cancelled and refunded" : "Cancelled, but the refund didn't go through. Send it again on the order." };
+  });
+}
+
+/** Sends a refund that Stripe couldn't take before. Safe to press twice: it's the same refund. */
+export async function resendRefund(salesOrderId: string, refundId: string) {
+  return attempt(async () => {
+    const { db } = await load(salesOrderId);
+    const [r] = await db.select({ id: orderRefunds.id }).from(orderRefunds).where(and(eq(orderRefunds.id, refundId), eq(orderRefunds.salesOrderId, salesOrderId))).limit(1);
+    if (!r) throw new UserError("Refund not found.");
+    const done = await sendRefund(db, r.id, true);
+    revalidate(salesOrderId);
+    if (!done.ok) throw new UserError(`The refund didn't go through: ${done.error}`);
+    return { message: "Refund sent" };
   });
 }
 

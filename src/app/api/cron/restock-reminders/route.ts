@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { sendOverdueReminders } from "@/lib/overdue";
 import { sendRestockReminders } from "@/lib/restock";
+import { sendWaitingRefunds } from "@/lib/refunds";
 import { sendReorderTexts } from "@/lib/sms-campaigns";
 
 export const maxDuration = 300;
@@ -27,8 +28,9 @@ export async function GET(req: Request) {
       return { error: "failed" };
     }
   };
+  const refunds = await run("Refunds", () => sendWaitingRefunds(db));
   const restock = await run("Reorder reminders", () => sendRestockReminders(db));
   const texts = await run("Reorder texts", () => sendReorderTexts(db));
   const overdue = await run("Overdue reminders", () => sendOverdueReminders(db));
-  return Response.json({ restock, texts, overdue }, { status: failed ? 500 : 200 });
+  return Response.json({ refunds, restock, texts, overdue }, { status: failed ? 500 : 200 });
 }

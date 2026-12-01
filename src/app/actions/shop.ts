@@ -15,8 +15,10 @@ import { type DB, getDb } from "@/lib/db";
 import { accountOpened, accountRequested, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
-import { allowedMethods, canSeePrices, cancelOrder, getCart, placeOrder, quote, toPay } from "@/lib/shop";
-import { bindInlineSession, inlineSession, openCardSession, openInlineSession, refundOrExpire } from "@/lib/payments";
+import { allowedMethods, canSeePrices, getCart, placeOrder, quote, toPay } from "@/lib/shop";
+import { bindInlineSession, inlineSession, openCardSession, openInlineSession } from "@/lib/payments";
+import { cancelAndRefund } from "@/lib/refunds";
+import { askForReturn, type ReturnRequest } from "@/lib/return-requests";
 import { readUnsubscribeToken } from "@/lib/restock";
 import { optOut, optOutByCode, recordConsent, setOwnTexts } from "@/lib/sms-campaigns";
 import { auMobile, showMobile } from "@/lib/sms-text";
@@ -377,10 +379,13 @@ export async function checkout(_prev: unknown, form: FormData) {
   });
 }
 
-/** Customers can cancel until the warehouse starts picking. Card payments are refunded through Stripe. */
-export async function cancelMyOrder(salesOrderId: string) {
+/**
+ * Customers can cancel until the warehouse starts picking. What they paid online goes back to how
+ * they paid, or to their store credit (`to` "credit"), which is there at once.
+ */
+export async function cancelMyOrder(salesOrderId: string, to: "original" | "credit" = "original") {
   return attempt(async () => {
-    const { customer } = await assertCustomer();
+    const { user, customer } = await assertCustomer();
     const db = await getDb();
     const [so] = await db
       .select()
@@ -395,11 +400,29 @@ export async function cancelMyOrder(salesOrderId: string) {
       const [d] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, so.deliveryOrderId)).limit(1);
       if (d && d.status !== "pending" && d.status !== "planned") throw new UserError("This order is already on its way.");
     }
-    await cancelOrder(db, so.id);
-    await refundOrExpire(so);
+    const r = await cancelAndRefund(db, so, { to: to === "credit" ? "credit" : "original", by: user.id });
     revalidatePath("/portal", "layout");
     revalidatePath("/admin/sales");
-    return { message: "Order cancelled" };
+    return {
+      message: !r.to
+        ? "Order cancelled"
+        : r.to === "credit"
+          ? "Cancelled. The money is in your store credit now."
+          : r.sent
+            ? "Cancelled. Your refund is on its way to how you paid."
+            : "Cancelled. Your refund needs a hand from us: we've been told, and will send it.",
+    };
+  });
+}
+
+/** After delivery: asks to send goods back. Nothing moves until the office says yes and the goods are in. */
+export async function requestReturn(salesOrderId: string, r: ReturnRequest) {
+  return attempt(async () => {
+    const { user, customer } = await assertCustomer();
+    const made = await askForReturn(await getDb(), { customerId: customer.id, userId: user.id, salesOrderId: String(salesOrderId), request: r });
+    revalidatePath(`/portal/orders/${salesOrderId}`);
+    revalidatePath("/admin/customer-returns");
+    return { message: `${made.returnNumber}: we'll email you once we've looked at it` };
   });
 }
 

@@ -86,7 +86,7 @@ export type NavBadges = Partial<Record<string, number>>;
  * not yet on a shipment are normal every morning, so that count isn't an alarm. A price match
  * waiting holds up a store a salesperson is signing, so it is.
  */
-const URGENT = new Set(["/admin/sales", "/admin/enquiries", "/admin/price-matches"]);
+const URGENT = new Set(["/admin/sales", "/admin/customer-returns", "/admin/enquiries", "/admin/price-matches"]);
 
 export type NavItem = (typeof SECTIONS)[number]["items"][number];
 

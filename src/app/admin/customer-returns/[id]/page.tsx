@@ -14,7 +14,8 @@ import { aud } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { isUuid } from "@/lib/purchasing/common";
 import { money, qtyText, toCents } from "@/lib/purchasing/labels";
-import { CheckInForm, CompleteForm, CustomerReturnButtons } from "./customer-return-steps";
+import { receivedValue } from "@/lib/customer-returns";
+import { AnswerForm, CheckInForm, CompleteForm, CustomerReturnButtons } from "./customer-return-steps";
 import { dateFormat } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Customer Return" };
@@ -79,8 +80,9 @@ export default async function CustomerReturnPage({ params }: { params: Promise<{
 
       <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
+          {r.status === "asked" && <AnswerForm id={r.id} notes={r.notes} />}
           {r.status === "requested" ? (
-            <CheckInForm id={r.id} lines={items.map((it) => ({ id: it.id, sku: it.sku, name: it.name, unit: it.unit, qty: it.qty }))} />
+            <CheckInForm id={r.id} payNow={r.resolution === "refund" ? "refund" : "credit"} lines={items.map((it) => ({ id: it.id, sku: it.sku, name: it.name, unit: it.unit, qty: it.qty }))} />
           ) : (
             <Card className="overflow-x-auto">
               <CardHeader title={<T>{"Products"}</T>} />
@@ -108,7 +110,7 @@ export default async function CustomerReturnPage({ params }: { params: Promise<{
               </table>
             </Card>
           )}
-          {r.status === "received" && <CompleteForm id={r.id} resolution={r.resolution} total={r.total} paidByCard={so.paymentMethod === "card"} />}
+          {r.status === "received" && <CompleteForm id={r.id} resolution={r.resolution} total={r.total} worth={receivedValue(r, items)} paidByCard={so.paymentMethod === "card"} />}
         </div>
         <div className="space-y-4">
           <Card>
@@ -127,7 +129,7 @@ export default async function CustomerReturnPage({ params }: { params: Promise<{
               </p>
             </dl>
           </Card>
-          {r.notes && (
+          {r.notes && r.status !== "asked" && (
             <Card>
               <CardHeader title={<T>{"Notes"}</T>} />
               <p className="p-4 text-sm whitespace-pre-wrap text-slate-600">{r.notes}</p>

@@ -1,14 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { attempt } from "@/lib/action";
 import { assertUser, STAFF } from "@/lib/auth/dal";
 import { adjustCredit } from "@/lib/credit";
 import { CUSTOMER_RETURN_REASON, REFUND_METHOD } from "@/lib/customer-return-labels";
-import { cancelCustomerReturn, completeCustomerReturn, createCustomerReturn, receiveCustomerReturn } from "@/lib/customer-returns";
+import { cancelCustomerReturn, completeCustomerReturn, createCustomerReturn, receiveCustomerReturn, receivedValue, returnFacts } from "@/lib/customer-returns";
 import { getDb } from "@/lib/db";
 import type { CustomerRefundMethod, CustomerReturnReason, CustomerReturnResolution, ReturnedCondition } from "@/lib/db/schema";
 import { UserError } from "@/lib/planning";
+import { answerReturnRequest, returnAnswered } from "@/lib/return-requests";
 import { dollars, isUuid, text, wholeQty } from "@/lib/purchasing/common";
 import { describeFilled } from "@/lib/stock-allocation";
 
@@ -40,7 +42,8 @@ export async function createReturnForCustomer(p: CustomerReturnPayload) {
   });
 }
 
-export async function checkInCustomerReturn(returnId: string, lines: { id: string; receivedQty: string; condition: string }[]) {
+/** `payNow`: the money goes back (or the credit on) in the same step, for what came back. */
+export async function checkInCustomerReturn(returnId: string, lines: { id: string; receivedQty: string; condition: string }[], payNow = false) {
   return attempt(async () => {
     const user = await assertUser(STAFF);
     const { r, filled } = await receiveCustomerReturn(
@@ -51,17 +54,41 @@ export async function checkInCustomerReturn(returnId: string, lines: { id: strin
     );
     revalidate(`/admin/customer-returns/${returnId}`, "/admin/products", "/");
     const extra = describeFilled(filled);
+    if (payNow) {
+      const db = await getDb();
+      const [items, so] = await returnFacts(db, r.id);
+      const done = await completeCustomerReturn(db, user.id, r.id, r.resolution === "refund" ? { method: so?.paymentMethod === "card" ? "card" : "bank_transfer", reference: null } : undefined, receivedValue(r, items));
+      return { message: paidBack(done) };
+    }
     return { message: extra ? `${r.returnNumber}: goods checked in. ${extra}` : `${r.returnNumber}: goods checked in` };
   });
 }
 
-export async function completeReturnForCustomer(returnId: string, refund?: { method: string; reference: string }) {
+export async function completeReturnForCustomer(returnId: string, refund?: { method: string; reference: string }, amount?: string) {
   return attempt(async () => {
     const user = await assertUser(STAFF);
     if (refund && !(refund.method in REFUND_METHOD)) throw new UserError("Choose how the money went back.");
-    const r = await completeCustomerReturn(await getDb(), user.id, id(returnId), refund ? { method: refund.method as CustomerRefundMethod, reference: text(refund.reference, 100) } : undefined);
+    const r = await completeCustomerReturn(await getDb(), user.id, id(returnId), refund ? { method: refund.method as CustomerRefundMethod, reference: text(refund.reference, 100) } : undefined, amount === undefined ? undefined : dollars(amount, "Amount"));
     revalidate(`/admin/customer-returns/${returnId}`, `/admin/customers/${r.customerId}`);
-    return { message: r.resolution === "refund" ? `${r.returnNumber}: refund recorded` : `${r.returnNumber}: store credit added to the customer's account` };
+    return { message: paidBack(r) };
+  });
+}
+
+function paidBack(r: { returnNumber: string; resolution: string; sent: { ok: boolean } | null }) {
+  if (r.sent && !r.sent.ok) return `${r.returnNumber}: the refund didn't go through. Send it again on the order.`;
+  return r.sent ? `${r.returnNumber}: refund sent` : r.resolution === "refund" ? `${r.returnNumber}: refund recorded` : `${r.returnNumber}: store credit added to the customer's account`;
+}
+
+/** The office's answer to a return a customer asked for online. They're emailed. */
+export async function answerReturn(returnId: string, yes: boolean, note: string) {
+  return attempt(async () => {
+    await assertUser(STAFF);
+    const said = text(note, 500);
+    if (!yes && !said) throw new UserError("Say why, so the customer knows.");
+    const r = await answerReturnRequest(await getDb(), id(returnId), yes, said);
+    after(() => returnAnswered(r.id));
+    revalidate(`/admin/customer-returns/${returnId}`, `/portal/orders/${r.salesOrderId}`);
+    return { message: yes ? `${r.returnNumber}: the customer has been told to send it back` : `${r.returnNumber}: turned down, and the customer told why` };
   });
 }
 
