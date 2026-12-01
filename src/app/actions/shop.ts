@@ -15,8 +15,8 @@ import { type DB, getDb } from "@/lib/db";
 import { accountOpened, accountRequested, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
-import { canSeePrices, cancelOrder, getCart, placeOrder, quote } from "@/lib/shop";
-import { openCardSession, refundOrExpire } from "@/lib/payments";
+import { allowedMethods, canSeePrices, cancelOrder, getCart, placeOrder, quote, toPay } from "@/lib/shop";
+import { bindInlineSession, inlineSession, openCardSession, openInlineSession, refundOrExpire } from "@/lib/payments";
 import { readUnsubscribeToken } from "@/lib/restock";
 import { optOut, optOutByCode, recordConsent, setOwnTexts } from "@/lib/sms-campaigns";
 import { auMobile, showMobile } from "@/lib/sms-text";
@@ -280,8 +280,26 @@ const str = (f: FormData, k: string, max = 300) => {
   return v || null;
 };
 
+/**
+ * Card fields for the checkout page, for what this cart comes to now. No order yet, and nothing is
+ * held: that happens when they press Pay.
+ */
+export async function startCardPayment(useCredit: boolean) {
+  return attempt<{ sessionId: string; clientSecret: string; amountCents: number }>(async () => {
+    const { user, customer } = await assertCustomer();
+    if (!stripeEmbedded() || !canSeePrices(customer) || !allowedMethods(customer, true).includes("card")) throw new UserError("Card payments aren't available right now.");
+    const db = await getDb();
+    const [lines, s] = await Promise.all([getCart(db, customer), getSettings(db)]);
+    if (!lines.length) throw new UserError("Your cart is empty.");
+    const { toPayCents } = await toPay(db, customer, quote(lines, s), useCredit === true);
+    if (toPayCents <= 0) throw new UserError("This order doesn't need paying.");
+    return { data: { ...(await openInlineSession(customer.id, toPayCents, customer.email ?? user.email, await requestOrigin())), amountCents: toPayCents } };
+  });
+}
+
+/** Places the order. With card fields on the page (`cardSession`) it comes back with the order to charge; otherwise it moves on to the next page. */
 export async function checkout(_prev: unknown, form: FormData) {
-  return attempt<{ redirect: string }>(async () => {
+  return attempt<{ orderId: string; number: string; paid?: boolean }>(async () => {
     const { user, customer } = await assertCustomer();
     const db = await getDb();
     const s = await getSettings(db);
@@ -297,6 +315,16 @@ export async function checkout(_prev: unknown, form: FormData) {
     const windowStartMin = inputToMinutes(str(form, "windowStart"));
     const windowEndMin = inputToMinutes(str(form, "windowEnd"));
     if (windowStartMin !== null && windowEndMin !== null && windowStartMin >= windowEndMin) throw new UserError("The delivery window must end after it starts.");
+
+    // Card fields on the page: checked before anything is placed. A second try (the first card was
+    // declined) finds the order it already has.
+    const cardSession = method === "card" ? str(form, "cardSession", 200) : null;
+    const [earlier] = await db
+      .select()
+      .from(salesOrders)
+      .where(and(eq(salesOrders.idempotencyKey, idempotencyKey), eq(salesOrders.customerId, customer.id)))
+      .limit(1);
+    const session = cardSession ? await inlineSession(cardSession, customer.id, earlier?.id ?? null) : null;
 
     const so = await placeOrder(
       db,
@@ -314,12 +342,13 @@ export async function checkout(_prev: unknown, form: FormData) {
         windowEndMin,
         notes: str(form, "notes", 1000),
         useCredit: form.get("useCredit") === "on",
+        ...(session ? { expectToPayCents: session.amount_total ?? -1 } : {}),
       },
       s,
       stripeEnabled(),
     );
 
-    if (form.get("saveAddress") === "on") {
+    if (form.get("saveAddress") === "on" && !earlier) {
       await db.insert(customerAddresses).values({ customerId: customer.id, label: str(form, "addressLabel", 60) ?? "", recipient, phone: str(form, "phone", 40), address, instructions: str(form, "instructions", 500) });
     }
     if (so.deliveryOrderId) {
@@ -327,7 +356,14 @@ export async function checkout(_prev: unknown, form: FormData) {
       after(async () => geocodeOrderIds(await getDb(), [id]));
     }
     // Card orders are confirmed (and emailed) once the payment comes through.
-    if (so.status === "confirmed") after(() => orderConfirmed(so.id, { office: true }));
+    if (so.status === "confirmed" && !earlier) after(() => orderConfirmed(so.id, { office: true }));
+    if (session && so.paymentMethod === "card") {
+      if (session.status === "complete") return { data: { orderId: so.id, number: so.number, paid: true } };
+      if (so.status === "cancelled") throw new UserError("This order timed out and was cancelled. Please order again.");
+      await bindInlineSession(so, session);
+      // Nothing is refreshed yet: the page has the card fields on it, and the cart it shows is now this order.
+      return { data: { orderId: so.id, number: so.number } };
+    }
     revalidateShop();
     revalidatePath("/admin/sales");
 

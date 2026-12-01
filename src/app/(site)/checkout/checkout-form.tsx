@@ -1,16 +1,19 @@
 "use client";
 
 import { Check, Coins, CreditCard, Landmark, MapPin, Pencil, Receipt } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { checkout } from "@/app/actions/shop";
 import { FormError, KeptForm, SubmitButton, useKeptForm } from "@/components/client-ui";
 import { AddressInput } from "@/components/address-input";
+import Link from "@/components/link";
 import { Tx, useT } from "@/components/i18n";
 import { cx } from "@/components/ui";
 import type { PaymentMethod, PaymentTerms } from "@/lib/db/schema";
 import { aud, PAYMENT_METHOD_LABEL, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { LegalConsent } from "../legal-consent";
+import { NO_SIGNAL } from "../no-signal";
 import { ProductImage } from "../shop-ui";
+import { type InlineCard, InlineCardFields } from "./inline-card";
 
 type Address = { id: string; label: string; recipient: string; phone: string | null; address: string; instructions: string | null };
 
@@ -21,6 +24,8 @@ const METHOD_ICON = { card: CreditCard, bank_transfer: Landmark, invoice: Receip
 export function CheckoutForm(props: {
   shop: { id: string; name: string; code: string; several: boolean };
   idempotencyKey: string;
+  /** Stripe's publishable key, for card fields right here; null sends card payments to Stripe's page. */
+  cardKey: string | null;
   /** `units`: what a carton line comes to in packs ("16 packet"). */
   lines: {
     id: string;
@@ -60,14 +65,71 @@ export function CheckoutForm(props: {
   // The offer and store credit cover it all: nothing to choose, nothing to pay.
   const covered = creditCents + props.offerCents > 0 && toPayCents === 0;
   const overCredit = !covered && method === "invoice" && props.creditLeftCents !== null && toPayCents > props.creditLeftCents;
-  const placeLabel = method === "card" && !covered ? tr("Continue to payment") : tr("Place order");
+
+  // Paying by card without leaving the page. `card`: what charging it needs; null while the fields
+  // load; "failed": they can't be shown, so the payment page does it instead.
+  const [card, setCard] = useState<InlineCard | "failed" | null>(null);
+  const [round, setRound] = useState(0);
+  const [paying, setPaying] = useState(false);
+  const [cardError, setCardError] = useState<string | null>(null);
+  // Placed and waiting for a card that works: what was ordered is settled, only the card can change.
+  const [placed, setPlaced] = useState<{ orderId: string; number: string } | null>(null);
+  // What went wrong is said by the card fields, which on a phone are usually off the screen by then.
+  const problem = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (cardError) problem.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [cardError]);
+  const wantsCard = method === "card" && !covered && !!props.cardKey;
+  const inline = wantsCard && card !== "failed";
+  const payInline = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (paying || !card || card === "failed") return;
+    const data = new FormData(e.currentTarget);
+    setPaying(true);
+    setCardError(null);
+    const stop = (message: string) => {
+      setCardError(message);
+      setPaying(false);
+    };
+    try {
+      // The card first: an order isn't placed over a missing digit.
+      const valid = await card.actions.validateElements();
+      if (valid.type === "error") return stop(valid.error.message);
+      data.set("cardSession", card.sessionId);
+      const r = await checkout(undefined, data).catch(() => ({ ok: false as const, error: NO_SIGNAL, field: undefined }));
+      if (!r.ok) {
+        // The form has been open too long: a fresh one, to type the card into again.
+        if (r.field === "cardSession" && !placed) {
+          setCard(null);
+          setRound((n) => n + 1);
+        }
+        return stop(tr(r.error));
+      }
+      const order = r.data!;
+      setPlaced(order);
+      if (!order.paid) {
+        const paid = await card.actions.confirm({ redirect: "if_required" });
+        if (paid.type === "error") return stop(paid.error.message);
+      }
+      // Charged. A full page load: the cart, badges and stock everywhere are then up to date, and the
+      // confirmation records the payment itself (the webhook may lag).
+      window.location.replace(`/checkout/done?order=${order.orderId}&session_id=${encodeURIComponent(card.sessionId)}`);
+    } catch (err) {
+      console.error(err);
+      stop(tr(NO_SIGNAL));
+    }
+  };
+  const placeLabel = inline ? tr("Pay {amount}", { amount: aud(toPayCents) }) : method === "card" && !covered ? tr("Continue to payment") : tr("Place order");
+  // Pressed before the fields are there, or while paying.
+  const wait = inline && (!card || paying);
 
   return (
-    <KeptForm form={form} className="mt-6 grid gap-10 lg:grid-cols-[1fr_380px] lg:gap-14">
+    <KeptForm form={inline ? { pending: paying, onSubmit: payInline } : form} className="mt-6 grid gap-10 lg:grid-cols-[1fr_380px] lg:gap-14">
       <input type="hidden" name="idempotencyKey" value={props.idempotencyKey} />
       {/* The shop this page was opened for: switched since in another tab, the order is refused. */}
       <input type="hidden" name="shop" value={props.shop.id} />
       <div>
+        <div inert={!!placed} className={cx("transition-opacity duration-300", placed && "opacity-55")}>
         <Section n={1} title={tr("Delivery")}>
           {!editing && (
             <div className="flex items-start gap-4 rounded-xl bg-white/70 px-5 py-4 ring-1 ring-leaf-950/8">
@@ -152,9 +214,11 @@ export function CheckoutForm(props: {
           </Expand>
         </Section>
 
+        </div>
+
         <Section n={3} title={tr("Payment")}>
           {props.storeCreditCents > 0 && (
-            <label className={cx("mb-3 flex cursor-pointer items-center gap-3 rounded-xl px-5 py-4 transition-[background-color,box-shadow] duration-200", useCredit ? "bg-white ring-2 ring-leaf-700" : "bg-white/70 ring-1 ring-leaf-950/10 hover:ring-leaf-950/25")}>
+            <label inert={!!placed} className={cx("mb-3 flex cursor-pointer items-center gap-3 rounded-xl px-5 py-4 transition-[background-color,box-shadow] duration-200", useCredit ? "bg-white ring-2 ring-leaf-700" : "bg-white/70 ring-1 ring-leaf-950/10 hover:ring-leaf-950/25")}>
               <input type="checkbox" name="useCredit" checked={useCredit} onChange={(e) => setUseCredit(e.target.checked)} className="size-4 accent-leaf-700" />
               <Coins className="size-4 text-leaf-700" />
               <span className="flex-1 text-sm">
@@ -180,24 +244,22 @@ export function CheckoutForm(props: {
                 const Icon = METHOD_ICON[m];
                 const on = method === m;
                 return (
-                  <label
+                  <div
                     key={m}
-                    className={cx(
-                      "flex cursor-pointer items-start gap-4 rounded-xl px-5 py-4 transition-[background-color,box-shadow] duration-200",
-                      on ? "bg-white ring-2 ring-leaf-700" : "bg-white/60 ring-1 ring-leaf-950/10 hover:bg-white hover:ring-leaf-950/25",
-                    )}
+                    className={cx("rounded-xl transition-[background-color,box-shadow] duration-200", on ? "bg-white ring-2 ring-leaf-700" : "bg-white/60 ring-1 ring-leaf-950/10 hover:bg-white hover:ring-leaf-950/25")}
                   >
+                  <label inert={!!placed} className="flex cursor-pointer items-start gap-4 px-5 py-4">
                     <input type="radio" name="method" value={m} checked={on} onChange={() => setMethod(m)} className="sr-only" />
                     <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full transition-colors duration-200", on ? "bg-leaf-700 text-white" : "ring-1 ring-leaf-950/25")}>
                       {on && <Check className="size-3 animate-pop" strokeWidth={3} />}
                     </span>
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="flex items-center gap-2 font-semibold">
-                        <Icon className="size-4 text-leaf-700" /> {PAYMENT_METHOD_LABEL[m]}
+                        <Icon className="size-4 text-leaf-700" /> {tr(PAYMENT_METHOD_LABEL[m])}
                       </span>
                       <span className="mt-1 block text-xs leading-relaxed text-leaf-900/60">
                         {m === "card"
-                          ? tr("Pay securely with Stripe. Your order is confirmed once payment goes through.")
+                          ? tr(props.cardKey && card !== "failed" ? "Enter your card here. Your order is confirmed once payment goes through." : "Pay securely with Stripe. Your order is confirmed once payment goes through.")
                           : m === "bank_transfer"
                             ? tr("Confirmed now; please pay by bank transfer using your order number.")
                             : `${PAYMENT_TERMS_LABEL[props.terms]} from delivery.${props.creditLeftCents !== null ? ` Credit available ${aud(Math.max(0, props.creditLeftCents))}.` : ""}`}
@@ -209,6 +271,21 @@ export function CheckoutForm(props: {
                       )}
                     </span>
                   </label>
+                  {m === "card" && inline && (
+                    <InlineCardFields key={round} publishableKey={props.cardKey!} amountCents={toPayCents} useCredit={useCredit && props.storeCreditCents > 0} locked={paying} onChange={setCard} />
+                  )}
+                  {m === "card" && inline && cardError && (
+                    <p ref={problem} role="alert" className="mx-5 -mt-1 mb-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{cardError}</p>
+                  )}
+                  {m === "card" && placed && !paying && (
+                    <p className="mx-5 mb-5 text-sm text-leaf-900/70">
+                      {tr("Order {number} is saved and waiting for payment. Try again or use another card.", { number: placed.number })}{" "}
+                      <Link href={`/portal/orders/${placed.orderId}`} className="font-semibold text-leaf-800 underline underline-offset-2">
+                        {tr("View order")}
+                      </Link>
+                    </p>
+                  )}
+                  </div>
                 );
               })}
             </div>
@@ -273,9 +350,9 @@ export function CheckoutForm(props: {
           </p>
         )}
         <div className="mt-4">
-          <FormError message={state && !state.ok ? state.error : null} />
+          <FormError message={inline ? cardError : state && !state.ok ? state.error : null} />
         </div>
-        <SubmitButton size="lg" disabled={overCredit} pendingText={tr("Placing order…")} className="mt-3 w-full rounded-lg bg-tomato text-base hover:bg-tomato-dark max-lg:hidden">
+        <SubmitButton size="lg" disabled={overCredit || wait} pendingText={tr(inline ? "Paying…" : "Placing order…")} className="mt-3 w-full rounded-lg bg-tomato text-base hover:bg-tomato-dark max-lg:hidden">
           {placeLabel}
         </SubmitButton>
         <p className="mt-3 text-center text-[11px] text-leaf-900/50">{tr("Prices, stock and totals are checked again when you place the order.")}</p>
@@ -289,7 +366,7 @@ export function CheckoutForm(props: {
             <p className="truncate text-xs text-leaf-900/60">{props.shop.several ? props.shop.name : tr(creditCents + props.offerCents > 0 ? "To pay" : "Total incl. GST")}</p>
             <p className="font-display text-xl font-semibold tabular-nums">{aud(toPayCents)}</p>
           </div>
-          <SubmitButton size="lg" disabled={overCredit} pendingText={tr("Placing order…")} className="rounded-lg bg-tomato px-6 hover:bg-tomato-dark">
+          <SubmitButton size="lg" disabled={overCredit || wait} pendingText={tr(inline ? "Paying…" : "Placing order…")} className="rounded-lg bg-tomato px-6 hover:bg-tomato-dark">
             {placeLabel}
           </SubmitButton>
         </div>

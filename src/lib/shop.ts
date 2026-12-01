@@ -453,9 +453,18 @@ export type Checkout = {
   notes: string | null;
   /** Take what the order costs off the customer's store credit first (as much as they have). */
   useCredit?: boolean;
+  /** What the customer was shown they'd pay (card fields on the page): if it has changed since, no order is placed. */
+  expectToPayCents?: number;
 };
 
 export const dueIn = { prepay: 0, net7: 7, net14: 14, net30: 30 } as const;
+
+/** What's left to pay once a first-order offer and (if used) store credit have come off. */
+export async function toPay(db: DB, customer: Customer, totals: { subtotalCents: number; totalCents: number }, useCredit: boolean) {
+  const offerCents = Math.min(await firstOrderOfferFor(db, customer, totals.subtotalCents), totals.totalCents);
+  const creditCents = useCredit ? Math.min(Math.round((await creditBalance(db, customer.id)) * 100), totals.totalCents - offerCents) : 0;
+  return { offerCents, creditCents, toPayCents: totals.totalCents - offerCents - creditCents };
+}
 
 /**
  * Creates the order in one transaction: re-prices the cart, reserves stock with a
@@ -483,9 +492,8 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
   // A first-order offer comes off first, then store credit if they chose to use it. When those
   // cover everything there's nothing to charge a card for, so the order is confirmed straight
   // away (and recorded as a bank-transfer order, already paid).
-  const offerCents = Math.min(await firstOrderOfferFor(db, customer, totals.subtotalCents), totals.totalCents);
-  const creditCents = c.useCredit ? Math.min(Math.round((await creditBalance(db, customer.id)) * 100), totals.totalCents - offerCents) : 0;
-  const toPayCents = totals.totalCents - offerCents - creditCents;
+  const { offerCents, creditCents, toPayCents } = await toPay(db, customer, totals, !!c.useCredit);
+  if (c.expectToPayCents !== undefined && c.expectToPayCents !== toPayCents) throw new UserError("The total has changed. Reload the page and check it.");
   const method: PaymentMethod = toPayCents === 0 && c.method === "card" ? "bank_transfer" : c.method;
 
   if (method === "invoice" && customer.creditLimitCents !== null) {

@@ -36,6 +36,7 @@ export type StripeSession = {
   payment_status: "paid" | "unpaid" | "no_payment_required";
   payment_intent: string | null;
   metadata: Record<string, string>;
+  amount_total: number | null;
 };
 
 /** One Checkout line for the whole order (the itemised breakdown lives on our invoice), so Stripe charges exactly our total. */
@@ -69,6 +70,36 @@ export async function createCheckoutSession(o: { id: string; number: string; tot
   if (o.locale) params.locale = o.locale;
   return stripe<StripeSession>("checkout/sessions", params);
 }
+
+/**
+ * A Checkout to pay with card fields on our own checkout page. Made before there is an order (the
+ * fields need it), so it isn't for one yet: bindSession says which, just before the card is charged.
+ */
+export async function createInlineSession(o: { customerId: string; amountCents: number; email: string | null }, origin: string) {
+  return stripe<StripeSession>("checkout/sessions", {
+    mode: "payment",
+    ui_mode: "elements",
+    "payment_method_types[0]": "card",
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": "aud",
+    "line_items[0][price_data][unit_amount]": String(o.amountCents),
+    "line_items[0][price_data][product_data][name]": "Foodpac order (incl. GST)",
+    "metadata[customer_id]": o.customerId,
+    // Only for a bank that has to take the customer away to approve it.
+    return_url: `${origin}/checkout/done?session_id={CHECKOUT_SESSION_ID}`,
+    // An order left unpaid is released when this expires (webhook).
+    expires_at: String(Math.floor(Date.now() / 1000) + 60 * 60),
+    ...(o.email ? { customer_email: o.email } : {}),
+  });
+}
+
+/** Says which order a Checkout made ahead of it is for. */
+export const bindSession = (id: string, so: { id: string; number: string }) =>
+  stripe<StripeSession>(`checkout/sessions/${encodeURIComponent(id)}`, {
+    "metadata[sales_order_id]": so.id,
+    "payment_intent_data[metadata][sales_order_id]": so.id,
+    "payment_intent_data[description]": `Foodpac order ${so.number}`,
+  });
 
 export const getCheckoutSession = (id: string) => stripe<StripeSession>(`checkout/sessions/${encodeURIComponent(id)}`, undefined, "GET");
 

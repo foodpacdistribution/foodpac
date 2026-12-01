@@ -8,6 +8,7 @@ import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { salesOrders } from "@/lib/db/schema";
 import { aud } from "@/lib/money";
+import { offerOtherShop } from "@/lib/other-shop";
 import { confirmCardReturn } from "@/lib/payments";
 import { T, Tx } from "@/components/i18n";
 import { reportError } from "@/lib/report-error";
@@ -18,8 +19,17 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const viewer = await getCurrentCustomer();
   if (!viewer) redirect(`/login?next=${encodeURIComponent(`/checkout/done?order=${sp.order ?? ""}`)}`);
-  if (!sp.order || !/^[0-9a-f-]{36}$/i.test(sp.order)) redirect("/portal/orders");
   const db = await getDb();
+  // Back from a bank's approval page with only the payment to go by (card fields on the checkout page).
+  if (!sp.order && sp.session_id) {
+    const [by] = await db
+      .select({ id: salesOrders.id })
+      .from(salesOrders)
+      .where(and(eq(salesOrders.stripeSessionId, sp.session_id), eq(salesOrders.customerId, viewer.customer.id)))
+      .limit(1);
+    sp.order = by?.id;
+  }
+  if (!sp.order || !/^[0-9a-f-]{36}$/i.test(sp.order)) redirect("/portal/orders");
   if (sp.session_id)
     await confirmCardReturn(sp.order, sp.session_id).catch(async (e) => {
       console.error(e);
@@ -28,9 +38,11 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
   const [so] = await db
     .select()
     .from(salesOrders)
-    .where(and(eq(salesOrders.id, sp.order), eq(salesOrders.customerId, viewer.customer.id)))
+    .where(eq(salesOrders.id, sp.order))
     .limit(1);
-  if (!so) redirect("/portal/orders");
+  // Another of this owner's shops (they switched in another tab while paying).
+  offerOtherShop(viewer.user, so?.customerId, `/checkout/done?order=${sp.order}`);
+  if (!so || so.customerId !== viewer.customer.id) redirect("/portal/orders");
 
   const paidOrConfirmed = so.status === "confirmed";
   const waitingCard = so.paymentMethod === "card" && so.paymentStatus !== "paid" && so.status === "pending";
