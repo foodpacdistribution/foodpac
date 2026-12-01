@@ -78,6 +78,7 @@ import { LoadMore, usePaged } from "@/components/load-more";
 
 type Lead = {
   id: string;
+  code: string;
   name: string;
   phone: string | null;
   email: string | null;
@@ -87,7 +88,8 @@ type Lead = {
   approved: boolean;
   paymentTerms: PaymentTerms;
   creditLimitCents: number | null;
-  login: { email: string; name: string } | null;
+  /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
+  login: { email: string; name: string; startingPassword: boolean } | null;
   /** Products on their list (from price match or set up by hand). */
   listCount: number;
   stage: SalesStage;

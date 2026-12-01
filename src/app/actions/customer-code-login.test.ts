@@ -25,6 +25,7 @@ vi.mock("next/navigation", () => ({
 vi.stubEnv("AUTH_SECRET", "test-secret-test-secret-test-secret-1234");
 
 const { saveCustomer } = await import("./customers");
+const { openCustomerAccount } = await import("./pipeline");
 const { login } = await import("./auth");
 const { createCustomerLogins } = await import("@/lib/customer-account");
 
@@ -106,5 +107,59 @@ describe("a customer code set by the office", () => {
     expect(await signIn("c10111", "noodle-2026")).toMatch(/Too many/);
     await save(boss, { code: "C10111", loginEmail: "boss@noodle.test" });
     expect(await signIn("c10111", "noodle-2026")).toMatch(/^to \//);
+  });
+});
+
+describe("opening an account", () => {
+  const open = (over: Record<string, string>) => openCustomerAccount(null, formOf({ paymentTerms: "prepay", ...over }));
+  const opened = async (over: Record<string, string>) => {
+    const r = await open(over);
+    if (!r.ok || !r.data) throw new Error(JSON.stringify(r));
+    return r.data;
+  };
+
+  it("gives a new customer the next code, which signs them in straight away", async () => {
+    const a = await opened({ name: "Brand New", loginEmail: "new@shop.test", password: "QUBpHMBVwE" });
+    const b = await opened({ name: "Brand New 2", loginEmail: "new2@shop.test", password: "wXyZabcd23" });
+    expect(a.code).toMatch(/^C\d+$/);
+    expect(Number(b.code.slice(1))).toBeGreaterThan(Number(a.code.slice(1)));
+    expect(a).toMatchObject({ codeSignIn: true, login: { email: "new@shop.test", password: "QUBpHMBVwE" } });
+    for (const id of [a.code, a.code.toLowerCase(), ` ${a.code} `, "new@shop.test"]) expect(await signIn(id, "QUBpHMBVwE")).toBe("to /portal");
+    expect(await signIn(b.code, "QUBpHMBVwE")).toMatch(/Incorrect/);
+  });
+
+  it("keeps the code of a customer already on the pipeline", async () => {
+    const a = await opened({ id: boss, name: "Noodle Boss", loginEmail: "boss@noodle.test", password: "noodle-2026" });
+    expect(a).toMatchObject({ code: "OLD1", codeSignIn: true });
+    expect(await signIn("old1", "noodle-2026")).toBe("to /portal");
+  });
+
+  it("makes the code work for a login on the starting password, with the new password from the form", async () => {
+    await createCustomerLogins(state.db, { password: "12345678", apply: true });
+    const a = await opened({ id: boss, name: "Noodle Boss", loginEmail: "boss@noodle.test", password: "noodle-2026" });
+    expect(a).toMatchObject({ codeSignIn: true, login: { password: "noodle-2026" } });
+    expect(await signIn("old1", "noodle-2026")).toBe("to /portal");
+    expect(await signIn("OLD2", "12345678")).toMatch(/Incorrect/);
+  });
+
+  it("says the code doesn't sign them in yet when the starting password is kept, or there's no login", async () => {
+    await createCustomerLogins(state.db, { password: "12345678", apply: true });
+    expect(await opened({ id: boss, name: "Noodle Boss", loginEmail: "boss@noodle.test" })).toMatchObject({ code: "OLD1", codeSignIn: false });
+    const none = await opened({ name: "Orders by phone", password: "QUBpHMBVwE" });
+    expect(none.code).toMatch(/^C\d+$/);
+    expect(none).toMatchObject({ codeSignIn: false, login: null });
+  });
+
+  it("leaves a password the customer chose alone", async () => {
+    await save(boss, { loginEmail: "boss@noodle.test", password: "their-own-1" });
+    expect(await opened({ id: boss, name: "Noodle Boss", loginEmail: "boss@noodle.test" })).toMatchObject({ codeSignIn: true, login: { password: null } });
+    expect(await signIn("OLD1", "their-own-1")).toBe("to /portal");
+  });
+
+  it("lets a customer in who was locked out by trying their code before the account was open", async () => {
+    for (let i = 0; i < 6; i++) await signIn("OLD1", "noodle-2026");
+    expect(await signIn("OLD1", "noodle-2026")).toMatch(/Too many/);
+    await opened({ id: boss, name: "Noodle Boss", loginEmail: "boss@noodle.test", password: "noodle-2026" });
+    expect(await signIn("OLD1", "noodle-2026")).toBe("to /portal");
   });
 });

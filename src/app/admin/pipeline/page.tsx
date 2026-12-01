@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
@@ -16,7 +16,12 @@ export default async function PipelinePage() {
   const [{ today, quietDays, customers }, reps, logins, [week]] = await Promise.all([
     loadPipeline(db),
     db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.role, ["sales", "admin", "dispatcher"])),
-    db.select({ customerId: users.customerId, email: users.email, name: users.name }).from(users).where(eq(users.role, "customer")),
+    // Newest first, so the map below keeps each customer's oldest login: the one setCustomerLogin changes.
+    db
+      .select({ customerId: users.customerId, email: users.email, name: users.name, startingPassword: users.mustChangePassword })
+      .from(users)
+      .where(eq(users.role, "customer"))
+      .orderBy(desc(users.createdAt)),
     // This person's last seven days, for the line at the top.
     db
       .select({
@@ -28,7 +33,7 @@ export default async function PipelinePage() {
   ]);
   const lists = await listCounts(db, customers.map((c) => c.id));
   const repName = new Map(reps.map((r) => [r.id, r.name]));
-  const loginOf = new Map(logins.map((l) => [l.customerId, { email: l.email, name: l.name }]));
+  const loginOf = new Map(logins.map((l) => [l.customerId, { email: l.email, name: l.name, startingPassword: l.startingPassword }]));
   return (
     <PipelineClient
       me={{ id: me.id, role: me.role }}
@@ -37,6 +42,7 @@ export default async function PipelinePage() {
       week={me.role === "sales" || week.visits > 0 ? week : null}
       customers={customers.map((c) => ({
         id: c.id,
+        code: c.code,
         name: c.name,
         phone: c.phone,
         email: c.email,
