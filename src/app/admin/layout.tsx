@@ -9,7 +9,7 @@ import { LanguageSwitch } from "@/components/language-switch";
 import { initials } from "@/lib/account";
 import { getDb } from "@/lib/db";
 import { restoreDeliveries } from "@/lib/deliveries";
-import { enquiries, orders, salesOrders } from "@/lib/db/schema";
+import { customerReturns, enquiries, orders, salesOrders } from "@/lib/db/schema";
 import { missedDelivery } from "@/lib/staff-orders";
 import { getSettings } from "@/lib/planning";
 import { dueFollowUpCount } from "@/lib/pipeline";
@@ -37,7 +37,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   // Only badges: one that can't be counted is left off (and logged) rather than failing every page.
   const n = (rows: { n: number }[]) => rows[0]?.n ?? 0;
   const office = user.role !== "sales";
-  const [newEnquiries, newSales, toShip, followUps, priceMatches] = await Promise.all(
+  const [newEnquiries, newSales, toShip, followUps, priceMatches, returnsAsked] = await Promise.all(
     (
       [
         ["enquiries", () => db.select({ n: count() }).from(enquiries).where(eq(enquiries.status, "new")).then(n)],
@@ -72,6 +72,8 @@ export default async function StaffLayout({ children }: { children: React.ReactN
         ["follow-ups", () => dueFollowUpCount(db, user)],
         // Price matches waiting for the office to approve.
         ["price-matches", () => (office ? pendingMatchCount(db) : Promise.resolve(0))],
+        // Returns customers asked for online, waiting for a yes or no.
+        ["returns", () => (office ? db.select({ n: count() }).from(customerReturns).where(eq(customerReturns.status, "asked")).then(n) : Promise.resolve(0))],
       ] as const
     ).map(([name, run]) =>
       run().catch((err: unknown) => {
@@ -80,7 +82,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       }),
     ),
   );
-  const badges = { "/admin/enquiries": newEnquiries, "/admin/sales": newSales, "/admin/shipments": toShip, "/admin/pipeline": followUps, "/admin/price-matches": priceMatches };
+  const badges = { "/admin/enquiries": newEnquiries, "/admin/sales": newSales, "/admin/shipments": toShip, "/admin/pipeline": followUps, "/admin/price-matches": priceMatches, "/admin/customer-returns": returnsAsked };
 
   return (
     // isolate: its own layer, so the colour wash behind (z -10) sits above the page background, not under it.

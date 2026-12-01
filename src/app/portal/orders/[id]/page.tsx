@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
+import { desc, eq } from "drizzle-orm";
+import { RotateCcw, ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
 import { offerOtherShop } from "@/lib/other-shop";
 import { getDb } from "@/lib/db";
-import { salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { customerReturns, orderRefunds, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { amountDue, aud, isPartPaid, PAYMENT_METHOD_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { deliveryStatuses } from "@/lib/portal";
@@ -15,12 +15,18 @@ import { stripeEnabled } from "@/lib/stripe";
 import { formatMinutesClock } from "@/lib/time";
 import { OrderPill, PaymentPill, Pill, POD_LABEL, WarehousePill } from "../../badges";
 import { StageBadge, StageSteps } from "../../stage";
+import { returnOptions } from "@/lib/return-requests";
+import { toCents } from "@/lib/purchasing/labels";
 import { OrderActions } from "./order-actions";
+import { ReturnForm } from "./return-form";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
-import { dateFormat } from "@/lib/i18n/server";
+import { dateFormat, getT } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Order" };
+
+/** Where a return stands, in the customer's words. */
+const PORTAL_RETURN = { asked: "Waiting for our answer", requested: "Approved: send it back", received: "Goods checked in", completed: "Paid back", cancelled: "Not accepted" } as const;
 
 export default async function SalesOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["customer"]);
@@ -39,6 +45,13 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
     getSettings(db),
     deliveryStatuses(db, so.deliveryOrderId ? [so.deliveryOrderId] : []),
   ]);
+  const [tr, may, returns, refunds] = await Promise.all([
+    getT(),
+    returnOptions(db, so),
+    db.select().from(customerReturns).where(eq(customerReturns.salesOrderId, so.id)).orderBy(desc(customerReturns.createdAt)),
+    db.select().from(orderRefunds).where(eq(orderRefunds.salesOrderId, so.id)).orderBy(desc(orderRefunds.createdAt)),
+  ]);
+  const day = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
   const d = so.deliveryOrderId ? delivery.get(so.deliveryOrderId) : null;
   const canCancel = so.status !== "cancelled" && so.fulfilment === "new" && (!d || d.stage === "received" || d.stage === "scheduled");
   const placed = (await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" })).format(so.createdAt);
@@ -52,7 +65,8 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           <h1 className="font-display text-2xl font-semibold tracking-tight"><T>{"Order"}</T>{" "}{so.number}</h1>
           <p className="mt-0.5 text-sm text-leaf-900/60"><T>{"Placed"}</T>{" "}{placed}</p>
         </div>
-        <OrderActions id={so.id} canCancel={canCancel} canPay={so.status === "pending" && so.paymentMethod === "card" && so.paymentStatus !== "paid" && stripeEnabled()} />
+        <OrderActions id={so.id} canCancel={canCancel} canPay={so.status === "pending" && so.paymentMethod === "card" && so.paymentStatus !== "paid" && stripeEnabled()} paid={so.paymentMethod === "card" && so.paymentStatus === "paid" ? { amount: aud(amountDue(so)), how: tr("online") } : null} />
+        {may && <ReturnForm orderId={so.id} lines={may.lines} mind={may.mind} mindUntil={prettyDate(may.mindUntil, { day: "numeric", month: "short" })} canRefund={may.canRefund} original={tr(so.paymentMethod === "card" ? "online" : PAYMENT_METHOD_LABEL[so.paymentMethod])} />}
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
@@ -128,6 +142,44 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           </dl>
         </section>
         <section className="space-y-4">
+          {(returns.length > 0 || refunds.length > 0) && (
+            <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5 text-sm">
+              <h2 className="flex items-center gap-1.5 font-semibold">
+                <RotateCcw className="size-4 text-leaf-700" /> <T>{"Returns and money back"}</T>
+              </h2>
+              <ul className="mt-2 space-y-3">
+                {refunds.map((r) => (
+                  <li key={r.id}>
+                    <p className="flex justify-between gap-3 font-medium">
+                      <span>{r.status === "sent" ? <T>{"Refund sent"}</T> : <T>{"Refund being arranged"}</T>}</span>
+                      <span className="tabular-nums">{aud(r.amountCents)}</span>
+                    </p>
+                    <p className="text-xs text-leaf-900/60">
+                      {r.status === "sent" && r.sentAt ? (
+                        <T vars={{ day: day.format(r.sentAt) }}>{"Sent {day} to how you paid. Banks usually take 5 to 10 business days to show it."}</T>
+                      ) : (
+                        <T>{"We're sending it back to how you paid."}</T>
+                      )}
+                    </p>
+                  </li>
+                ))}
+                {returns.map((r) => (
+                  <li key={r.id}>
+                    <p className="flex justify-between gap-3">
+                      <span className="font-medium">
+                        {r.returnNumber} · <T>{PORTAL_RETURN[r.status]}</T>
+                      </span>
+                      <span className="tabular-nums">{aud(toCents(r.status === "completed" ? r.refundAmount + r.creditAmount : r.total))}</span>
+                    </p>
+                    {r.status === "completed" && r.creditAmount > 0 && (
+                      <p className="text-xs text-leaf-900/60"><T vars={{ amount: aud(toCents(r.creditAmount)) }}>{"{amount} is in your store credit."}</T></p>
+                    )}
+                    {r.answer && <p className="mt-0.5 text-xs whitespace-pre-line text-leaf-900/70">{r.answer}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5 text-sm">
             <h2 className="flex items-center gap-1.5 font-semibold">
               <MapPin className="size-4 text-leaf-700" /> {" "}<T>{"Delivery"}</T></h2>

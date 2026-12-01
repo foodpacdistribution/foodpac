@@ -12,15 +12,18 @@ export const stripeEnabled = () => !!process.env.STRIPE_SECRET_KEY;
  */
 export const stripeEmbedded = () => stripeEnabled() && !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 
-async function stripe<T>(path: string, params?: Record<string, string>, method: "GET" | "POST" = "POST"): Promise<T> {
+/** Stripe said no, for a reason that won't change by asking again the same way (not a lost connection). */
+export class StripeRefused extends Error {}
+
+async function stripe<T>(path: string, params?: Record<string, string>, method: "GET" | "POST" = "POST", idempotencyKey?: string): Promise<T> {
   const res = await fetch(`https://api.stripe.com/v1/${path}`, {
     method,
-    headers: { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: params ? new URLSearchParams(params) : undefined,
     signal: AbortSignal.timeout(20_000),
   });
   const json = await res.json();
-  if (!res.ok) throw new Error(`Stripe: ${json?.error?.message ?? res.status}`);
+  if (!res.ok) throw new (res.status >= 400 && res.status < 500 && res.status !== 409 && res.status !== 429 ? StripeRefused : Error)(`Stripe: ${json?.error?.message ?? res.status}`);
   return json as T;
 }
 
@@ -105,9 +108,15 @@ export const getCheckoutSession = (id: string) => stripe<StripeSession>(`checkou
 
 export const expireCheckoutSession = (id: string) => stripe<StripeSession>(`checkout/sessions/${encodeURIComponent(id)}/expire`);
 
-/** Refunds a payment: all of it, or `amountCents` of it (a customer return). */
-export const refundPayment = (paymentIntent: string, amountCents?: number) =>
-  stripe<{ id: string; status: string }>("refunds", { payment_intent: paymentIntent, ...(amountCents ? { amount: String(amountCents) } : {}) });
+export type StripeRefund = { id: string; status: "pending" | "requires_action" | "succeeded" | "failed" | "canceled"; amount: number; metadata: Record<string, string> };
+
+/** Refunds `amountCents` of a payment to how it was paid. `refundId` is our own id for it; the key makes asking twice the same refund. */
+export const refundPayment = (paymentIntent: string, amountCents: number, refundId: string, key: string) =>
+  stripe<StripeRefund>("refunds", { payment_intent: paymentIntent, amount: String(amountCents), "metadata[order_refund_id]": refundId }, "POST", key);
+
+/** Every refund there has been of a payment. */
+export const listRefunds = async (paymentIntent: string) =>
+  (await stripe<{ data: StripeRefund[] }>(`refunds?payment_intent=${encodeURIComponent(paymentIntent)}&limit=100`, undefined, "GET")).data;
 
 /** Verifies the Stripe-Signature header (HMAC-SHA256 of "timestamp.body", 5-minute tolerance). */
 export function verifyWebhook(body: string, header: string | null) {

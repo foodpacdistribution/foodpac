@@ -4,9 +4,10 @@ import { getDb } from "./db";
 import { getLocale } from "./i18n/server";
 import { salesOrders } from "./db/schema";
 import { markCardPaid } from "./shop";
-import { bindSession, createCheckoutSession, createInlineSession, expireCheckoutSession, getCheckoutSession, refundPayment, stripeEmbedded, stripeEnabled, type StripeSession } from "./stripe";
+import { bindSession, createCheckoutSession, createInlineSession, expireCheckoutSession, getCheckoutSession, stripeEmbedded, stripeEnabled, type StripeSession } from "./stripe";
 import { amountDue } from "./money";
 import { FieldError, UserError } from "./planning";
+import { refundLatePayment } from "./refunds";
 
 /** Return from Stripe: confirm straight away if the payment went through (the webhook may lag or not be set up). Says where the payment stands ("open": not finished). */
 export async function confirmCardReturn(salesOrderId: string, sessionId: string) {
@@ -14,21 +15,12 @@ export async function confirmCardReturn(salesOrderId: string, sessionId: string)
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
   if (!so || so.stripeSessionId !== sessionId || so.paymentStatus === "paid" || !stripeEnabled()) return null;
   const session = await getCheckoutSession(sessionId);
-  if (session.payment_status === "paid" && session.metadata?.sales_order_id === so.id) await markCardPaid(db, so.id);
-  return session.status;
-}
-
-/** Before cancelling a card order: refund it if paid, or close the open checkout so it can't be paid later. */
-export async function refundOrExpire(so: typeof salesOrders.$inferSelect) {
-  if (so.paymentMethod !== "card" || !so.stripeSessionId || !stripeEnabled()) return;
-  const db = await getDb();
-  const session = await getCheckoutSession(so.stripeSessionId);
-  if (session.payment_status === "paid" && session.payment_intent) {
-    await refundPayment(session.payment_intent);
-    await db.update(salesOrders).set({ paymentStatus: "refunded" }).where(eq(salesOrders.id, so.id));
-  } else {
-    await expireCheckoutSession(so.stripeSessionId).catch(() => {});
+  if (session.payment_status === "paid" && session.metadata?.sales_order_id === so.id) {
+    const done = await markCardPaid(db, so.id);
+    // Cancelled as they were paying: the money goes straight back.
+    if (done?.status === "cancelled") await refundLatePayment(db, so.id);
   }
+  return session.status;
 }
 
 /**

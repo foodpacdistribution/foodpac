@@ -15,7 +15,7 @@ import { dateFormat } from "@/lib/i18n/server";
 export const metadata: Metadata = { title: "Customer Returns" };
 
 const VIEWS: Record<string, { label: string; statuses?: CustomerReturnStatus[] }> = {
-  open: { label: "Open", statuses: ["requested", "received"] },
+  open: { label: "Open", statuses: ["asked", "requested", "received"] },
   completed: { label: "Completed", statuses: ["completed"] },
   all: { label: "All" },
 };

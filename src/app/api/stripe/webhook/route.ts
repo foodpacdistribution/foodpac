@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { salesOrders } from "@/lib/db/schema";
+import { refundLatePayment } from "@/lib/refunds";
 import { cancelOrder, markCardPaid } from "@/lib/shop";
 import { verifyWebhook } from "@/lib/stripe";
 
@@ -18,7 +19,11 @@ export async function POST(req: Request) {
   if (!orderId) return Response.json({ ignored: true });
 
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-    if (session.payment_status === "paid") await markCardPaid(db, orderId);
+    if (session.payment_status === "paid") {
+      const so = await markCardPaid(db, orderId);
+      // Cancelled as they were paying: the money goes straight back.
+      if (so?.status === "cancelled") await refundLatePayment(db, orderId);
+    }
   } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
     const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, orderId)).limit(1);
     // Only release the stock if the order never got paid (and is still waiting for it), and only
