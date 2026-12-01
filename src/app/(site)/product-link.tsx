@@ -22,8 +22,8 @@ export function ProductLink({ p, className, children }: { p: Opening; className?
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || !opensWithMotion()) return;
         e.preventDefault();
         const tile = e.currentTarget.closest("[data-product-card]")?.querySelector<HTMLElement>("[data-tile]") ?? null;
-        // Not a "nav" transition: the movement is all in open-motion.
-        openProduct(p.sku, tile, p.hasImage, () => startTransition(() => router.push(href, { transitionTypes: ["open"] })));
+        // Not a "nav" transition: the movement is all in open-motion, which also makes the history entry.
+        openProduct(p.sku, tile, p.hasImage, () => startTransition(() => router.replace(href, { transitionTypes: ["open"] })));
       }}
       className={className}
     >
