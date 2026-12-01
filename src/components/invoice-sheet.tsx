@@ -89,11 +89,11 @@ export function InvoicePaper({
   const th = "py-2 px-1.5 text-[10.5px] font-semibold tracking-wide text-neutral-600 uppercase";
 
   return (
-    <article className="invoice-sheet mx-auto flex w-full max-w-[210mm] flex-col overflow-hidden rounded-2xl border border-leaf-950/10 bg-white text-[12.5px] leading-snug text-neutral-900 shadow-sm sm:min-h-[297mm]">
+    <article className="invoice-sheet invoice-compact mx-auto flex w-full max-w-[210mm] flex-col overflow-hidden rounded-2xl border border-leaf-950/10 bg-white text-[12.5px] leading-snug text-neutral-900 shadow-sm sm:min-h-[297mm]">
       <div className="flex flex-1 flex-col p-6 sm:p-[14mm] sm:pt-[12mm]">
         <header className="keep flex items-start justify-between gap-6">
           {/* Loaded straight away: further down a long print run a lazy logo would never arrive. */}
-          <Logo priority className="mt-3 h-9 shrink-0 sm:h-12" />
+          <Logo priority className="mt-3 h-9 shrink-0 sm:h-12 print:mt-0 print:h-11" />
           <div className="text-right">
             <p className="text-[12px] font-semibold tracking-[0.08em] text-neutral-700 uppercase">{site.legalName}</p>
             <div className="mt-1 text-[10.5px] leading-relaxed text-neutral-500">
@@ -101,7 +101,7 @@ export function InvoicePaper({
               {site.address && <p>{site.address}</p>}
               {contact && <p>{contact}</p>}
             </div>
-            <p className="mt-5 text-[21px] leading-none font-semibold tracking-[0.06em] text-neutral-700 uppercase sm:text-[28px] print:text-[28px]">{title}</p>
+            <p className="mt-5 text-[21px] leading-none font-semibold tracking-[0.06em] text-neutral-700 uppercase sm:text-[28px] print:mt-2 print:text-[20px]">{title}</p>
             {cancelled ? (
               <p className="mt-2 inline-block rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">Cancelled · nothing to pay</p>
             ) : proforma ? (
@@ -114,7 +114,7 @@ export function InvoicePaper({
 
         <section className="keep mt-7">
           <p className="text-[17px] font-semibold">{customer.name}</p>
-          <div className="mt-3 grid gap-x-6 gap-y-4 text-[11.5px] leading-relaxed sm:grid-cols-[1fr_1fr_1.35fr]">
+          <div className="mt-3 grid gap-x-6 gap-y-4 text-[11.5px] print:mt-1 print:leading-snug leading-relaxed sm:grid-cols-[1fr_1fr_1.35fr]">
             <div>
               <p className={label}>Bill to:</p>
               <p className="mt-0.5 text-neutral-700">{customer.address || customer.name}</p>
@@ -129,7 +129,8 @@ export function InvoicePaper({
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
               {facts.map(([k, v]) => (
-                <div key={k} className="contents">
+                // The same on every invoice, so left off on paper.
+                <div key={k} className={k === "Sales order type" || k === "Delivery method" ? "contents print:hidden" : "contents"}>
                   <dt className={label + " leading-[1.6]"}>{k}:</dt>
                   <dd className="text-right tabular-nums">{v}</dd>
                 </div>
@@ -138,7 +139,7 @@ export function InvoicePaper({
           </div>
         </section>
 
-        <div className="mt-7 max-sm:-mx-6 max-sm:overflow-x-auto max-sm:px-6">
+        <div className="invoice-lines mt-7 max-sm:-mx-6 max-sm:overflow-x-auto max-sm:px-6">
           <table className="w-full min-w-[600px] border-collapse sm:table-fixed print:min-w-0 print:table-fixed">
             <colgroup>
               <col className="w-[7mm]" />
@@ -147,7 +148,7 @@ export function InvoicePaper({
               <col className="w-[22mm]" />
               <col className="w-[13mm]" />
               <col className="w-[12mm]" />
-              <col className="w-[19mm]" />
+              <col className="w-[21mm]" />
               <col className="w-[27mm]" />
             </colgroup>
             <thead>
@@ -196,7 +197,7 @@ export function InvoicePaper({
                     <td className="py-2.5 px-1.5 text-center text-neutral-400">–</td>
                     <td className="py-2.5 px-1.5 text-right tabular-nums">
                       {money(taxCents)}
-                      <span className="block text-[10px] text-neutral-500">{it.gst ? "GST(10%)" : "GST Free(0%)"}</span>
+                      <span className="block text-[10px] whitespace-nowrap text-neutral-500">{it.gst ? "GST(10%)" : "GST Free(0%)"}</span>
                     </td>
                     <td className="py-2.5 pr-2 pl-1.5 text-right font-medium tabular-nums">{money(it.lineCents)}</td>
                   </tr>
@@ -213,6 +214,8 @@ export function InvoicePaper({
           </table>
         </div>
 
+        {/* On paper the totals, and the payment details beside them, stay together (see .invoice-end in globals.css). */}
+        <div className="invoice-end flex flex-1 flex-col">
         <div className="keep mt-4 flex justify-end">
           <dl className="w-[88mm] max-w-full text-[12.5px]">
             {totals.map((t) => (
@@ -257,7 +260,7 @@ export function InvoicePaper({
           </section>
         )}
 
-        {/* Bank details at the foot of the first page (mt-auto), on screen and on paper; on a long invoice they follow the totals. */}
+        {/* Bank details: at the foot of the sheet on screen (mt-auto), beside the totals on paper. */}
         <footer className="keep mt-auto pt-10 text-[11.5px] leading-relaxed text-neutral-700">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
@@ -274,10 +277,11 @@ export function InvoicePaper({
               </p>
               {proforma && !cancelled && <p className="mt-1 text-neutral-500">This proforma may change until the order is final. Your tax invoice follows then.</p>}
             </div>
-            <p className="text-[10.5px] text-neutral-400">Thank you for your business</p>
+            <p className="text-[10.5px] text-neutral-400 print:hidden">Thank you for your business</p>
           </div>
-          <p className="mt-6 border-t border-neutral-200 pt-2 text-[10.5px] text-neutral-500">{so.number}</p>
+          <p className="mt-6 border-t border-neutral-200 pt-2 text-[10.5px] text-neutral-500 print:hidden">{so.number}</p>
         </footer>
+        </div>
       </div>
     </article>
   );
