@@ -12,6 +12,8 @@ import {
   numeric,
   pgSequence,
   pgTable,
+  pgView,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -221,7 +223,7 @@ export const users = pgTable("users", {
    */
   extraRoles: text("extra_roles").array().$type<Role[]>().notNull().default(sql`'{}'::text[]`),
   driverId: uuid("driver_id").references(() => drivers.id, { onDelete: "set null" }),
-  /** Customer logins only: the business whose orders they can see. */
+  /** Customer logins only: the business whose orders they can see. More shops of the same owner are in user_shops. */
   customerId: uuid("customer_id").references(() => customers.id, { onDelete: "cascade" }),
   /** Interface language ("en" | "zh"); null = whatever the device last chose. */
   locale: text("locale"),
@@ -1556,6 +1558,28 @@ export const customerCreditTransactions = pgTable(
     check("customer_credit_tx_amount_ck", sql`${t.amount} <> 0`),
   ],
 );
+
+/** An owner's other shops on the same login, besides the one on the login itself (users.customer_id). */
+export const userShops = pgTable(
+  "user_shops",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.customerId] }), index("user_shops_customer_idx").on(t.customerId)],
+);
+
+/**
+ * Every shop each customer login opens: its own and the others. A view (migration 0053) over the two
+ * above; whoever asks "which logins does this shop have" or "which shops does this login open" reads it.
+ */
+export const customerLogins = pgView("customer_logins", {
+  userId: uuid("user_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  /** The login's own shop, rather than one added to it. */
+  home: boolean("home").notNull(),
+}).existing();
 
 /** Numbers (+614…) that asked for no more texts: by replying STOP, the link in a text, or on their profile. Only they can undo it. */
 export const smsOptOuts = pgTable("sms_opt_outs", {

@@ -5,7 +5,10 @@ import { notFound } from "next/navigation";
 import { cx } from "@/components/ui";
 import { requireUser } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { offerOtherShop } from "@/lib/other-shop";
 import { formatAgo } from "@/lib/live-map";
 import { haversine } from "@/lib/geo/routing";
 import { DELIVERY_PLACE_WARN_M, describeDeliveryPlace } from "@/lib/orders";
@@ -24,7 +27,11 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
   const db = await getDb();
   const s = await getSettings(db);
   const o = await getPortalOrder(db, user.customerId, id, s.timezone);
-  if (!o) notFound();
+  if (!o) {
+    const [other] = await db.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, id)).limit(1);
+    offerOtherShop(user, other?.customerId, `/portal/track/${id}`);
+    notFound();
+  }
   const time = (iso: string) => new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   // Straight-line distance from the van to the customer while theirs is the next stop (no map for customers).
   const vanKm = o.van && o.point && !o.stopsBefore ? haversine(o.van, o.point) / 1000 : null;

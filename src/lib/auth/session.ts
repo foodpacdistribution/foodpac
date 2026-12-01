@@ -14,7 +14,14 @@ export type SessionPayload = {
   stamp: string | null;
   /** Signed in with a starting password from the office: only the password page until they choose their own. */
   pwc?: boolean;
+  /** The shop an owner of several is ordering for (checked against their shops on every request). */
+  shop?: string | null;
+  /** Has several shops and hasn't said which yet: only the page to choose, until they do. */
+  pick?: boolean;
 };
+
+/** Where an owner of several shops chooses which one to order for. */
+export const CHOOSE_SHOP = "/choose-shop";
 
 /** Where a login with a starting password goes to choose its own. */
 export const CHOOSE_PASSWORD = "/portal/profile";
@@ -59,7 +66,7 @@ export function afterLogin(role: Role, next: string | null | undefined) {
 }
 
 export async function signSession(payload: SessionPayload & { stamp: string }) {
-  return new SignJWT({ role: payload.role, name: payload.name, driverId: payload.driverId, stamp: payload.stamp, ...(payload.pwc ? { pwc: true } : {}) })
+  return new SignJWT({ role: payload.role, name: payload.name, driverId: payload.driverId, stamp: payload.stamp, ...(payload.pwc ? { pwc: true } : {}), ...(payload.shop ? { shop: payload.shop } : {}), ...(payload.pick ? { pick: true } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
@@ -79,6 +86,8 @@ export async function verifySession(token: string | undefined): Promise<SessionP
       driverId: (payload.driverId as string | null) ?? null,
       stamp: typeof payload.stamp === "string" ? payload.stamp : null,
       pwc: payload.pwc === true,
+      shop: typeof payload.shop === "string" ? payload.shop : null,
+      pick: payload.pick === true,
     };
   } catch {
     return null;

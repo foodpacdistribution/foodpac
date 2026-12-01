@@ -7,7 +7,9 @@ import { AddressInput } from "@/components/address-input";
 import { FormError, KeptForm, SubmitButton, useKeptForm } from "@/components/client-ui";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
+import { SameOwner, useEmailOwner } from "../customers/same-owner";
 import { btn, cx, Field, inputCls } from "@/components/ui";
+import type { ShopLogin } from "@/lib/customer-account";
 import type { PaymentTerms } from "@/lib/db/schema";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 
@@ -23,7 +25,7 @@ export type AccountStart = {
   paymentTerms: PaymentTerms;
   creditLimitCents: number | null;
   /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
-  login: { email: string; name: string; startingPassword: boolean } | null;
+  login: ShopLogin | null;
   /** Products already on their list (price matched, or added by hand). */
   listCount?: number;
 };
@@ -53,6 +55,10 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
   const [credit, setCredit] = useState("");
   const login = start?.login ?? null;
   const shownLoginEmail = loginEmail ?? contactEmail;
+  // The email is already an owner's login: this shop can join it.
+  const emailOwner = useEmailOwner(login ? "" : shownLoginEmail, start?.id ?? null);
+  const [sameOwner, setSameOwner] = useState(false);
+  const attach = !!emailOwner && sameOwner;
   // Whether the code will sign them in once this is saved (see findLogin).
   const codeSignIn = login
     ? !login.startingPassword
@@ -60,7 +66,9 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
       : password.trim()
         ? { ok: true, text: tr("They sign in with this code or their email, and the new password below.") }
         : { ok: false, text: tr("Still on the starting password: the code won't sign them in until they choose their own password, or you set one below.") }
-    : shownLoginEmail.trim()
+    : attach
+      ? { ok: true, text: tr("The owner signs in with this code and their password, straight into this shop.") }
+      : shownLoginEmail.trim()
       ? { ok: true, text: tr("They sign in with this code or their email, and the password below.") }
       : { ok: false, text: tr("Without a login email they can't sign in, with the code or otherwise. Fill it in below for them to order online.") };
   const passwordField = (label: string, hint: string, required: boolean) => (
@@ -130,7 +138,8 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
                 <input name="loginName" autoComplete="off" placeholder={tr("e.g. Amy (owner)")} className={inputCls} />
               </Field>
             </div>
-            {passwordField("Password", "At least 8 characters. You'll see it again at the end to pass on.", !!shownLoginEmail.trim())}
+            {emailOwner && <SameOwner owner={emailOwner} checked={sameOwner} onChange={setSameOwner} />}
+            {!attach && passwordField("Password", "At least 8 characters. You'll see it again at the end to pass on.", !!shownLoginEmail.trim())}
           </>
         )}
         {(login || shownLoginEmail) && (

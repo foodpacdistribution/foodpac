@@ -10,7 +10,7 @@ import Link from "@/components/link";
 import { PrintButton } from "@/components/print-button";
 import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
-import { customers, users } from "@/lib/db/schema";
+import { customerLogins, customers, users } from "@/lib/db/schema";
 import { invoiceImages } from "@/lib/invoices";
 import { leaveBehindRef, popularProducts } from "@/lib/leave-behind";
 import { getSettings } from "@/lib/planning";
@@ -38,7 +38,7 @@ export default async function LeaveBehindPage({ searchParams }: { searchParams: 
     db.select({ name: users.name, email: users.email, phone: users.phone }).from(users).where(eq(users.id, me.id)).limit(1),
     getSettings(db),
     popularProducts(db, 60, store?.storeType ?? null),
-    store ? db.select({ id: users.id }).from(users).where(eq(users.customerId, store.id)).limit(1) : [],
+    store ? db.select({ id: customerLogins.userId }).from(customerLogins).where(eq(customerLogins.customerId, store.id)).limit(1) : [],
   ]);
   // A store that already has a login doesn't need to sign up: the code then just says who left it.
   const forStore = store && storeLogin.length === 0 ? store : null;

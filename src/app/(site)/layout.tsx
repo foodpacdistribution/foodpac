@@ -1,6 +1,7 @@
 import { Clock, Heart, Mail, Phone, ShoppingCart, UserRound } from "lucide-react";
 import { AccountMenu } from "@/components/account-menu";
 import { LanguageSwitch } from "@/components/language-switch";
+import { ShopStrip } from "@/components/shop-strip";
 import Link from "@/components/link";
 import { ViewTransition } from "react";
 import { Logo } from "@/components/brand";
@@ -28,6 +29,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const [user, viewer, settings, counts] = await Promise.all([getCurrentUser(), getCurrentCustomer(), getSettings(db), categoryCounts(db)]);
   const ranges = stockedCategories(counts);
   const site = siteInfo(settings);
+  // Only for an owner of several: everyone else has the one.
+  const shop = user && user.shops.length > 1 ? user.shops.find((s) => s.id === user.customerId) : undefined;
   // What's in the cart, for the badge and the phone's cart bar (count, total, how far from free delivery).
   const lines = viewer ? await getCart(db, viewer.customer) : [];
   const cartCount = lines.reduce((t, l) => t + l.qty, 0);
@@ -88,6 +91,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             ]}
           />
         </nav>
+        {shop && <ShopStrip shop={shop} shops={user!.shops} />}
       </header>
 
 
@@ -177,7 +181,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           </div>
         </div>
       </footer>
-      {viewer && <CartDrawer />}
+      {viewer && <CartDrawer shop={shop?.name} />}
       {viewer && <CartBar count={cartCount} totalCents={q?.totalCents ?? 0} freeGapCents={Math.max(0, freeGap)} freeOverCents={q && settings.deliveryFeeCents > 0 && settings.freeDeliveryOverCents > 0 ? settings.freeDeliveryOverCents : 0} />}
       <SiteAnalytics />
     </div>

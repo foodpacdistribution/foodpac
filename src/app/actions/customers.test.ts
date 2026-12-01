@@ -72,7 +72,7 @@ describe("saveCustomer by sales staff", () => {
     expect(login).toMatchObject({ email: "shop@example.com", name: "Amy", role: "customer" });
 
     // And can remove it again.
-    expect(await removeCustomerLogin(customerId)).toMatchObject({ ok: true });
+    expect(await removeCustomerLogin(customerId, "shop@example.com")).toMatchObject({ ok: true });
     expect(await state.db.select().from(users).where(eq(users.customerId, customerId))).toEqual([]);
   });
 

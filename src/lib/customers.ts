@@ -1,9 +1,10 @@
 import "server-only";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { removeShopLogins } from "./customer-account";
 import { codeTaken } from "./customer-code";
 import { checkCustomerRow, codeKey, isAutoCode, type CustomerImportRow, type CustomerValues, duplicateCustomers, nameKey } from "./customer-import";
 import type { DB } from "./db";
-import { type SalesStage, customerCreditAccounts, customerCreditTransactions, customerReturns, customers, orders, quotes, salesOrders, users } from "./db/schema";
+import { customerLogins, type SalesStage, customerCreditAccounts, customerCreditTransactions, customerReturns, customers, orders, quotes, salesOrders } from "./db/schema";
 import { UserError } from "./planning";
 
 const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
@@ -50,7 +51,7 @@ export async function applyCustomerImport(db: DB, rows: CustomerImportRow[], opt
   });
 
   const existing = await db.select({ id: customers.id, code: customers.code, name: customers.name }).from(customers);
-  const hasLogin = new Set((await db.select({ id: users.customerId }).from(users)).map((u) => u.id));
+  const hasLogin = new Set((await db.select({ id: customerLogins.customerId }).from(customerLogins)).map((u) => u.id));
   const byCode = new Map(existing.map((c) => [codeKey(c.code), c]));
   const byName = new Map<string, (typeof existing)[number]>();
   for (const c of existing) if (!byName.has(nameKey(c.name))) byName.set(nameKey(c.name), c);
@@ -118,6 +119,8 @@ export async function removeCustomer(db: DB, id: string) {
   if (kept) throw new UserError("This customer has returns or store credit history, which is kept for the books. Turn off Active to hide the customer instead.");
   return db.transaction(async (t) => {
     const tx = t as unknown as DB;
+    // A login that opens the owner's other shops too stays (deleting its own shop would take it along).
+    await removeShopLogins(tx, id);
     const gone = await tx.delete(quotes).where(eq(quotes.customerId, id)).returning({ id: quotes.id });
     const [c] = await tx.delete(customers).where(eq(customers.id, id)).returning({ name: customers.name });
     if (!c) throw new UserError("Customer not found.");

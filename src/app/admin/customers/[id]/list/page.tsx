@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { ArrowLeft, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -7,8 +7,9 @@ import Link from "@/components/link";
 import { btn, PageHeader } from "@/components/ui";
 import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { customerList } from "@/lib/customer-list";
+import { loginOf } from "@/lib/customer-account";
 import { getDb } from "@/lib/db";
-import { customerPrices, customers, products, users } from "@/lib/db/schema";
+import { customerPrices, customers, products } from "@/lib/db/schema";
 import { worthOffering } from "@/lib/recommend";
 import { mayServe } from "@/lib/rep-scope";
 import { CustomerListClient } from "./list-client";
@@ -35,7 +36,7 @@ export default async function CustomerListPage({ params }: { params: Promise<{ i
       .orderBy(asc(products.name)),
     db.select({ productId: customerPrices.productId, cents: customerPrices.priceCents }).from(customerPrices).where(eq(customerPrices.customerId, id)),
     worthOffering(db, id, 12),
-    db.select({ email: users.email }).from(users).where(and(eq(users.customerId, id), eq(users.role, "customer"))).limit(1),
+    loginOf(db, id).then((u) => (u ? [{ email: u.email }] : [])),
   ]);
   const ownOf = new Map(own.map((o) => [o.productId, o.cents]));
   const catalogue = all.map((p) => ({ ...p, priceCents: ownOf.get(p.id) ?? p.priceCents }));

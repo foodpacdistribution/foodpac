@@ -7,17 +7,18 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isTheme, THEME_COOKIE } from "@/lib/theme";
 import { attempt } from "@/lib/action";
-import { getCurrentUser, renewSession } from "@/lib/auth/dal";
+import { getCurrentUser, renewSession, shopCount } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp, verifyPassword } from "@/lib/auth/password";
-import { afterLogin, CHOOSE_PASSWORD, homeFor, SESSION_COOKIE, sessionCookieOptions, signResetToken, signSession, verifyResetToken, verifySession } from "@/lib/auth/session";
+import { afterLogin, CHOOSE_PASSWORD, CHOOSE_SHOP, homeFor, SESSION_COOKIE, sessionCookieOptions, signResetToken, signSession, verifyResetToken, verifySession } from "@/lib/auth/session";
 import { findLogin, loginId, loginsByCode } from "@/lib/auth/login-id";
 import { clearAttempts, countAttempt, loginKeys } from "@/lib/auth/throttle";
 import { getDb } from "@/lib/db";
-import { customers, users } from "@/lib/db/schema";
+import { customerLogins, customers, users } from "@/lib/db/schema";
 import { emailEnabled } from "@/lib/email";
 import { passwordReset, passwordResetNoAccount } from "@/lib/notify";
 import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
 import { UserError } from "@/lib/planning";
+import { SHOP_COOKIE } from "@/lib/shop-cookie";
 
 export async function login(_prev: { error?: string } | undefined, form: FormData) {
   // An email, or a customer code.
@@ -34,17 +35,38 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
     return { error: `Too many sign-in attempts. Try again in ${Math.max(1, Math.ceil(waitS / 60))} minutes.` };
   }
 
-  const user = await findLogin(db, id, password);
-  if (!user) return { error: id.includes("@") ? "Incorrect email or password." : "Incorrect customer code or password. If you haven't chosen your own password yet, sign in with your email, or tap “Forgot password?” to get a link." };
+  const found = await findLogin(db, id, password);
+  if (!found) return { error: id.includes("@") ? "Incorrect email or password." : "Incorrect customer code or password. If you haven't chosen your own password yet, sign in with your email, or tap “Forgot password?” to get a link." };
   await clearAttempts(db, [keys[0].key]);
+  const { user, customerId } = found;
+  // A code says which shop; an owner of several who used their email is asked.
+  const pick = user.role === "customer" && !customerId && (await shopCount(user.id)) > 1;
 
-  const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash), pwc: user.mustChangePassword });
+  const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash), pwc: user.mustChangePassword, shop: customerId, pick });
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, sessionCookieOptions);
+  if (customerId) jar.set(SHOP_COOKIE, customerId, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 7 });
   // The account's language wins over whatever this device had.
   if (isLocale(user.locale)) jar.set(LOCALE_COOKIE, user.locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+  const next = afterLogin(user.role, String(form.get("next") ?? ""));
+  if (pick) redirect(next === homeFor(user.role) ? CHOOSE_SHOP : `${CHOOSE_SHOP}?next=${encodeURIComponent(next)}`);
   // A starting password from the office: choosing their own comes first.
-  redirect(user.mustChangePassword ? CHOOSE_PASSWORD : afterLogin(user.role, String(form.get("next") ?? "")));
+  redirect(user.mustChangePassword ? CHOOSE_PASSWORD : next);
+}
+
+/**
+ * Which of their shops an owner is ordering for from now on, on this device. The cart, prices, list,
+ * orders and invoices are all that shop's. Only a shop on their login.
+ */
+export async function chooseShop(shopId: string, next: string) {
+  const me = await getCurrentUser();
+  if (!me) redirect("/login");
+  if (!me.shops.some((s) => s.id === shopId)) redirect(CHOOSE_SHOP);
+  await renewSession(me, me.role, shopId);
+  (await cookies()).set(SHOP_COOKIE, shopId, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 7 });
+  // Pages kept on the device are the other shop's.
+  revalidatePath("/", "layout");
+  redirect(me.mustChangePassword ? CHOOSE_PASSWORD : afterLogin(me.role, next));
 }
 
 /**
@@ -144,7 +166,8 @@ export async function requestPasswordReset(_prev: unknown, form: FormData) {
       [user] = await db
         .select(getTableColumns(users))
         .from(users)
-        .innerJoin(customers, eq(customers.id, users.customerId))
+        .innerJoin(customerLogins, eq(customerLogins.userId, users.id))
+        .innerJoin(customers, eq(customers.id, customerLogins.customerId))
         .where(sql`lower(${customers.email}) = ${id}`)
         .limit(1);
     }
@@ -174,9 +197,8 @@ export async function resetPassword(_prev: unknown, form: FormData) {
       throw new UserError("This link has expired or has already been used. Ask for a new one.");
     }
     await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: false }).where(eq(users.id, user.id));
-    const [c] = user.customerId ? await db.select({ code: customers.code }).from(customers).where(eq(customers.id, user.customerId)).limit(1) : [];
-    const code = c && loginId(c.code);
-    await clearAttempts(db, [`email:${user.email}`, `reset:${user.email}`, ...(code ? [`email:${code}`, `reset:${code}`] : [])]);
+    const shops = await db.select({ code: customers.code }).from(customerLogins).innerJoin(customers, eq(customers.id, customerLogins.customerId)).where(eq(customerLogins.userId, user.id));
+    await clearAttempts(db, [user.email, ...shops.map((c) => loginId(c.code))].flatMap((i) => [`email:${i}`, `reset:${i}`]));
     await renewSession(user, user.role);
     redirect(homeFor(user.role));
   });

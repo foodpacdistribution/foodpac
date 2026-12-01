@@ -10,7 +10,7 @@ import { hashPassword } from "./password";
 
 let db: DB;
 let shop: string;
-const sign = async (id: string, password: string) => (await findLogin(db, loginId(id), password))?.email ?? null;
+const sign = async (id: string, password: string) => (await findLogin(db, loginId(id), password))?.user.email ?? null;
 
 beforeAll(async () => {
   const lite = drizzle(new PGlite(), { schema });

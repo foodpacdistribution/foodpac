@@ -1,13 +1,13 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { attempt } from "@/lib/action";
 import { assertUser, PIPELINE, STAFF } from "@/lib/auth/dal";
 import { loginId } from "@/lib/auth/login-id";
 import { clearAttempts } from "@/lib/auth/throttle";
-import { type BulkLoginResult, createCustomerLogins, setCustomerLogin } from "@/lib/customer-account";
+import { type BulkLoginResult, createCustomerLogins, emailOwner, removeShopLogins, setCustomerLogin } from "@/lib/customer-account";
 import { assertCodeFree, codeOwner, codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
@@ -15,7 +15,7 @@ import { locateCustomersLater } from "@/lib/customer-locations";
 import { type DB, getDb } from "@/lib/db";
 import { accountApproved, accountOpened, customerCodeChanged, loginWelcomes } from "@/lib/notify";
 import { emailEnabled } from "@/lib/email";
-import { customers, type PaymentTerms, users } from "@/lib/db/schema";
+import { customers, type PaymentTerms } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
 import { isSalesStage } from "@/lib/sales-stage";
 import { FieldError, UserError } from "@/lib/planning";
@@ -60,7 +60,9 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
 
     const loginEmail = get("loginEmail").toLowerCase();
     const loginName = get("loginName") || name;
-    const password = get("password");
+    // Added to its owner's login: that password stays, whatever was typed.
+    const attach = form.get("attach") === "on";
+    const password = attach ? "" : get("password");
     if (password && password.length < 8) throw new UserError("Password must be at least 8 characters.");
     // A login is kept by its email; a password on its own would be lost without a word.
     if (password && !loginEmail) throw new FieldError("Enter the login email too: the password can't be saved without it.", "loginEmail");
@@ -77,7 +79,11 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
       // A customer a salesperson adds is theirs to look after.
       else customerId = (await tx.insert(customers).values({ ...values, ...stageFields, ...(sales ? { salesRepId: me.id } : {}) }).returning({ id: customers.id }))[0].id;
 
-      if (loginEmail) loginCreated = (await setCustomerLogin(tx as unknown as DB, customerId!, { email: loginEmail, name: loginName, password })).created;
+      if (loginEmail) {
+        const r = await setCustomerLogin(tx as unknown as DB, customerId!, { email: loginEmail, name: loginName, password, attach, scope: get("loginScope") === "all" ? "all" : get("loginScope") === "own" ? "own" : undefined });
+        // Added to the owner's login is as new to this shop as a login of its own.
+        loginCreated = r.created || r.attached;
+      }
       return customerId!;
     }).catch((err) => codeTaken(err, code));
 
@@ -117,11 +123,20 @@ export async function checkCustomerCode(code: string, customerId: string | null)
   });
 }
 
-export async function removeCustomerLogin(customerId: string) {
+/** While a login email is being typed: whose login it already is (an owner and their shops, or staff), if not this customer's. */
+export async function checkLoginEmail(email: string, customerId: string | null) {
+  return attempt<Awaited<ReturnType<typeof emailOwner>>>(async () => {
+    await assertUser(PIPELINE);
+    return { data: await emailOwner(await getDb(), String(email ?? ""), customerId) };
+  });
+}
+
+/** Takes a login off this customer. An owner's login that opens other shops too keeps those. */
+export async function removeCustomerLogin(customerId: string, email: string) {
   return attempt(async () => {
     await assertUser(PIPELINE);
     const db = await getDb();
-    await db.delete(users).where(and(eq(users.customerId, customerId), eq(users.role, "customer")));
+    await db.transaction((tx) => removeShopLogins(tx as unknown as DB, customerId, email));
     revalidatePath("/admin/customers");
     return { message: "Portal login removed" };
   });

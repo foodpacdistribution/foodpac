@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { CHOOSE_PASSWORD, homeFor, SALES_HOME, salesMayOpen, SESSION_COOKIE, verifySession } from "./lib/auth/session";
+import { CHOOSE_PASSWORD, CHOOSE_SHOP, homeFor, SALES_HOME, salesMayOpen, SESSION_COOKIE, verifySession } from "./lib/auth/session";
 import { hasZhPage, LOCALE_COOKIE, stripZh, URL_LOCALE_HEADER } from "./lib/i18n";
 
 // The public website is open to everyone; only the back office and the driver app need a session.
@@ -24,9 +24,15 @@ export async function proxy(request: NextRequest) {
     res.cookies.set(LOCALE_COOKIE, "zh", { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
     return res;
   }
-  // Still on the starting password the office gave: nothing else (shop and ordering included) until they choose their own.
-  if (pathname !== CHOOSE_PASSWORD && request.cookies.has(SESSION_COOKIE)) {
+  // An owner of several shops says which one first, and someone still on the starting password the
+  // office gave chooses their own: nothing else (shop and ordering included) until then.
+  if (pathname !== CHOOSE_SHOP && pathname !== CHOOSE_PASSWORD && request.cookies.has(SESSION_COOKIE)) {
     const s = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
+    if (s?.pick) {
+      const to = new URL(CHOOSE_SHOP, request.url);
+      if (pathname !== "/" && pathname !== "/login") to.searchParams.set("next", pathname + request.nextUrl.search);
+      return NextResponse.redirect(to);
+    }
     if (s?.pwc) return NextResponse.redirect(new URL(CHOOSE_PASSWORD, request.url));
   }
   if (pathname !== "/login" && !isProtected(pathname)) {

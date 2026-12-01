@@ -19,6 +19,7 @@ const input =
 const METHOD_ICON = { card: CreditCard, bank_transfer: Landmark, invoice: Receipt };
 
 export function CheckoutForm(props: {
+  shop: { id: string; name: string; code: string; several: boolean };
   idempotencyKey: string;
   /** `units`: what a carton line comes to in packs ("16 packet"). */
   lines: {
@@ -64,6 +65,8 @@ export function CheckoutForm(props: {
   return (
     <KeptForm form={form} className="mt-6 grid gap-10 lg:grid-cols-[1fr_380px] lg:gap-14">
       <input type="hidden" name="idempotencyKey" value={props.idempotencyKey} />
+      {/* The shop this page was opened for: switched since in another tab, the order is refused. */}
+      <input type="hidden" name="shop" value={props.shop.id} />
       <div>
         <Section n={1} title={tr("Delivery")}>
           {!editing && (
@@ -264,6 +267,11 @@ export function CheckoutForm(props: {
             </div>
           )}
         </dl>
+        {props.shop.several && (
+          <p className="mt-4 rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-900">
+            {tr("This order is for {shop}.", { shop: `${props.shop.name} (${props.shop.code})` })}
+          </p>
+        )}
         <div className="mt-4">
           <FormError message={state && !state.ok ? state.error : null} />
         </div>
@@ -275,10 +283,10 @@ export function CheckoutForm(props: {
       </aside>
 
       {/* Phones: what's to pay and the button to place the order, always in reach. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      <div className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-xs text-leaf-900/60">{tr(creditCents + props.offerCents > 0 ? "To pay" : "Total incl. GST")}</p>
+            <p className="truncate text-xs text-leaf-900/60">{props.shop.several ? props.shop.name : tr(creditCents + props.offerCents > 0 ? "To pay" : "Total incl. GST")}</p>
             <p className="font-display text-xl font-semibold tabular-nums">{aud(toPayCents)}</p>
           </div>
           <SubmitButton size="lg" disabled={overCredit} pendingText={tr("Placing order…")} className="rounded-lg bg-tomato px-6 hover:bg-tomato-dark">

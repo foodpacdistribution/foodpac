@@ -1,8 +1,9 @@
-import { and, asc, count, eq, max, ne, sql } from "drizzle-orm";
+import { and, asc, count, max, ne, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { PIPELINE, requireUser } from "@/lib/auth/dal";
+import { loginsByShop } from "@/lib/customer-account";
 import { getDb } from "@/lib/db";
-import { customers, orders, salesOrders, users } from "@/lib/db/schema";
+import { customers, orders, salesOrders } from "@/lib/db/schema";
 import { CustomersClient } from "./customers-client";
 import { dueSql } from "@/lib/sale-payments";
 
@@ -15,7 +16,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const db = await getDb();
   const [rows, logins, counts, sales] = await Promise.all([
     db.select().from(customers).orderBy(asc(customers.approved), asc(customers.name)),
-    db.select({ customerId: users.customerId, email: users.email, name: users.name, startingPassword: users.mustChangePassword }).from(users).where(eq(users.role, "customer")),
+    loginsByShop(db),
     db.select({ customerId: orders.customerId, n: count() }).from(orders).groupBy(orders.customerId),
     db
       .select({
@@ -36,7 +37,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       customers={rows.map((c) => ({
         ...c,
         createdAt: undefined,
-        login: logins.find((l) => l.customerId === c.id) ?? null,
+        login: logins.get(c.id) ?? null,
         orderCount: counts.find((x) => x.customerId === c.id)?.n ?? 0,
         spend90Cents: sales.find((x) => x.customerId === c.id)?.spend90 ?? 0,
         unpaidCents: sales.find((x) => x.customerId === c.id)?.unpaid ?? 0,

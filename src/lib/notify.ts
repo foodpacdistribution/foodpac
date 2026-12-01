@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { type DB, getDb } from "./db";
-import { customers, favourites, quoteItems, quotes, salesOrderItems, salesOrders, users } from "./db/schema";
+import { customers, favourites, quoteItems, quotes, salesOrderItems, salesOrders } from "./db/schema";
 import { prettyDate } from "./dates";
 import { asSold } from "./stock-units";
 import { esc, itemTable, layout, mailto, note, officeEmail, rows, sendEmail, sendEmailBatch, sendEmailResult, statementTable } from "./email";
+import { loginOf, shopsOf } from "./customer-account";
 import { accountStatement } from "./invoices";
 import { invoicePdf } from "./invoice-pdf";
 import { reportError } from "./report-error";
@@ -55,8 +56,15 @@ const business = async () => {
 export async function customerEmail(db: DB, customerId: string) {
   const [c] = await db.select({ email: customers.email }).from(customers).where(eq(customers.id, customerId)).limit(1);
   if (c?.email) return c.email;
-  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.customerId, customerId)).limit(1);
-  return u?.email ?? null;
+  return (await loginOf(db, customerId))?.email ?? null;
+}
+
+/** For an owner of several shops, which one an email is about: " · Sushi A (C1001)", for the subject. Empty for everyone else. */
+export async function shopTag(db: DB, customerId: string | null) {
+  const login = customerId ? await loginOf(db, customerId) : undefined;
+  const shops = login ? await shopsOf(db, login.id) : [];
+  const at = shops.length > 1 ? shops.find((s) => s.id === customerId) : undefined;
+  return at ? ` · ${at.name} (${at.code})` : "";
 }
 
 /**
@@ -109,7 +117,7 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
     const bank = so.paymentMethod === "bank_transfer" && so.paymentStatus !== "paid" && s.bankDetails;
     await sendEmail({
       to,
-      subject: `Order ${so.number} confirmed – delivery ${shortDate}`,
+      subject: `Order ${so.number} confirmed – delivery ${shortDate}${await shopTag(db, so.customerId)}`,
       html: layout({
         site: siteInfo(s),
         preview: `${so.number} · delivery ${shortDate} · ${aud(so.totalCents)}`,
@@ -205,13 +213,8 @@ type CodeLogin = { email: string; startingPassword: boolean };
 
 /** The customer's portal login, for telling them how to sign in. */
 async function codeLogin(db: DB, customerId: string): Promise<CodeLogin | undefined> {
-  const [l] = await db
-    .select({ email: users.email, startingPassword: users.mustChangePassword })
-    .from(users)
-    .where(and(eq(users.customerId, customerId), eq(users.role, "customer")))
-    .orderBy(asc(users.createdAt))
-    .limit(1);
-  return l;
+  const l = await loginOf(db, customerId);
+  return l && { email: l.email, startingPassword: l.mustChangePassword };
 }
 
 const codePanel = (code: string, login: CodeLogin | undefined) =>
@@ -300,7 +303,7 @@ export async function accountApproved(customerId: string) {
   const url = list ? `${base}/portal/list` : `${base}/products`;
   await sendEmail({
     to,
-    subject: "Your Foodpac trade account is ready",
+    subject: `Your Foodpac trade account is ready${await shopTag(db, customerId)}`,
     html: layout({
         site: await business(),
       preview: list || "Your prices and online ordering are now open.",
@@ -339,7 +342,7 @@ export async function overdueReminder(db: DB, customerId: string, today: string)
   const bank = s.bankDetails ? note(`<strong>How to pay</strong><br>${esc(s.bankDetails).replace(/\n/g, "<br>")}<br>Please use the invoice number${overdue.length > 1 ? "s" : ""} (<strong>${esc(refs)}</strong>) as the reference.`) : "";
   const r = await sendEmailResult({
     to,
-    subject: `Payment reminder: ${aud(st.overdueCents)} overdue`,
+    subject: `Payment reminder: ${aud(st.overdueCents)} overdue${await shopTag(db, customerId)}`,
     html: layout({
       site,
       preview: `${aud(st.overdueCents)} is past its due date on your account.`,
@@ -568,7 +571,7 @@ ${statementTable(
   const result = await sendEmailResult({
     to,
     ...(pdf ? { attachments: [{ filename: `Invoice ${so.number.replace(/[^\w.-]+/g, "-")}.pdf`, content: pdf }] } : {}),
-    subject: `Tax invoice ${so.number} · ${aud(so.totalCents)}${paid ? " · paid" : ` · due ${due(so.dueDate)}`}`,
+    subject: `Tax invoice ${so.number} · ${aud(so.totalCents)}${paid ? " · paid" : ` · due ${due(so.dueDate)}`}${await shopTag(db, so.customerId)}`,
     html: layout({
       site,
       preview: `${so.number} · ${aud(so.totalCents)}${statement.owingCents ? ` · ${aud(statement.owingCents)} owing on your account` : ""}`,
@@ -637,7 +640,7 @@ export async function sendQuote(db: DB, quoteId: string): Promise<{ sent: true; 
 
   const result = await sendEmailResult({
     to,
-    subject: `Quote ${q.number} from ${site.name} · ${aud(q.totalCents)}`,
+    subject: `Quote ${q.number} from ${site.name} · ${aud(q.totalCents)}${await shopTag(db, q.customerId)}`,
     html: layout({
       site,
       preview: `${q.number} · ${aud(q.totalCents)} · valid until ${valid}`,

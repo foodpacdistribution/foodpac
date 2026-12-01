@@ -130,7 +130,9 @@ export async function openCustomerAccount(_prev: unknown, form: FormData) {
     const startingCreditCents = get("startingCredit") ? parseDollars(get("startingCredit")) : 0;
     if (startingCreditCents === null) throw new UserError("Store credit must be an amount, e.g. 200.");
     const loginEmail = get("loginEmail").toLowerCase();
-    const password = get("password") || null;
+    // Added to its owner's login: that password stays, whatever was in the box.
+    const attach = form.get("attach") === "on";
+    const password = attach ? null : get("password") || null;
     const offCents = get("offerOff") ? parseDollars(get("offerOff")) : null;
     const minCents = get("offerMin") ? parseDollars(get("offerMin")) : null;
     if ((get("offerOff") && offCents === null) || (get("offerMin") && minCents === null)) throw new UserError("The first-order offer must be amounts, e.g. 30 off 200.");
@@ -142,7 +144,7 @@ export async function openCustomerAccount(_prev: unknown, form: FormData) {
       phone: get("phone"),
       email: get("email"),
       address: get("address"),
-      login: loginEmail ? { email: loginEmail, name: get("loginName"), password } : null,
+      login: loginEmail ? { email: loginEmail, name: get("loginName"), password, attach } : null,
       paymentTerms: terms,
       creditLimitCents,
       startingCreditCents,

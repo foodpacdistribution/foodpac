@@ -1,5 +1,7 @@
 import "server-only";
+import { redirect } from "next/navigation";
 import { getCurrentCustomer, getCurrentUser, PIPELINE } from "@/lib/auth/dal";
+import { CHOOSE_SHOP } from "@/lib/auth/session";
 import { type Shopper, STAFF_VIEWER } from "@/lib/shop";
 
 /**
@@ -10,5 +12,7 @@ export async function getShopper(): Promise<{ viewer: Awaited<ReturnType<typeof 
   const viewer = await getCurrentCustomer();
   if (viewer) return { viewer, shopper: viewer.customer };
   const user = await getCurrentUser();
+  // Several shops, and none chosen (one was added to the login, or taken off it, since they signed in).
+  if (user?.mustChooseShop) redirect(CHOOSE_SHOP);
   return { viewer: null, shopper: user && PIPELINE.includes(user.role) ? STAFF_VIEWER : null };
 }

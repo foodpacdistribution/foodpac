@@ -192,7 +192,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               paymentTerms: c.paymentTerms,
               creditLimitCents: c.creditLimitCents,
               salesStage: c.salesStage,
-              login: p.login ? { email: p.login.email, name: p.login.name, startingPassword: p.login.startingPassword } : null,
+              login: p.login ? { email: p.login.email, name: p.login.name, startingPassword: p.login.startingPassword, otherShops: p.login.otherShops, alsoLogins: p.login.alsoLogins } : null,
               orderCount: st.deliveries,
               spend90Cents: st.last90Cents,
               unpaidCents: st.unpaidCents,
@@ -327,6 +327,20 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   <>
                     <span className="break-all">{p.login.email}</span>
                     <span className="block text-xs text-slate-500">{p.login.name}</span>
+                    {p.login.alsoLogins.map((l) => (
+                      <span key={l.email} className="block text-xs break-all text-slate-500">{l.email}</span>
+                    ))}
+                    {p.login.otherShops.length > 0 && (
+                      <span className="mt-1 block text-xs text-slate-500">
+                        <T>{"Same owner’s other shops:"}</T>{" "}
+                        {p.login.otherShops.map((x, i) => (
+                          <span key={x.id}>
+                            {i > 0 && ", "}
+                            <Link href={`/admin/customers/${x.id}`} className="text-blue-700 hover:underline">{`${x.name} (${x.code})`}</Link>
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </>
                 ) : (
                   <span className="text-slate-500"><T>{"None yet"}</T></span>
