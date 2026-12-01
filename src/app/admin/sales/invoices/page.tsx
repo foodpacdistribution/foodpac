@@ -7,7 +7,7 @@ import { Card, EmptyState } from "@/components/ui";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { printIds } from "@/lib/invoice-print";
-import { invoiceImages, invoicesToPrint } from "@/lib/invoices";
+import { invoicesToPrint } from "@/lib/invoices";
 import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { FileText } from "lucide-react";
@@ -37,7 +37,6 @@ export default async function PrintInvoicesPage({ searchParams }: { searchParams
         </EmptyState>
       </Card>
     );
-  const images = await invoiceImages(db, invoices.flatMap((i) => i.items));
   const site = siteInfo(s);
   const cancelled = invoices.filter((i) => i.so.status === "cancelled").length;
   const proforma = invoices.filter((i) => i.so.status !== "cancelled" && i.so.invoiceStatus === "proforma").length;
@@ -67,7 +66,7 @@ export default async function PrintInvoicesPage({ searchParams }: { searchParams
       </div>
       <div className="space-y-6">
         {invoices.map(({ so, customer, items, issued, delivery }) => (
-          <InvoicePaper key={so.id} so={so} customer={customer} items={items} issued={issued} bankDetails={s.bankDetails} site={site} images={images} delivery={delivery} />
+          <InvoicePaper key={so.id} so={so} customer={customer} items={items} issued={issued} bankDetails={s.bankDetails} site={site} delivery={delivery} />
         ))}
       </div>
     </div>

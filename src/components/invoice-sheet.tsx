@@ -43,8 +43,6 @@ type InvoiceProps = {
   issued: string;
   bankDetails: string;
   site: SiteInfo;
-  /** productId → photo URL, for lines whose product has one. */
-  images?: Record<string, string>;
   /** Once delivered: when, who received it, and their signature (already formatted for display). */
   delivery?: { at: string; recipient: string | null; signatureUrl: string | null } | null;
 };
@@ -56,7 +54,7 @@ type InvoiceProps = {
  * quantity, discount, GST and amount) under the sales order it belongs to, the totals, and the
  * bank details at the foot. On screen it's an A4-proportioned sheet; printing (see
  * `.invoice-sheet` in globals.css) gives A4 margins, repeats the column headings on each page and
- * never splits a line or the totals across pages. Each line shows the product photo.
+ * never splits a line or the totals across pages. No product photos: those are on the pick list.
  */
 export function InvoicePaper({
   so,
@@ -65,7 +63,6 @@ export function InvoicePaper({
   issued,
   bankDetails,
   site,
-  images = {},
   delivery = null,
 }: InvoiceProps) {
   const proforma = so.invoiceStatus === "proforma";
@@ -170,26 +167,16 @@ export function InvoicePaper({
                 </td>
               </tr>
               {lines.map(({ it, sold, taxCents }, i) => {
-                const img = it.productId ? images[it.productId] : undefined;
                 const per = sold.units !== null ? sold.units / sold.qty : null;
                 return (
                   <tr key={it.id} className="border-b border-neutral-200 align-top">
                     <td className="py-2.5 pl-2 text-neutral-500 tabular-nums">{i + 1}</td>
                     <td className="py-2.5 px-1.5">
-                      <div className="flex items-start gap-2.5">
-                        {img ? (
-                          // Plain <img>, loaded straight away, so it's there when the page is printed.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={img} alt="" width={36} height={36} loading="eager" className="size-9 shrink-0 rounded bg-white object-contain ring-1 ring-neutral-200" />
-                        ) : null}
-                        <div className="min-w-0">
-                          <p className="font-medium break-words uppercase">{it.name}</p>
-                          <p className="mt-0.5 text-[10.5px] text-neutral-500">
-                            {it.sku}
-                            {it.packSize && ` · ${it.packSize}`}
-                          </p>
-                        </div>
-                      </div>
+                      <p className="font-medium break-words uppercase">{it.name}</p>
+                      <p className="mt-0.5 text-[10.5px] text-neutral-500">
+                        {it.sku}
+                        {it.packSize && ` · ${it.packSize}`}
+                      </p>
                     </td>
                     <td className="py-2.5 px-1.5 text-right tabular-nums">{money(sold.priceCents)}</td>
                     <td className="py-2.5 px-1.5 text-center whitespace-nowrap uppercase">{per !== null ? `CTN [${qty(per)}]` : sold.unit}</td>
