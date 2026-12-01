@@ -47,7 +47,7 @@ export function PosterSlide({
         </div>
       )}
 
-      <div className="relative mx-auto grid h-full min-h-[400px] max-w-6xl items-center gap-12 px-4 pt-12 pb-20 sm:px-6 lg:min-h-[460px] lg:grid-cols-[1.1fr_1fr] lg:pt-14 lg:pb-24">
+      <div className="relative mx-auto grid h-full min-h-[340px] max-w-6xl items-center gap-12 px-4 pt-8 pb-18 sm:min-h-[400px] sm:px-6 sm:pt-12 sm:pb-20 lg:min-h-[460px] lg:grid-cols-[1.1fr_1fr] lg:pt-14 lg:pb-24">
         <div className="hero-copy">
           <p className={cx("text-sm font-medium", tone.accent)}>
             <T>{poster.eyebrow}</T>

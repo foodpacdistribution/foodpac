@@ -9,10 +9,21 @@ import type { CatalogItem } from "@/lib/shop";
 import { AddToCart } from "./add-to-cart";
 import { FavouriteButton } from "./favourite-button";
 import { categoryInfo } from "./content";
-import { T, Tx } from "@/components/i18n";
+import { ProductLink } from "./product-link";
+import { T } from "@/components/i18n";
 
 /** How wide a product card's photo shows: two across on phones, and the shop's column never gets wider than this. */
-const CARD_SIZES = "(min-width: 1280px) 280px, (min-width: 1024px) 480px, 50vw";
+export const CARD_SIZES = "(min-width: 1280px) 280px, (min-width: 1024px) 480px, 50vw";
+
+/** How a photo sits on its tile: the whole product, its white background taking the tile's colour (multiply). */
+export const PHOTO_FIT = "object-contain p-[9%] mix-blend-multiply";
+
+/** The tile at the top of a product's page: edge to edge on a phone, and shorter there without a photo, to leave room for the price. */
+export const PRODUCT_PHOTO = (p: { hasImage: boolean }) => cx(p.hasImage ? "aspect-[5/4]" : "aspect-[5/2]", "sm:aspect-square sm:rounded-2xl");
+
+/** A row of cards: on phones it swipes sideways, each card settling at the edge; a grid on wider screens. */
+export const SHELF =
+  "-mx-4 flex snap-x snap-mandatory scroll-px-4 items-stretch gap-3 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] max-sm:*:w-[41vw] max-sm:*:shrink-0 max-sm:*:snap-start sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-x-4 sm:gap-y-9 sm:overflow-visible sm:px-0 lg:grid-cols-4 lg:gap-x-6";
 
 /**
  * Product photo (optimised and cached for good), or the category icon when there's none.
@@ -27,6 +38,7 @@ export function ProductImage({
   priority,
   eager,
   morph,
+  children,
 }: {
   p: Pick<CatalogItem, "id" | "hasImage" | "category" | "name" | "imageAt">;
   className?: string;
@@ -34,10 +46,13 @@ export function ProductImage({
   priority?: boolean;
   eager?: boolean;
   morph?: boolean;
+  /** Under the photo (see PhotoUnderlay). */
+  children?: React.ReactNode;
 }) {
   const Icon = categoryInfo(p.category).icon;
   const box = (
     <div className={cx("relative grid place-items-center overflow-hidden bg-[#f1ebdf]", className)}>
+      {children}
       {p.hasImage ? (
         // The whole product on the tile, like a catalogue page: a photo's white background takes the
         // tile's colour (multiply), and it eases in a little when the card is pointed at.
@@ -48,7 +63,7 @@ export function ProductImage({
           sizes={sizes}
           priority={priority}
           {...(eager ? { loading: "eager" as const, fetchPriority: "high" as const } : {})}
-          className="object-contain p-[9%] mix-blend-multiply transition-transform duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.045]"
+          className={cx(PHOTO_FIT, "transition-transform duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.045]")}
         />
       ) : (
         // No photo yet: a plain kraft-coloured tile with a small outline of the range, like a gap in a printed catalogue.
@@ -111,40 +126,41 @@ export function CartonPriceLine({ p, className }: { p: Pick<CatalogItem, "carton
 /**
  * A product in a list. In the grid (default) it's a card with the photo on top; inside a
  * ProductGrid switched to "list" it becomes a compact row (small photo on the left), so a
- * customer who knows what they want sees far more at once. A product without a photo gets a
- * shorter tile than one with a photo, so cards aren't mostly empty space.
+ * customer who knows what they want sees far more at once. Every tile in a grid is the same
+ * height, so names and prices line up across it. On phones the card is a white surface, which
+ * keeps two narrow columns apart.
  */
 export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; signedIn: boolean; morph?: boolean; eager?: boolean }) {
-  const href = `/products/${encodeURIComponent(p.sku)}`;
+  const opening = { id: p.id, sku: p.sku, name: p.name, category: p.category, packSize: p.packSize, hasImage: p.hasImage, imageAt: p.imageAt };
   return (
-    <div className="press reveal group relative flex flex-col group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
-      <Link href={href} className="block shrink-0 overflow-hidden rounded-lg group-data-[view=list]/view:w-20 group-data-[view=list]/view:rounded-none sm:group-data-[view=list]/view:w-24">
+    <div className="press reveal group relative flex flex-col max-sm:rounded-xl max-sm:bg-white max-sm:ring-1 max-sm:ring-leaf-950/8 group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
+      <ProductLink p={opening} className="block shrink-0 overflow-hidden rounded-lg max-sm:rounded-b-none max-sm:rounded-t-xl group-data-[view=list]/view:w-20 group-data-[view=list]/view:rounded-none sm:group-data-[view=list]/view:w-24">
         <ProductImage
           p={p}
           morph={morph}
           eager={eager}
-          className={cx(p.hasImage ? "aspect-[5/4]" : "aspect-[2/1]", "group-data-[view=list]/view:aspect-auto group-data-[view=list]/view:h-full group-data-[view=list]/view:min-h-20")}
+          className="aspect-[5/4] group-data-[view=list]/view:aspect-auto group-data-[view=list]/view:h-full group-data-[view=list]/view:min-h-20"
         />
-      </Link>
+      </ProductLink>
       {!p.staffView && <FavouriteButton productId={p.id} sku={p.sku} favourite={p.favourite} signedIn={signedIn} variant="float" className="absolute top-2 right-2 z-10 group-data-[view=list]/view:hidden" />}
-      <div className="flex min-w-0 flex-1 flex-col px-0.5 pt-3 pb-1 group-data-[view=list]/view:px-3 group-data-[view=list]/view:py-2.5 sm:group-data-[view=list]/view:py-3">
-        <Link href={href} className="line-clamp-2 text-sm leading-snug font-medium text-leaf-950 underline-offset-[3px] decoration-leaf-950/30 hover:underline sm:text-[15px]">
+      <div className="flex min-w-0 flex-1 flex-col px-2.5 pt-2.5 pb-2.5 sm:px-0.5 sm:pt-3 sm:pb-1 group-data-[view=list]/view:px-3 group-data-[view=list]/view:py-2.5 sm:group-data-[view=list]/view:py-3">
+        <ProductLink p={opening} className="line-clamp-2 text-sm leading-snug font-medium text-leaf-950 underline-offset-[3px] decoration-leaf-950/30 hover:underline sm:text-[15px]">
           {p.name}
-        </Link>
+        </ProductLink>
         <p className="mt-1 line-clamp-1 text-xs text-leaf-900/55">
           {p.packSize}
           {p.minQty > 1 && (
             <>
-              {" "}
-              <Tx>{`· min ${p.minQty}`}</Tx>
+              {p.packSize && " · "}
+              <T vars={{ n: p.minQty }}>{"min {n}"}</T>
             </>
           )}
-          <span className="hidden font-mono text-[10.5px] text-leaf-900/35 group-data-[view=list]/view:inline">
-            {p.packSize ? " · " : ""}
+          <span className="font-mono text-[10.5px] text-leaf-900/40 group-data-[view=list]/view:inline sm:hidden">
+            {p.packSize || p.minQty > 1 ? " · " : ""}
             {p.sku}
           </span>
         </p>
-        <p className="mt-0.5 font-mono text-[10.5px] tracking-wide text-leaf-900/35 group-data-[view=list]/view:hidden">{p.sku}</p>
+        <p className="mt-0.5 font-mono text-[10.5px] tracking-wide text-leaf-900/35 group-data-[view=list]/view:hidden max-sm:hidden">{p.sku}</p>
         {/* In a list row: the price (with stock under it) on the left, ordering on the right, on one line. */}
         <div className="mt-auto group-data-[view=list]/view:flex group-data-[view=list]/view:items-end group-data-[view=list]/view:gap-3">
           <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1 pt-3 group-data-[view=list]/view:min-w-0 group-data-[view=list]/view:flex-1 group-data-[view=list]/view:flex-col group-data-[view=list]/view:items-start group-data-[view=list]/view:gap-0.5 group-data-[view=list]/view:pt-1.5">

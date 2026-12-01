@@ -15,8 +15,10 @@ import { siteInfo } from "./site-info";
 import { BackToTop } from "./back-to-top";
 import { CartBadge } from "./cart-badge";
 import { CartBar } from "./cart-bar";
+import { CartCount } from "./cart-count";
 import { CartButton, CartDrawer } from "./cart-drawer";
 import { CategoryNav } from "./category-nav";
+import { HeaderTuck } from "./header-tuck";
 import { SearchBox } from "./search-box";
 import { SiteAnalytics } from "./site-analytics";
 import { T } from "@/components/i18n";
@@ -37,7 +39,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     // A column the height of the window: on short pages the content grows and the footer sits at the bottom.
     <div className="shop flex min-h-dvh flex-col bg-cream text-leaf-950">
       {/* On phones the logo row scrolls away and search and categories stay, leaving more of the screen for products. */}
-      <header className="site-header sticky -top-16 z-40 border-b border-leaf-950/15 bg-cream md:top-0">
+      <header className="site-header shop-header sticky -top-16 z-40 border-b border-leaf-950/15 bg-cream md:top-0">
+        <HeaderTuck />
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Foodpac Distribution home">
             <Logo className="h-9 sm:h-11" priority />
@@ -92,7 +95,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           Links carry the "nav" type (components/link.tsx). Anything else (the page refreshing after
           a cart change, a filter) just updates in place: a crossfade there made the page flash. */}
       <ViewTransition update={{ nav: "page-nav", default: "none" }} default="none">
-        <div className="flex-1">{children}</div>
+        <div className="flex-1">
+          <CartCount count={cartCount}>{children}</CartCount>
+        </div>
       </ViewTransition>
 
       <BackToTop />

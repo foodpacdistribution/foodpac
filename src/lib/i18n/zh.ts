@@ -1987,6 +1987,8 @@ export const ZH: Record<string, string> = {
   "Take photo": "拍照",
   "Show more": "显示更多",
   "Showing {n} of {total}": "已显示 {n} / {total}",
+  "That didn't go through. Check your connection and try again.": "操作没有成功，请检查网络后重试。",
+  "Free over {amount}": "满 {amount} 免运费",
   "Show more ({n} more)": "显示更多(还有 {n} 个)",
   "Also works as": "兼任",
   "Roles saved": "职位已保存",

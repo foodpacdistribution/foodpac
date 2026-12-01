@@ -1,10 +1,12 @@
 "use client";
 
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { createContext, use, useOptimistic, useTransition } from "react";
+import { createContext, use, useOptimistic, useState, useTransition } from "react";
 import { setCartQty } from "@/app/actions/shop";
+import { Toast, type ToastMessage } from "@/components/client-ui";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
+import { NO_SIGNAL } from "../no-signal";
 import { SellBy } from "../sell-by";
 
 /** Lets a line's Remove button fold the whole line away at once (called inside its save). */
@@ -59,13 +61,19 @@ export function CartQty({
   const tr = useT();
   const fold = use(Folding);
   const [, start] = useTransition();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [shown, show] = useOptimistic({ qty, byCarton });
   const set = (n: number, carton = shown.byCarton) =>
     start(async () => {
       show({ qty: n, byCarton: carton });
       if (n === 0) fold?.(true);
-      await setCartQty(productId, n, carton);
-      await onChanged?.();
+      try {
+        await setCartQty(productId, n, carton);
+        await onChanged?.();
+      } catch {
+        // No signal: the line goes back to what's saved.
+        setToast({ id: Date.now(), text: NO_SIGNAL, tone: "warn" });
+      }
     });
   const least = shown.byCarton ? 1 : minQty;
   return (
@@ -82,17 +90,20 @@ export function CartQty({
         />
       )}
       <div className="flex h-9 items-center rounded-md border border-leaf-950/15 bg-white">
-        <button type="button" aria-label={tr("Less")} disabled={shown.qty <= least} onClick={() => set(shown.qty - 1)} className="grid size-9 place-items-center disabled:opacity-30">
+        <button type="button" aria-label={tr("Less")} disabled={shown.qty <= least} onClick={() => set(shown.qty - 1)} className="grid size-9 place-items-center rounded-md transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8 disabled:opacity-30">
           <Minus className="size-3.5" />
         </button>
-        <span className="w-8 text-center text-sm font-semibold tabular-nums">{shown.qty}</span>
-        <button type="button" aria-label={tr("More")} onClick={() => set(shown.qty + 1)} className="grid size-9 place-items-center">
+        <span key={shown.qty} className="w-8 animate-tick text-center text-sm font-semibold tabular-nums">
+          {shown.qty}
+        </span>
+        <button type="button" aria-label={tr("More")} onClick={() => set(shown.qty + 1)} className="grid size-9 place-items-center rounded-md transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8">
           <Plus className="size-3.5" />
         </button>
       </div>
       <button type="button" aria-label={tr("Remove")} onClick={() => set(0)} className="grid size-9 place-items-center rounded-md text-leaf-900/40 hover:bg-red-50 hover:text-red-600">
         <Trash2 className="size-4" />
       </button>
+      <Toast float toast={toast} onDone={() => setToast(null)} />
     </div>
   );
 }

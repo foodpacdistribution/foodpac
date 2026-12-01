@@ -10,8 +10,10 @@ import { siteUrl } from "@/lib/site-url";
 import { categoryHref, OG_IMAGE, SITE } from "../../content";
 import { AddToCart } from "../../add-to-cart";
 import { BuyBar } from "./buy-bar";
+import { PhotoUnderlay, ProductHeading } from "./opening-product";
+import { BarCart } from "../../cart-count";
 import { FavouriteButton } from "../../favourite-button";
-import { CartonPriceLine, Price, ProductCard, ProductImage, StockLabel } from "../../shop-ui";
+import { CartonPriceLine, Price, PRODUCT_PHOTO, ProductCard, ProductImage, SHELF, StockLabel } from "../../shop-ui";
 import { cx } from "@/components/ui";
 import { T, Tx } from "@/components/i18n";
 import { getT, languageAlternates, pageUrl } from "@/lib/i18n/server";
@@ -56,7 +58,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
   const self = url(`/products/${encodeURIComponent(p.sku)}`);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-6xl px-4 pt-3 pb-10 sm:px-6 sm:py-8">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -93,29 +95,18 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           <T>{p.category}</T>
         </Link>
       </nav>
-      <div className="mt-4 grid gap-8 lg:mt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
+      <div className="mt-3 grid gap-5 sm:mt-4 sm:gap-8 lg:mt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
         {/* The photo: edge to edge on a phone; on a computer it stays in view beside the details. */}
         <div className="-mx-4 sm:mx-0 lg:sticky lg:top-32 lg:self-start">
-          <ProductImage p={p} morph priority sizes="(min-width: 1024px) 600px, 100vw" className="aspect-[5/4] sm:aspect-square sm:rounded-2xl" />
+          <ProductImage p={p} morph priority sizes="(min-width: 1024px) 600px, 100vw" className={PRODUCT_PHOTO(p)}>
+            <PhotoUnderlay sku={p.sku} />
+          </ProductImage>
         </div>
         <div className="min-w-0 lg:pt-3">
-          <div className="stagger" style={{ "--i": 0 } as React.CSSProperties}>
-            <p className="text-xs font-medium tracking-[0.16em] text-leaf-900/50 uppercase">
-              <T>{p.category}</T>
-            </p>
-            <h1 className="mt-2.5 font-display text-[28px] leading-[1.15] font-semibold tracking-tight text-balance sm:text-[38px]">{p.name}</h1>
-            <p className="mt-3 text-sm text-leaf-900/55">
-              {p.packSize && (
-                <>
-                  {p.packSize}
-                  <span aria-hidden className="mx-2 text-leaf-900/25">·</span>
-                </>
-              )}
-              <span className="font-mono text-[13px]">{p.sku}</span>
-            </p>
-          </div>
+          {/* Not animated in: it's already there from the card that was tapped (see OpeningProduct). */}
+          <ProductHeading p={p} />
 
-          <div id="buy-box" className="stagger mt-8" style={{ "--i": 1 } as React.CSSProperties}>
+          <div id="buy-box" className="stagger mt-5 sm:mt-8" style={{ "--i": 0 } as React.CSSProperties}>
             {p.priceCents !== null ? (
               <div className="flex items-end justify-between gap-4">
                 <div>
@@ -179,7 +170,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           </div>
 
           {p.description.trim() && (
-            <section className="stagger mt-10" style={{ "--i": 2 } as React.CSSProperties}>
+            <section className="stagger mt-8 sm:mt-10" style={{ "--i": 1 } as React.CSSProperties}>
               <h2 className="text-xs font-medium tracking-[0.16em] text-leaf-900/50 uppercase">
                 <T>{"Details"}</T>
               </h2>
@@ -188,7 +179,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           )}
 
           {/* The facts, label over value, only those that are known. */}
-          <dl className="stagger mt-10 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-leaf-950/10 pt-6 text-sm sm:grid-cols-3" style={{ "--i": 3 } as React.CSSProperties}>
+          <dl className="stagger mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-leaf-950/10 pt-6 text-sm sm:mt-10 sm:grid-cols-3" style={{ "--i": 2 } as React.CSSProperties}>
             {p.packSize && <Spec label={<T>{"Pack size"}</T>} value={p.packSize} />}
             <Spec label={<T>{"Sold by"}</T>} value={<T>{p.unit}</T>} />
             {p.minQty > 1 && <Spec label={<T>{"Minimum order"}</T>} value={`${p.minQty}`} />}
@@ -207,11 +198,12 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
       </div>
       <BuyBar watch="buy-box">
         <div className="flex items-center gap-3">
+          {p.priceCents !== null && !p.staffView && <BarCart />}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{p.name}</p>
+            <p className={cx("truncate text-sm font-semibold", p.priceCents !== null && !p.staffView && "max-sm:hidden")}>{p.name}</p>
             {p.priceCents !== null ? (
-              <p className="text-sm text-leaf-900/70">
-                <span className="font-display font-semibold text-leaf-950 tabular-nums">{aud(p.priceCents)}</span> / <T>{p.unit}</T>
+              <p className="text-sm leading-tight text-leaf-900/70">
+                <span className="font-display font-semibold text-leaf-950 tabular-nums max-sm:block max-sm:text-base">{aud(p.priceCents)}</span> / <T>{p.unit}</T>
               </p>
             ) : (
               <StockLabel stock={p.stock} />
@@ -219,7 +211,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           </div>
           {p.staffView ? null : p.priceCents !== null ? (
             <div className="w-52 shrink-0">
-              <AddToCart productId={p.id} minQty={p.minQty} stock={p.stock} packSize={p.packSize} unit={p.unit} />
+              <AddToCart productId={p.id} minQty={p.minQty} stock={p.stock} packSize={p.packSize} unit={p.unit} strong />
             </div>
           ) : !viewer ? (
             <Link href={`/login?next=${encodeURIComponent(`/products/${p.sku}`)}`} className="inline-flex h-10 shrink-0 items-center rounded-md bg-leaf-800 px-4 text-sm font-semibold text-white">
@@ -229,7 +221,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
         </div>
       </BuyBar>
       {related.length > 0 && (
-        <section className="mt-20">
+        <section className="mt-12 sm:mt-20">
           <div className="flex items-baseline justify-between gap-4 border-b border-leaf-950/10 pb-3">
             <h2 className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
               <T>{"More in"}</T> <T>{p.category}</T>
@@ -238,9 +230,9 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
               <T>{"See all"}</T> →
             </Link>
           </div>
-          <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+          <div className={cx("mt-4 sm:mt-6", SHELF)}>
             {related.map((r) => (
-              <ProductCard key={r.id} p={r} signedIn={!!viewer} />
+              <ProductCard key={r.id} p={r} signedIn={!!viewer} morph />
             ))}
           </div>
         </section>

@@ -44,7 +44,7 @@ export function CartBar({ count, totalCents, freeGapCents, freeOverCents }: { co
         inert={!show}
         className={cx(
           // Hidden (not just moved off-screen) once it has slid away, so an empty bar never shows.
-          "fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/15 bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-[translate,visibility] duration-300 ease-out lg:hidden",
+          "cart-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/15 bg-cream pb-[env(safe-area-inset-bottom)] transition-[translate,visibility] duration-300 ease-out lg:hidden",
           show ? "visible translate-y-0" : "invisible translate-y-full",
         )}
       >
@@ -74,7 +74,7 @@ export function CartBar({ count, totalCents, freeGapCents, freeOverCents }: { co
               {freeGapCents > 0 ? ` · ${tr("Add {more} more for free delivery", { more: aud(freeGapCents) })}` : freeOverCents > 0 ? ` · ${tr("Free delivery")}` : ""}
             </span>
           </Link>
-          <Link href="/checkout" className="inline-flex h-11 shrink-0 items-center rounded-md bg-tomato px-5 text-sm font-semibold text-white hover:bg-tomato-dark">
+          <Link href="/checkout" className="inline-flex h-11 shrink-0 items-center rounded-md bg-tomato px-5 text-sm font-semibold text-white transition-[background-color,scale] hover:bg-tomato-dark active:scale-95">
             {tr("Checkout")}
           </Link>
         </div>

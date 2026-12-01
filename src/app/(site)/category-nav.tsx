@@ -74,7 +74,7 @@ export function CategoryNav({ items }: { items: Item[] }) {
   const { active, onClick } = useActive();
   const { nav, mark } = useIndicator(active, "underline");
   return (
-    <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto px-4 py-0.5 text-sm whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
+    <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto overscroll-x-contain px-4 py-0.5 text-sm max-md:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
       {items.map((it) => {
         const on = it.href === active;
         return (

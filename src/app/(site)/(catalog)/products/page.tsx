@@ -1,4 +1,4 @@
-import { Check, Download, PackageSearch } from "lucide-react";
+import { Download, PackageSearch } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { canSeePrices, countCatalog, listCatalog, type Sort, SORTS } from "@/lib/shop";
 import { categoryHref, categoryInfo, SITE } from "../../content";
 import { ProductCard } from "../../shop-ui";
-import { CatalogView, ProductGrid, SortSelect, ViewToggle } from "../../catalog-view";
+import { CatalogView, ProductGrid, ShowMore, SortSelect, StockToggle, ViewToggle } from "../../catalog-view";
 import { type CatalogLayout, VIEW_COOKIE } from "../../catalog-layout";
 import { cookies } from "next/headers";
 import { T } from "@/components/i18n";
@@ -114,19 +114,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               </Link>
             ))}
           </div>
-          <Link
-            href={qs({ stock: inStock ? undefined : "1" })}
-            scroll={false}
-            className={cx(
-              "ml-auto flex h-9 shrink-0 items-center gap-2 rounded-md px-3 whitespace-nowrap transition-colors",
-              inStock ? "bg-leaf-950 font-medium text-white" : "bg-white text-leaf-900/75 ring-1 ring-leaf-950/15 hover:ring-leaf-950/35",
-            )}
-          >
-            <span className={cx("grid size-4 place-items-center rounded-sm border", inStock ? "border-white bg-white text-leaf-950" : "border-leaf-900/35")}>
-              {inStock && <Check className="size-3" strokeWidth={3} />}
-            </span>
-            <T>{"In stock only"}</T>
-          </Link>
+          <StockToggle on={inStock} href={qs({ stock: inStock ? undefined : "1" })} />
           <ViewToggle />
         </div>
         {items.length === 0 ? (
@@ -156,13 +144,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         )}
         {found > items.length && (
           <div className="mt-8 flex flex-col items-center gap-2">
-            <Link
-              href={qs({ show: String(show + BATCH) })}
-              scroll={false}
-              className="inline-flex h-11 items-center rounded-md bg-white px-6 text-sm font-semibold text-leaf-900 ring-1 ring-leaf-950/20 transition-colors hover:bg-leaf-50 hover:ring-leaf-950/35"
-            >
-              <T vars={{ n: found - items.length }}>{"Show more ({n} more)"}</T>
-            </Link>
+            <ShowMore href={qs({ show: String(show + BATCH) })} n={found - items.length} />
             <p className="text-xs text-leaf-900/55">
               <T vars={{ n: items.length, total: found }}>{"Showing {n} of {total}"}</T>
             </p>
