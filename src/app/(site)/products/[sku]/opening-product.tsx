@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { T } from "@/components/i18n";
 import { Bone, ProductSkeleton } from "@/components/shop-skeleton";
 import { productImageUrl } from "@/lib/product-image";
+import { productArrived } from "../../open-motion";
 import { type Opening, peekOpening } from "../../opening";
 import { CARD_SIZES, PHOTO_FIT, PRODUCT_PHOTO, ProductImage } from "../../shop-ui";
 
@@ -17,9 +18,10 @@ import { CARD_SIZES, PHOTO_FIT, PRODUCT_PHOTO, ProductImage } from "../../shop-u
 export function OpeningProduct() {
   const { sku } = useParams<{ sku: string }>();
   const [p] = useState(() => peekOpening(decode(sku)));
+  useLayoutEffect(() => productArrived(decode(sku)), [sku]);
   if (!p) return <ProductSkeleton />;
   return (
-    <div role="status" aria-busy="true" className="mx-auto max-w-6xl px-4 pt-3 pb-10 sm:px-6 sm:py-8">
+    <div role="status" aria-busy="true" className="mx-auto min-h-dvh max-w-6xl px-4 pt-3 pb-10 sm:px-6 sm:py-8">
       <span className="sr-only">Loading…</span>
       <p className="flex min-w-0 items-center gap-2 text-sm text-leaf-900/55">
         <span className="shrink-0">
@@ -74,6 +76,7 @@ export function PhotoUnderlay({ sku }: { sku: string }) {
   const [p] = useState(() => peekOpening(sku));
   const [done, setDone] = useState(false);
   const at = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => productArrived(sku), [sku]);
   useEffect(() => {
     const img = at.current?.parentElement?.querySelector<HTMLImageElement>("img:not([data-underlay])");
     if (!img) return;

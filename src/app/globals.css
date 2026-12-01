@@ -339,11 +339,11 @@ dialog[open]::backdrop {
     animation-timeline: view();
     animation-range: entry 0% entry 60%;
   }
-  /* Phones, where lists are scrolled fast: a smaller move, over sooner, and never quite blank. */
+  /* Not on phones: each card would be a layer of its own for the phone to keep and move, dozens of
+     them while a list is flicked through. */
   @media (max-width: 639px) {
     .reveal {
-      animation-name: reveal-short;
-      animation-range: entry 0% entry 35%;
+      animation: none;
     }
   }
   /* Header gains a soft shadow once the page scrolls (its opacity changes, not the shadow itself,
@@ -360,12 +360,6 @@ dialog[open]::backdrop {
     animation-range: 0 80px;
   }
 }
-@keyframes reveal-short {
-  from {
-    opacity: 0.35;
-    transform: translateY(10px);
-  }
-}
 @keyframes reveal {
   from {
     opacity: 0;
@@ -373,11 +367,34 @@ dialog[open]::backdrop {
   }
 }
 
-/* Pages with their own bar at the bottom (cart, checkout): the back-to-top button sits above it. */
-@media (max-width: 1023px) {
-  :root:has(.page-bar) {
-    --buy-bar: 4.5rem;
-  }
+/* Opening a product on a phone (open-motion): a cover over the list, and the photo in flight. Under
+   the header and the bars, over the page. */
+.open-scrim,
+.open-photo {
+  position: fixed;
+  left: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+.open-scrim {
+  right: 0;
+  bottom: 0;
+  background: var(--color-cream);
+  will-change: opacity;
+}
+.open-photo {
+  z-index: 26;
+  overflow: hidden;
+  background: #f1ebdf;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.open-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 9%;
+  mix-blend-mode: multiply;
 }
 
 /* Phones: the header's search row slides away while scrolling down (HeaderTuck). */
@@ -693,8 +710,10 @@ html[style*="overflow: hidden"] :is(.shop-header, .cart-bar, .buy-bar) {
 .shop .press {
   transition: scale 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.shop .press:active:not(:has(button:active, a:active, input:focus)) {
-  scale: 0.985;
+@media (hover: hover) {
+  .shop .press:active:not(:has(button:active, a:active, input:focus)) {
+    scale: 0.985;
+  }
 }
 
 /* Respect the OS "reduce motion" setting: no movement, things just appear. */

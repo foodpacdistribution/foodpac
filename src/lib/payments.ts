@@ -8,13 +8,14 @@ import { bindSession, createCheckoutSession, createInlineSession, expireCheckout
 import { amountDue } from "./money";
 import { FieldError, UserError } from "./planning";
 
-/** Return from Stripe: confirm straight away if the payment went through (the webhook may lag or not be set up). */
+/** Return from Stripe: confirm straight away if the payment went through (the webhook may lag or not be set up). Says where the payment stands ("open": not finished). */
 export async function confirmCardReturn(salesOrderId: string, sessionId: string) {
   const db = await getDb();
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
-  if (!so || so.stripeSessionId !== sessionId || so.paymentStatus === "paid" || !stripeEnabled()) return;
+  if (!so || so.stripeSessionId !== sessionId || so.paymentStatus === "paid" || !stripeEnabled()) return null;
   const session = await getCheckoutSession(sessionId);
   if (session.payment_status === "paid" && session.metadata?.sales_order_id === so.id) await markCardPaid(db, so.id);
+  return session.status;
 }
 
 /** Before cancelling a card order: refund it if paid, or close the open checkout so it can't be paid later. */

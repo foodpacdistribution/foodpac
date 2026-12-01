@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useBottomBar } from "@/components/bottom-bar";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
@@ -25,15 +26,8 @@ export function CartBar({ count, totalCents, freeGapCents, freeOverCents }: { co
   const show = shown > 0 && !OWN_BAR.test(pathname);
   const spent = freeOverCents > 0 ? Math.min(100, Math.round(((freeOverCents - freeGapCents) / freeOverCents) * 100)) : 100;
 
-  // Lets the back-to-top button sit above the bar.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (show && matchMedia("(max-width: 1023px)").matches) root.style.setProperty("--buy-bar", `${bar.current?.offsetHeight ?? 0}px`);
-    else root.style.removeProperty("--buy-bar");
-    return () => {
-      root.style.removeProperty("--buy-bar");
-    };
-  }, [show]);
+  // The back-to-top button sits above the bar.
+  useBottomBar(bar, show);
 
   return (
     <>
