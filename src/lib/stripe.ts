@@ -4,13 +4,26 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // Stripe Checkout over the REST API (no SDK needed). Card payments are offered only
 // when STRIPE_SECRET_KEY is set; webhooks need STRIPE_WEBHOOK_SECRET.
 
-export const stripeEnabled = () => !!process.env.STRIPE_SECRET_KEY;
+/** Whether a Stripe key moves real money. Keys say so themselves: sk_live_…, sk_test_… (rk_ and pk_ too). */
+export const keyMode = (key: string | undefined): "live" | "test" | null => (/^(sk|rk|pk)_live_/.test(key?.trim() ?? "") ? "live" : /^(sk|rk|pk)_test_/.test(key?.trim() ?? "") ? "test" : null);
+
+/** The site customers order on, as opposed to a preview or a computer. */
+const liveSite = () => process.env.VERCEL_ENV === "production";
+
+/** A Checkout made with test keys: no money moved, whatever it says. Its id says so (cs_test_…). */
+export const isTestPayment = (sessionId: string | null | undefined) => !!sessionId?.startsWith("cs_test_");
+
+/** A payment the live site must not count: nobody was charged. */
+export const notRealMoney = (s: { id: string; livemode?: boolean }) => liveSite() && (s.livemode !== true || isTestPayment(s.id));
+
+/** Online payments are on. On the live site only with live keys: with test keys anyone could "pay" with a made-up card. */
+export const stripeEnabled = () => !!process.env.STRIPE_SECRET_KEY && (!liveSite() || keyMode(process.env.STRIPE_SECRET_KEY) === "live");
 
 /**
  * With the publishable key as well, the card form is shown on our own page (/checkout/pay,
  * Stripe's embedded Checkout) instead of sending the customer off to checkout.stripe.com.
  */
-export const stripeEmbedded = () => stripeEnabled() && !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+export const stripeEmbedded = () => stripeEnabled() && !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY && keyMode(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) === keyMode(process.env.STRIPE_SECRET_KEY);
 
 /** Stripe said no, for a reason that won't change by asking again the same way (not a lost connection). */
 export class StripeRefused extends Error {}
@@ -40,6 +53,9 @@ export type StripeSession = {
   payment_intent: string | null;
   metadata: Record<string, string>;
   amount_total: number | null;
+  currency?: string | null;
+  /** False for a payment made with test keys. */
+  livemode?: boolean;
 };
 
 /** One Checkout line for the whole order (the itemised breakdown lives on our invoice), so Stripe charges exactly our total. */
@@ -117,6 +133,32 @@ export const refundPayment = (paymentIntent: string, amountCents: number, refund
 /** Every refund there has been of a payment. */
 export const listRefunds = async (paymentIntent: string) =>
   (await stripe<{ data: StripeRefund[] }>(`refunds?payment_intent=${encodeURIComponent(paymentIntent)}&limit=100`, undefined, "GET")).data;
+
+export type StripeCheck = { mode: "live" | "test" | "unknown" | "off"; taking: boolean; problems: string[]; account: { charges: boolean; payouts: boolean } | null };
+
+/** Whether payments are real, for Settings: the keys' own words, and Stripe's about the account. */
+export async function checkStripe(): Promise<StripeCheck> {
+  const secret = process.env.STRIPE_SECRET_KEY;
+  const pub = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+  if (!secret) return { mode: "off", taking: false, problems: [], account: null };
+  const mode = keyMode(secret);
+  const problems: string[] = [];
+  if (mode !== "live") problems.push(liveSite() ? "STRIPE_SECRET_KEY isn't a live key, so online payments are switched off here: nobody would really be charged. Put in the live key (sk_live_…)." : "These are test keys: nobody is really charged.");
+  if (!pub) problems.push("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY isn't set, so customers pay on Stripe's page instead of in the checkout.");
+  else if (keyMode(pub) !== mode) problems.push("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY isn't the same kind (live or test) as STRIPE_SECRET_KEY, so customers pay on Stripe's page instead of in the checkout.");
+  if (!process.env.STRIPE_WEBHOOK_SECRET) problems.push("STRIPE_WEBHOOK_SECRET isn't set: orders whose customer closes the page while paying won't be marked paid, and unpaid ones won't be released.");
+  let account: StripeCheck["account"] = null;
+  try {
+    const a = await stripe<{ charges_enabled?: boolean; payouts_enabled?: boolean }>("account", undefined, "GET");
+    if (typeof a.charges_enabled === "boolean") account = { charges: a.charges_enabled, payouts: !!a.payouts_enabled };
+    if (account && !account.charges) problems.push("Stripe isn't letting this account take payments yet. Finish setting it up in Stripe.");
+    if (account?.charges && !account.payouts) problems.push("Stripe isn't paying out to your bank yet. Check the bank account in Stripe.");
+  } catch (err) {
+    // A restricted key can't read the account; a wrong one can't do anything.
+    if (/api key/i.test((err as Error).message)) problems.push("Stripe doesn't accept STRIPE_SECRET_KEY.");
+  }
+  return { mode: mode ?? "unknown", taking: stripeEnabled(), problems, account };
+}
 
 /** Verifies the Stripe-Signature header (HMAC-SHA256 of "timestamp.body", 5-minute tolerance). */
 export function verifyWebhook(body: string, header: string | null) {
