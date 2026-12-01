@@ -3,8 +3,12 @@
 // graphics chip runs it by itself: it starts with the tap and keeps going however busy the page is.
 // (A browser view transition has to freeze the screen and photograph a long list first.)
 
+import { dropKept, isIOS, showKept, tuckAtOnce } from "./kept-page";
+
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 const FLIGHT_MS = 380;
+/** How long the cover takes to hide the list. */
+const COVER_MS = 120;
 /** The page isn't here after this long: stop covering it. */
 const GIVE_UP_MS = 6000;
 
@@ -37,8 +41,6 @@ export function notePage(pathname: string) {
 
 /** The list this product was opened from, when that's the page before this one. */
 export const cameFrom = (path: string) => !!origin && origin.path.split("?")[0] === path;
-
-const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 /** Phones and tablets held upright, unless movement is turned down. */
 export const opensWithMotion = () => matchMedia("(max-width: 639px)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches && "animate" in Element.prototype;
@@ -84,7 +86,7 @@ export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boo
     document.body.append(scrim, clone);
     landed = clone.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0) scale(${s})` }, { transform: "none" }], { duration: FLIGHT_MS, easing: EASE, fill: "both" }).finished.catch(() => {});
   } else document.body.append(scrim);
-  scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out", fill: "both" });
+  const covered = scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: COVER_MS, easing: "ease-out", fill: "both" }).finished.catch(() => {});
 
   let arrive = () => {};
   const arrived = new Promise<void>((r) => (arrive = r));
@@ -114,8 +116,19 @@ export function openProduct(sku: string, tile: HTMLElement | null, hasImage: boo
     );
   });
 
-  // The first frame goes out before the page starts being built.
-  requestAnimationFrame(() => setTimeout(go, 0));
+  // Once the list is out of sight: the new page is drawn before it's scrolled to its top, and
+  // through a half-open cover that showed as a flash of the footer. (A frame more, for the cover.)
+  let gone = false;
+  const open = () => {
+    if (gone) return;
+    gone = true;
+    removeEventListener("popstate", stop);
+    requestAnimationFrame(() => setTimeout(go, 0));
+  };
+  const stop = () => (gone = true);
+  addEventListener("popstate", stop, { once: true });
+  void covered.then(open);
+  setTimeout(open, COVER_MS * 3);
 }
 
 /** The picture in a tile, ready to fly. */
@@ -245,20 +258,13 @@ export function backToList(path: string) {
   return true;
 }
 
-/** The header as the list was left (see HeaderTuck), without sliding there. */
-function tuckAtOnce() {
-  const header = document.querySelector<HTMLElement>(".shop-header");
-  if (!header) return;
-  header.style.transition = "none";
-  header.dataset.tucked = "";
-  setTimeout(() => (header.style.transition = ""), 400);
-}
-
 /** Watches the browser's own back. Before the page changes (it's the first to hear), so the product's photo is still there. */
 export function watchBack() {
   const on = (e: PopStateEvent) => {
     popped = true;
     if (origin && here() === origin.path && origin.tucked) tuckAtOnce();
+    if (returning) dropKept();
+    else showKept();
     // The phone slides the page back itself (a swipe; on iPhones nearly always, and not all say so):
     // anything more would show the product again for a moment.
     if (returning || isIOS() || (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition) return;

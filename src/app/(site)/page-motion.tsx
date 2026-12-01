@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, ViewTransition } from "react";
+import { watchLinks } from "./kept-page";
 import { arrivesStill, notePage, watchBack } from "./open-motion";
 
 const phone = {
@@ -26,13 +27,14 @@ export function PageMotion({ className, children }: { className?: string; childr
   const box = useRef<HTMLDivElement>(null);
   const shown = useRef(pathname);
   useEffect(watchBack, []);
+  useEffect(watchLinks, []);
   useLayoutEffect(() => {
     notePage(pathname);
     if (shown.current === pathname) return;
     shown.current = pathname;
     if (arrivesStill() || !matchMedia("(max-width: 639px)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // Opacity alone: a transform would hold the page's own fixed bars inside it.
-    const a = box.current?.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    const a = box.current?.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
     return () => a?.cancel();
   }, [pathname]);
   return (

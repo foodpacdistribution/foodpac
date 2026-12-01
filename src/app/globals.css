@@ -393,6 +393,32 @@ dialog[open]::backdrop {
 html[data-photo-flying] .product-photo {
   visibility: hidden;
 }
+/* Blank for a moment, or pulled past its end, the shop is its own colour. */
+html:has(.shop),
+html:has(.shop) body {
+  background: var(--color-cream);
+}
+/* What was on the screen of the page before (kept-page), header and bars included: see-through until
+   they go back. Not hidden or underneath: Safari would only paint it when it's shown, blank at first. */
+.kept-page {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  background: var(--color-cream);
+  opacity: 0.001;
+  will-change: opacity;
+}
+.kept-page[data-up] {
+  opacity: 1;
+}
+.kept-page * {
+  animation: none !important;
+  transition: none !important;
+  view-transition-name: none !important;
+}
 /* Going back, the cover is a still copy of the product's page. */
 .open-scrim * {
   animation: none !important;
