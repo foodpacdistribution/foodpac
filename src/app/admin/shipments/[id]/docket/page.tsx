@@ -12,6 +12,7 @@ import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { drivers, orders, plans, routes, routeStops, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { shownAddress } from "@/lib/geo/geocode";
+import { pickRows } from "@/lib/pick-list";
 import { depotFor, getDepots, getSettings } from "@/lib/planning";
 import { formatClock, formatKm, formatMinutesClock } from "@/lib/time";
 import { T, Tx } from "@/components/i18n";
@@ -122,9 +123,20 @@ export default async function DocketPage({ params }: { params: Promise<{ id: str
                   <td className="py-2.5 pr-3">
                     {lines.length ? (
                       <ul className="space-y-0.5">
-                        {lines.map(({ item }) => (
-                          <li key={item.id}>
-                            <span className="font-semibold">{item.qty}×</span> {item.name} <span className="text-[11px] text-slate-500">({item.sku})</span>
+                        {/* Counted as on the pick list: the way it was bought, without what's still waiting for stock. */}
+                        {pickRows(lines.map((x) => x.item)).map((r) => (
+                          <li key={`${r.sku} ${r.unit}`}>
+                            {r.qty > 0 && (
+                              <span className="font-semibold">
+                                {r.qty} <Tx>{r.unit}</Tx> ·{" "}
+                              </span>
+                            )}
+                            {r.name} <span className="text-[11px] text-slate-500">({r.sku})</span>
+                            {r.waiting > 0 && (
+                              <span className="block text-[11px] font-medium text-red-600">
+                                {r.waiting} <Tx>{r.unit}</Tx> <T>{"waiting for stock"}</T>
+                              </span>
+                            )}
                           </li>
                         ))}
                       </ul>

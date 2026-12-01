@@ -1810,6 +1810,7 @@ export const ZH: Record<string, string> = {
   "Pages": "分页",
   "{from}–{to} of {n} orders": "第 {from}–{to} 个，共 {n} 个订单",
   "Print invoices ({n})": "打印发票 ({n})",
+  "Download pick lists ({n})": "下载拣货单 ({n})",
   "Up to {n} invoices at a time": "一次最多打印 {n} 张发票",
   "These orders have no invoice here": "这些订单在本系统没有发票",
   "No invoices to print": "没有可打印的发票",

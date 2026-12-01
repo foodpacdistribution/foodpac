@@ -6,6 +6,7 @@ import { deliveryEvents, deliveryProofs, orders, plans, products, routes, routeS
 import { customerEmailsOn } from "@/lib/delivery-emails";
 import { unconfirmedStops } from "@/lib/driver-stops";
 import { goodsPhotoUrls } from "@/lib/goods-photos";
+import { pickRows } from "@/lib/pick-list";
 import { productImageUrl } from "@/lib/product-image";
 import { depotFor, getDepots, getPlanView, getSettings } from "@/lib/planning";
 import { nowSecondsIn, todayIn } from "@/lib/time";
@@ -78,17 +79,21 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
   const items: Record<string, StopItem[]> = {};
   for (const { orderId, item } of lines) {
     if (!orderId) continue;
-    // Like the pick list: what's still waiting for stock isn't on the van.
-    (items[orderId] ??= []).push({
-      id: item.id,
-      sku: item.sku,
-      name: item.name,
-      packSize: item.packSize,
-      unit: item.unit,
-      qty: item.qty - item.backorderQty,
-      waiting: item.backorderQty,
-      image: item.productId ? productPic.get(item.productId) : undefined,
-    });
+    // Like the pick list: counted the way it was bought, and what's still waiting for stock isn't on the van.
+    pickRows([item]).forEach((r, i) =>
+      (items[orderId] ??= []).push({
+        // Ticks are kept by id; a line only splits in two when part of a carton is waiting.
+        id: i ? `${item.id}:${i}` : item.id,
+        sku: r.sku,
+        name: r.name,
+        packSize: "",
+        unit: r.unit,
+        qty: r.qty,
+        waiting: r.waiting,
+        counted: true,
+        image: r.productId ? productPic.get(r.productId) : undefined,
+      }),
+    );
   }
   // Orders without a shop or staff order: the goods listed on their invoice. Ticks are kept by
   // id, so each line's id is the order's plus its place on the invoice.

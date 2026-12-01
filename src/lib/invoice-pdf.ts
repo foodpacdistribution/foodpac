@@ -25,7 +25,8 @@ type InvoiceData = {
 };
 
 let files: Promise<{ regular: Buffer; bold: Buffer; logo: Buffer }> | null = null;
-function assets() {
+/** The fonts and logo, read once (also used by lib/pick-list-pdf). */
+export function pdfAssets() {
   files ??= Promise.all([
     readFile(path.join(process.cwd(), "assets/fonts/NotoSansSC-Regular.ttf")),
     readFile(path.join(process.cwd(), "assets/fonts/NotoSansSC-SemiBold.ttf")),
@@ -57,7 +58,7 @@ const COLS = [
 ] as const;
 
 export async function invoicePdf({ so, customer, items, issued, bankDetails, site }: InvoiceData): Promise<Buffer> {
-  const { regular, bold, logo } = await assets();
+  const { regular, bold, logo } = await pdfAssets();
   const doc = new PDFDocument({ size: "A4", margin: M, bufferPages: true, info: { Title: `Invoice ${so.number}`, Author: site.legalName } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
