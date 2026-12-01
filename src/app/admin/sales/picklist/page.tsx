@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
-import { PrintButton } from "@/components/print-button";
+import { PrintAllButton } from "@/components/print-invoices";
 import { btn, Card } from "@/components/ui";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
@@ -8,13 +8,15 @@ import { getDb } from "@/lib/db";
 import { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
-import { cartonSize, formatCartons } from "@/lib/stock-units";
+import { invoiceImages } from "@/lib/invoices";
+import { pickRows } from "@/lib/pick-list";
 import { T, Tx } from "@/components/i18n";
 
 export const metadata: Metadata = { title: "Pick list" };
 
 /**
- * Warehouse pick list: totals per product (pick once), then each order's lines (pack per customer).
+ * Warehouse pick list: one list of what to take off the shelf, with photos, counted the way it was
+ * bought (see pickRows). Each customer's share is on their invoice.
  * Chosen orders (?ids=), one delivery day (?date=), or by default everything not yet packed from
  * today on, since goods are usually picked the day before they go out.
  */
@@ -39,100 +41,92 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
   const items = so.length
     ? await db.select().from(salesOrderItems).where(inArray(salesOrderItems.salesOrderId, so.map((r) => r.so.id))).orderBy(asc(salesOrderItems.sku))
     : [];
-  // Only what's on the shelf can be picked; units still waiting for stock are shown separately.
-  const totals = new Map<string, { sku: string; name: string; packSize: string; unit: string; per: number | null; qty: number; waiting: number }>();
-  for (const it of items) {
-    const t = totals.get(it.sku) ?? { sku: it.sku, name: it.name, packSize: it.packSize, unit: it.unit, per: cartonSize(it.packSize, it.unit), qty: 0, waiting: 0 };
-    t.qty += it.qty - it.backorderQty;
-    t.waiting += it.backorderQty;
-    totals.set(it.sku, t);
-  }
+  const rows = pickRows(items);
+  const images = await invoiceImages(db, rows);
+  const one = so.length === 1 ? so[0] : null;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight"><T>{"Pick list"}</T></h1>
-          <p className="text-sm text-slate-500">
-            <T vars={{ n: so.length }}>{so.length === 1 ? "{n} confirmed order" : "{n} confirmed orders"}</T>
-            {!ids.length && (date ? <> · <T>{"delivery"}</T> <Tx>{prettyDate(date)}</Tx></> : <> · <T>{"still to pick, from today on"}</T></>)}
-          </p>
+          {one ? (
+            <>
+              <p className="mt-1 text-base font-semibold">
+                {one.so.number} · {one.customer}
+              </p>
+              <p className="text-sm text-slate-500">
+                <Tx>{prettyDate(one.so.deliveryDate)}</Tx> · {one.so.address}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-slate-500">
+                <T vars={{ n: so.length }}>{"{n} confirmed orders"}</T>
+                {!ids.length && (date ? <> · <T>{"delivery"}</T> <Tx>{prettyDate(date)}</Tx></> : <> · <T>{"still to pick, from today on"}</T></>)}
+              </p>
+              {so.length > 0 && <p className="mt-1 text-xs text-slate-500">{so.map((r) => `${r.so.number} ${r.customer}`).join(" · ")}</p>}
+            </>
+          )}
         </div>
-        <PrintButton className={btn("primary", "md", "no-print")} />
+        <PrintAllButton auto={false} className={btn("primary", "md", "no-print")} label="Print" />
       </div>
-      <Card className="overflow-hidden">
+      <Card className="pick-list overflow-hidden">
         <table className="w-full text-sm">
           <thead className="border-b border-line bg-slate-50 text-left text-xs text-slate-500">
             <tr>
-              <th className="w-10 px-4 py-2" />
-              <th className="px-2 py-2 font-medium"><T>{"SKU"}</T></th>
+              <th className="w-8 py-2 pr-1 pl-3 sm:w-10 sm:px-4" />
+              <th className="w-14 px-2 py-2" />
+              <th className="px-2 py-2 font-medium max-sm:hidden print:table-cell"><T>{"SKU"}</T></th>
               <th className="px-2 py-2 font-medium"><T>{"Product"}</T></th>
-              <th className="px-4 py-2 text-right font-medium"><T>{"Total to pick"}</T></th>
+              <th className="py-2 pr-3 pl-1 text-right sm:px-4 font-medium whitespace-nowrap"><T>{"Total to pick"}</T></th>
             </tr>
           </thead>
           <tbody>
-            {[...totals.values()].map((t) => (
-              <tr key={t.sku} className="border-b border-line last:border-0">
-                <td className="px-4 py-2">
-                  <span className="inline-block size-4 rounded border border-slate-400" />
-                </td>
-                <td className="px-2 py-2 font-mono text-xs">{t.sku}</td>
-                <td className="px-2 py-2">
-                  {t.name} <span className="text-xs text-slate-500">· {t.packSize}</span>
-                </td>
-                <td className="px-4 py-2 text-right font-semibold tabular-nums">
-                  {t.qty} <Tx>{t.unit}</Tx>
-                  {/* Packs that make up whole cartons are picked as cartons. */}
-                  {t.per && t.qty >= t.per && <span className="block text-xs font-normal text-slate-500">= {formatCartons(t.qty, t.per)}</span>}
-                  {t.waiting > 0 && (
-                    <span className="block text-xs font-medium text-red-600">
-                      <T vars={{ n: t.waiting }}>{"{n} waiting for stock"}</T>
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {!totals.size && (
+            {rows.map((r) => {
+              const img = r.productId ? images[r.productId] : undefined;
+              return (
+                <tr key={`${r.sku} ${r.unit}`} className="break-inside-avoid border-b border-line last:border-0">
+                  <td className="py-1.5 pr-1 pl-3 sm:px-4">
+                    <span className="block size-4 rounded border border-slate-400" />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    {img && (
+                      // Plain <img>, loaded straight away, so it's there when the page is printed.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={img} alt="" width={48} height={48} loading="eager" className="size-12 max-w-none rounded bg-white object-contain ring-1 ring-slate-200 print:size-10" />
+                    )}
+                  </td>
+                  <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap max-sm:hidden print:table-cell">{r.sku}</td>
+                  <td className="px-2 py-1.5">
+                    {r.name}
+                    {/* No room for a column of its own on a phone. */}
+                    <span className="block font-mono text-xs break-all text-slate-500 sm:hidden print:hidden">{r.sku}</span>
+                  </td>
+                  <td className="py-1.5 pr-3 pl-1 text-right sm:px-4 text-base font-semibold whitespace-nowrap tabular-nums">
+                    {r.qty > 0 && (
+                      <>
+                        {r.qty} <Tx>{r.unit}</Tx>
+                      </>
+                    )}
+                    {r.waiting > 0 && (
+                      <span className="block text-xs font-medium text-red-600 max-sm:whitespace-normal print:whitespace-nowrap">
+                        {r.waiting} <Tx>{r.unit}</Tx> <T>{"waiting for stock"}</T>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {!rows.length && (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
                   <T>{"Nothing to pick."}</T></td>
               </tr>
             )}
           </tbody>
         </table>
       </Card>
-      <div className="grid gap-4 md:grid-cols-2 print:grid-cols-2">
-        {so.map(({ so: o, customer }) => (
-          <Card key={o.id} className="break-inside-avoid p-4">
-            <p className="font-semibold">
-              {o.number} · {customer}
-            </p>
-            <p className="text-xs text-slate-500">
-              {<Tx>{prettyDate(o.deliveryDate)}</Tx>} · {o.address}
-            </p>
-            <ul className="mt-2 space-y-1 text-sm">
-              {items
-                .filter((i) => i.salesOrderId === o.id)
-                .map((i) => (
-                  <li key={i.id} className="flex justify-between gap-3">
-                    <span>
-                      <span className="mr-2 inline-block size-3 rounded-sm border border-slate-400 align-middle" />
-                      {i.name}
-                    </span>
-                    <span className="text-right font-medium tabular-nums">
-                      {i.qty - i.backorderQty} <Tx>{i.unit}</Tx>
-                      {i.backorderQty > 0 && (
-                        <span className="block text-xs text-red-600">
-                          <T vars={{ n: i.backorderQty }}>{"{n} waiting for stock"}</T>
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-            </ul>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 }

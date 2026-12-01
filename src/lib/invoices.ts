@@ -82,7 +82,7 @@ export async function accountStatement(db: DB, customerId: string, today: string
   };
 }
 
-/** Photo URLs for the invoice lines whose product has a photo (productId → URL). */
+/** Photo URLs for the lines (quotes, pick lists…) whose product has a photo (productId → URL). */
 export async function invoiceImages(db: DB, items: { productId: string | null }[]) {
   const ids = [...new Set(items.map((i) => i.productId).filter((x): x is string => !!x))];
   if (!ids.length) return {};

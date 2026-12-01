@@ -32,9 +32,9 @@ export function PrintInvoicesLink({ by, ids }: { by: "ids" | "deliveries"; ids: 
   );
 }
 
-/** Waits until every photo and signature on the page has loaded (or failed), 20 s at most. */
+/** Waits until every logo, photo and signature on the sheets has loaded (or failed), 20 s at most. */
 async function imagesReady() {
-  const images = [...document.querySelectorAll<HTMLImageElement>(".invoice-sheet img")];
+  const images = [...document.querySelectorAll<HTMLImageElement>(".invoice-sheet img, .pick-list img")];
   // A lazy image far down the page wouldn't start loading until scrolled to.
   for (const img of images) img.loading = "eager";
   const loaded = images.map((img) =>
@@ -49,7 +49,15 @@ async function imagesReady() {
 }
 
 /** Prints the page once its images are in, so none come out blank; with `auto`, straight away once. */
-export function PrintAllButton({ auto }: { auto: boolean }) {
+export function PrintAllButton({
+  auto,
+  label = "Print / save PDF",
+  className = "inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-leaf-700 px-4 text-sm font-semibold text-white disabled:opacity-60",
+}: {
+  auto: boolean;
+  label?: string;
+  className?: string;
+}) {
   const tr = useT();
   const [waiting, setWaiting] = useState(false);
   const printed = useRef(false);
@@ -70,8 +78,8 @@ export function PrintAllButton({ auto }: { auto: boolean }) {
     return () => clearTimeout(t);
   }, [auto, print]);
   return (
-    <button type="button" disabled={waiting} onClick={print} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-leaf-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
-      {waiting ? <Spinner /> : <Printer className="size-4" />} {tr("Print / save PDF")}
+    <button type="button" disabled={waiting} onClick={print} className={className}>
+      {waiting ? <Spinner /> : <Printer className="size-4" />} {tr(label)}
     </button>
   );
 }

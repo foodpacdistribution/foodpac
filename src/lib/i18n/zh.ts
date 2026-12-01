@@ -2489,6 +2489,7 @@ export const ZH: Record<string, string> = {
   "Add at least one product.": "请至少添加一个商品。",
   "Prices must be $0 or more.": "价格不能小于 $0。",
   "· entered by {name}": "· 由 {name} 录入",
+  "waiting for stock": "缺货待补",
   "{n} waiting for stock": "{n} 件缺货待补",
   "Edit order": "修改订单",
   "Waiting for stock": "缺货待补",

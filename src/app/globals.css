@@ -880,10 +880,6 @@ html[style*="overflow: hidden"] :is(.shop-header, .cart-bar, .buy-bar) {
     font-size: 8.25pt;
     line-height: 1.2;
   }
-  .invoice-compact td img {
-    width: 7mm;
-    height: 7mm;
-  }
   .invoice-compact .invoice-end {
     display: grid;
     grid-template-columns: 1fr 88mm;
