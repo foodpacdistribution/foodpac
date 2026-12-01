@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useBottomBar } from "@/components/bottom-bar";
 import { cx } from "@/components/ui";
 
 /**
@@ -17,17 +18,8 @@ export function BuyBar({ watch, children }: { watch: string; children: React.Rea
     io.observe(el);
     return () => io.disconnect();
   }, [watch]);
-  // Lets the back-to-top button sit above the bar.
-  useEffect(() => {
-    const root = document.documentElement;
-    const h = bar.current?.offsetHeight ?? 0;
-    const narrow = matchMedia("(max-width: 1023px)").matches;
-    if (show && narrow) root.style.setProperty("--buy-bar", `${h}px`);
-    else root.style.removeProperty("--buy-bar");
-    return () => {
-      root.style.removeProperty("--buy-bar");
-    };
-  }, [show]);
+  // The back-to-top button sits above the bar.
+  useBottomBar(bar, show);
   return (
     <div
       ref={bar}

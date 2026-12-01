@@ -18,6 +18,7 @@ export function BackToTop() {
   return (
     <button
       type="button"
+      data-above-bar
       aria-label={tr("Back to top")}
       title={tr("Back to top")}
       tabIndex={show ? 0 : -1}

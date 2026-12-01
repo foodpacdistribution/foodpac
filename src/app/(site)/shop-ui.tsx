@@ -19,7 +19,7 @@ export const CARD_SIZES = "(min-width: 1280px) 280px, (min-width: 1024px) 480px,
 export const PHOTO_FIT = "object-contain p-[9%] mix-blend-multiply";
 
 /** The tile at the top of a product's page: edge to edge on a phone, and shorter there without a photo, to leave room for the price. */
-export const PRODUCT_PHOTO = (p: { hasImage: boolean }) => cx(p.hasImage ? "aspect-[5/4]" : "aspect-[5/2]", "sm:aspect-square sm:rounded-2xl");
+export const PRODUCT_PHOTO = (p: { hasImage: boolean }) => cx("product-photo", p.hasImage ? "aspect-[5/4]" : "aspect-[5/2]", "sm:aspect-square sm:rounded-2xl");
 
 /** A row of cards: on phones it swipes sideways, each card settling at the edge; a grid on wider screens. */
 export const SHELF =
@@ -51,7 +51,7 @@ export function ProductImage({
 }) {
   const Icon = categoryInfo(p.category).icon;
   const box = (
-    <div className={cx("relative grid place-items-center overflow-hidden bg-[#f1ebdf]", className)}>
+    <div data-tile className={cx("relative grid place-items-center overflow-hidden bg-[#f1ebdf]", className)}>
       {children}
       {p.hasImage ? (
         // The whole product on the tile, like a catalogue page: a photo's white background takes the
@@ -74,7 +74,7 @@ export function ProductImage({
     </div>
   );
   return morph ? (
-    <ViewTransition name={`product-${p.id}`} share="morph" default="none">
+    <ViewTransition name={`product-${p.id}`} share={{ nav: "morph", default: "none" }} default="none">
       {box}
     </ViewTransition>
   ) : (
@@ -133,7 +133,7 @@ export function CartonPriceLine({ p, className }: { p: Pick<CatalogItem, "carton
 export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; signedIn: boolean; morph?: boolean; eager?: boolean }) {
   const opening = { id: p.id, sku: p.sku, name: p.name, category: p.category, packSize: p.packSize, hasImage: p.hasImage, imageAt: p.imageAt };
   return (
-    <div className="press reveal group relative flex flex-col max-sm:rounded-xl max-sm:bg-white max-sm:ring-1 max-sm:ring-leaf-950/8 group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
+    <div data-product-card className="press reveal group relative flex flex-col max-sm:rounded-xl max-sm:bg-white max-sm:ring-1 max-sm:ring-leaf-950/8 group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
       <ProductLink p={opening} className="block shrink-0 overflow-hidden rounded-lg max-sm:rounded-b-none max-sm:rounded-t-xl group-data-[view=list]/view:w-20 group-data-[view=list]/view:rounded-none sm:group-data-[view=list]/view:w-24">
         <ProductImage
           p={p}

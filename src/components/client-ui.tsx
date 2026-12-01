@@ -4,6 +4,7 @@ import { CheckCircle2, TriangleAlert, X } from "lucide-react";
 import { useLinkStatus } from "next/link";
 import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal, useFormStatus } from "react-dom";
+import { bottomBar } from "./bottom-bar";
 import { useT } from "./i18n";
 import { btn, cx, Spinner } from "./ui";
 
@@ -258,6 +259,7 @@ export function Toast({ toast, onDone, float }: { toast: ToastMessage | null; on
   const box = (
     <div
       className={cx("pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4", float ? "bottom-[calc(1.5rem+var(--buy-bar,0px)+env(safe-area-inset-bottom))]" : "bottom-6")}
+      {...(float ? { "data-above-bar": "", style: { "--buy-bar": `${bottomBar()}px` } as React.CSSProperties } : {})}
       role="status"
       aria-live="polite"
     >

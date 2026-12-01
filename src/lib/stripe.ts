@@ -72,14 +72,14 @@ export async function createCheckoutSession(o: { id: string; number: string; tot
 }
 
 /**
- * A Checkout to pay with card fields on our own checkout page. Made before there is an order (the
+ * A Checkout to pay on our own checkout page (Stripe's fields there). Made before there is an order (the
  * fields need it), so it isn't for one yet: bindSession says which, just before the card is charged.
  */
 export async function createInlineSession(o: { customerId: string; amountCents: number; email: string | null }, origin: string) {
   return stripe<StripeSession>("checkout/sessions", {
     mode: "payment",
     ui_mode: "elements",
-    "payment_method_types[0]": "card",
+    // No list of ways to pay: whatever is switched on in Stripe (Settings → Payment methods) is offered.
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "aud",
     "line_items[0][price_data][unit_amount]": String(o.amountCents),
