@@ -75,7 +75,7 @@ export default async function TrackingPage() {
     <>
       <PageHeader
         title={<T>{"Live Tracking"}</T>}
-        subtitle={<T>{"Driver positions from the driver app, updated about every 10 seconds while a route is in progress."}</T>}
+        subtitle={<T>{"Driver positions from the driver app, updated about every 20 seconds while a route is in progress."}</T>}
       />
       {routes.length === 0 ? (
         <Card>

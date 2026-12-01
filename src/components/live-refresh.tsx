@@ -3,11 +3,12 @@
 import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type LiveScope, nextCheckMs } from "@/lib/live-pace";
 import { Toast, type ToastMessage } from "./client-ui";
 import { useT } from "./i18n";
 
-// Keeps a screen up to date without reloading by hand. Every few seconds (only while the tab is
-// visible) it asks /api/live for a small fingerprint of what this screen shows, and re-renders
+// Keeps a screen up to date without reloading by hand. Every half minute or so (only while the
+// tab is visible, and less often when nobody is using it: lib/live-pace) it asks /api/live for a small fingerprint of what this screen shows, and re-renders
 // the page only when that fingerprint changes. Client state such as open dialogs and typed text
 // survives the refresh. Screens with unsaved edits can hold refreshing (useHoldLiveRefresh).
 
@@ -30,7 +31,7 @@ export function useHoldLiveRefresh(active: boolean) {
 
 type Live = { v: string; sales: number; stops: number; enquiries: number };
 
-export function LiveRefresh({ scope, intervalMs = 12_000, notify }: { scope: "admin" | "tracking" | "driver" | "customer"; intervalMs?: number; notify?: "staff" | "driver" }) {
+export function LiveRefresh({ scope, notify }: { scope: LiveScope; notify?: "staff" | "driver" }) {
   const router = useRouter();
   const tr = useT();
   const held = useSyncExternalStore(
@@ -50,10 +51,15 @@ export function LiveRefresh({ scope, intervalMs = 12_000, notify }: { scope: "ad
     let stopped = false;
     let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let checking = false;
+    let checkedAt = 0;
+    let touchedAt = Date.now();
 
     const check = async () => {
       clearTimeout(timer);
-      if (stopped || document.visibilityState !== "visible") return;
+      if (stopped || checking || document.visibilityState !== "visible") return;
+      checking = true;
+      checkedAt = Date.now();
       try {
         // A check that hangs would otherwise stop live updates until it gives up minutes later.
         const res = await fetch(`/api/live?scope=${scope}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
@@ -74,27 +80,47 @@ export function LiveRefresh({ scope, intervalMs = 12_000, notify }: { scope: "ad
         }
       } catch {
         failures += 1;
+      } finally {
+        checking = false;
       }
       // Back off after repeated failures (offline); the next focus or reconnect restarts it.
-      if (!stopped && failures < 5) timer = setTimeout(check, intervalMs);
+      if (!stopped && failures < 5) timer = setTimeout(check, nextCheckMs(scope, Date.now() - touchedAt));
     };
 
     const wake = () => {
       failures = 0;
-      check();
+      touchedAt = Date.now();
+      // Coming back to a tab says so twice (visible, then focused): one check is enough.
+      if (touchedAt - checkedAt > 5_000) check();
+      else if (!checking) {
+        clearTimeout(timer);
+        timer = setTimeout(check, nextCheckMs(scope, 0));
+      }
+    };
+    // Someone is using a screen that had slowed down: catch up now.
+    const touched = () => {
+      const slowed = nextCheckMs(scope, Date.now() - touchedAt) > nextCheckMs(scope, 0);
+      touchedAt = Date.now();
+      if (slowed) check();
     };
     check();
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
     window.addEventListener("online", wake);
+    window.addEventListener("pointerdown", touched, { passive: true });
+    window.addEventListener("pointermove", touched, { passive: true });
+    window.addEventListener("keydown", touched);
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("focus", wake);
       window.removeEventListener("online", wake);
+      window.removeEventListener("pointerdown", touched);
+      window.removeEventListener("pointermove", touched);
+      window.removeEventListener("keydown", touched);
     };
-  }, [scope, intervalMs, notify, router]);
+  }, [scope, notify, router]);
 
   return (
     <>
