@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
   // Embedded Postgres (WASM) for local dev must not be bundled.
   // pdfkit reads its own font files from disk.
   serverExternalPackages: ["@electric-sql/pglite", "pdfkit"],
+  // The embedded database is for local use only; it was 20 MB of every function's 33 MB on Vercel.
+  outputFileTracingExcludes: { "/**": ["node_modules/@electric-sql/**"] },
   // Read at run time by lib/invoice-pdf.ts (emailed invoices).
   outputFileTracingIncludes: { "/admin/sales/**": ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"] },
   // Pictures are served as they are, not through Vercel's image service: that has a monthly limit,
@@ -48,10 +50,8 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "8mb" },
     // Revisiting a page within 30 s (tabs, back/forward) shows it instantly. Saves and live
     // updates call revalidatePath / router.refresh, which clear this cache, so data stays current.
-    // `static` also bounds pages loaded ahead on hover (below): at most a minute old when opened.
+    // `static` also bounds pages loaded ahead on hover (components/link.tsx): at most a minute old when opened.
     staleTimes: { dynamic: 30, static: 60 },
-    // Pointing at or touching a link loads the whole page ahead (see components/link.tsx).
-    dynamicOnHover: true,
   },
   turbopack: {
     rules: {

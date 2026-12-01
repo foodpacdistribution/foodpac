@@ -6,7 +6,7 @@ export type SharingStatus = "off" | "starting" | "on" | "denied" | "unavailable"
 
 export type Fix = { lat: number; lng: number; accuracy: number | null; speed: number | null; heading: number | null; ts: number };
 
-const SEND_EVERY_MS = 10_000;
+const SEND_EVERY_MS = 20_000;
 /** A new fix is only kept if the van moved this far, … */
 const MIN_MOVE_M = 15;
 /** … or this long has passed (so a parked van still shows as reporting), … */
