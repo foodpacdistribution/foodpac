@@ -14,7 +14,7 @@ import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { useT } from "@/components/i18n";
 import { AddressInput } from "@/components/address-input";
 import { OpenAccountForm } from "../pipeline/open-account-form";
-import { SameOwner, useEmailOwner } from "./same-owner";
+import { SameContact, SameOwner, useEmailUse } from "./same-owner";
 import { BulkLoginsForm } from "./bulk-logins";
 
 export type Customer = {
@@ -362,8 +362,19 @@ export function CustomerForm({
   const codeChanged = !!customer && !!code.trim() && code.trim() !== customer.code;
   const newOwner = !!customer?.login && loginEmail.trim().toLowerCase() !== customer.login.email;
   // The email is already an owner's login: this shop can join it (unless it has a login of its own).
-  const emailOwner = useEmailOwner(loginEmail, customer?.id ?? null);
+  // Either email counts: the login one, or (with that blank) the contact one.
+  const [contactEmail, setContactEmail] = useState(customer?.email ?? "");
+  const loginUse = useEmailUse(loginEmail, customer?.id ?? null);
+  const contactUse = useEmailUse(customer?.login ? "" : contactEmail, customer?.id ?? null);
+  const byContact = !loginEmail.trim() || loginEmail.trim().toLowerCase() === contactEmail.trim().toLowerCase();
+  const emailOwner = (byContact ? contactUse : loginUse)?.owner ?? null;
   const [sameOwner, setSameOwner] = useState(false);
+  const joinOwner = (on: boolean) => {
+    setSameOwner(on);
+    // Ticked by the contact email: that's the owner's login, so it's this shop's too.
+    if (byContact) setLoginEmail(on ? contactEmail.trim() : "");
+  };
+  const ownerBox = emailOwner && !customer?.login && <SameOwner owner={emailOwner} checked={sameOwner} onChange={joinOwner} />;
   const attach = !!emailOwner && !customer?.login && sameOwner;
   const sharedWith = customer?.login?.otherShops ?? [];
   const shops = sharedWith.map((x) => `${x.name} (${x.code})`).join(", ");
@@ -403,9 +414,10 @@ export function CustomerForm({
           <input name="phone" type="tel" defaultValue={customer?.phone ?? ""} className={inputCls} />
         </Field>
         <Field label={tr("Contact email")}>
-          <input name="email" type="email" defaultValue={customer?.email ?? ""} className={inputCls} />
+          <input name="email" type="email" defaultValue={customer?.email ?? ""} onChange={(e) => setContactEmail(e.target.value)} className={inputCls} />
         </Field>
       </div>
+      {byContact && (ownerBox || (!customer?.login && contactUse && contactUse.contactOf.length > 0 && <SameContact shops={contactUse.contactOf} />))}
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
         <Field label={tr("Delivery address")}>
           <AddressInput name="address" defaultValue={customer?.address ?? ""} inputClassName={inputCls} />
@@ -460,13 +472,13 @@ export function CustomerForm({
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={tr("Login email")}>
-            <input name="loginEmail" type="email" autoComplete="off" defaultValue={customer?.login?.email ?? ""} onChange={(e) => setLoginEmail(e.target.value)} className={inputCls} />
+            <input name="loginEmail" type="email" autoComplete="off" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} className={inputCls} />
           </Field>
           <Field label={tr("Contact name")}>
             <input name="loginName" autoComplete="off" defaultValue={customer?.login?.name ?? ""} className={inputCls} />
           </Field>
         </div>
-        {emailOwner && !customer?.login && <SameOwner owner={emailOwner} checked={sameOwner} onChange={setSameOwner} />}
+        {!byContact && ownerBox}
         {!attach && (
           <Field
             label={customer?.login ? tr("New password (leave blank to keep)") : tr("Password")}

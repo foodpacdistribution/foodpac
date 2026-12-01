@@ -112,6 +112,16 @@ export async function emailOwner(db: DB, email: string, customerId: string | nul
   return { kind: "customer" as const, id: u.id, name: u.name, shops };
 }
 
+/** Other customers with this contact email (the owner's other shops, or the same one added twice). */
+export async function sameContactEmail(db: DB, email: string, customerId: string | null) {
+  return db
+    .select({ code: customers.code, name: customers.name })
+    .from(customers)
+    .where(and(sql`lower(trim(${customers.email})) = ${email.trim().toLowerCase()}`, ...(customerId ? [ne(customers.id, customerId)] : [])))
+    .orderBy(asc(customers.name), asc(customers.code))
+    .limit(6);
+}
+
 /**
  * Takes a shop's logins away (or only the one with this email). A login that opens other shops too keeps them (and stays); one that
  * only opened this shop is deleted.

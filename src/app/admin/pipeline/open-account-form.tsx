@@ -7,7 +7,7 @@ import { AddressInput } from "@/components/address-input";
 import { FormError, KeptForm, SubmitButton, useKeptForm } from "@/components/client-ui";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
-import { SameOwner, useEmailOwner } from "../customers/same-owner";
+import { SameContact, SameOwner, useEmailUse } from "../customers/same-owner";
 import { btn, cx, Field, inputCls } from "@/components/ui";
 import type { ShopLogin } from "@/lib/customer-account";
 import type { PaymentTerms } from "@/lib/db/schema";
@@ -56,7 +56,8 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
   const login = start?.login ?? null;
   const shownLoginEmail = loginEmail ?? contactEmail;
   // The email is already an owner's login: this shop can join it.
-  const emailOwner = useEmailOwner(login ? "" : shownLoginEmail, start?.id ?? null);
+  const use = useEmailUse(login ? "" : shownLoginEmail, start?.id ?? null);
+  const emailOwner = use?.owner ?? null;
   const [sameOwner, setSameOwner] = useState(false);
   const attach = !!emailOwner && sameOwner;
   // Whether the code will sign them in once this is saved (see findLogin).
@@ -138,7 +139,7 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
                 <input name="loginName" autoComplete="off" placeholder={tr("e.g. Amy (owner)")} className={inputCls} />
               </Field>
             </div>
-            {emailOwner && <SameOwner owner={emailOwner} checked={sameOwner} onChange={setSameOwner} />}
+            {emailOwner ? <SameOwner owner={emailOwner} checked={sameOwner} onChange={setSameOwner} /> : use && use.contactOf.length > 0 && <SameContact shops={use.contactOf} />}
             {!attach && passwordField("Password", "At least 8 characters. You'll see it again at the end to pass on.", !!shownLoginEmail.trim())}
           </>
         )}
