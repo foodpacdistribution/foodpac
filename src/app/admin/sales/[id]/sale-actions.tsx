@@ -35,8 +35,8 @@ export function ApplyCredit({ id, maxCents }: { id: string; maxCents: number }) 
   );
 }
 
-/** For an order that missed its day: the next delivery day in one click, or a chosen date. */
-export function MoveDay({ id, today }: { id: string; today: string }) {
+/** Another delivery day for the order: the next one in one click, or a chosen date. */
+export function MoveDay({ id, today, label }: { id: string; today: string; label?: string }) {
   const tr = useT();
   const [date, setDate] = useState("");
   const [pending, start] = useTransition();
@@ -48,7 +48,8 @@ export function MoveDay({ id, today }: { id: string; today: string }) {
     });
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      <button disabled={pending} onClick={() => move("next")} className={btn("primary", "sm")}>
+      {label && <span className="w-full text-xs font-medium text-slate-500">{tr(label)}</span>}
+      <button disabled={pending} onClick={() => move("next")} className={btn(label ? "secondary" : "primary", "sm")}>
         {tr("Next delivery day")}
       </button>
       <span className="w-36 shrink-0">

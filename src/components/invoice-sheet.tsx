@@ -80,7 +80,6 @@ export function InvoicePaper({
     ["Sales order type", "Standard"],
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
     ["Delivery method", "Delivery"],
-    ["Delivery terms", prettyDate(so.deliveryDate, { weekday: "short", day: "numeric", month: "short", year: "numeric" })],
   ];
   const label = "text-[10.5px] font-semibold tracking-wide text-neutral-500 uppercase";
   const th = "py-2 px-1.5 text-[10.5px] font-semibold tracking-wide text-neutral-600 uppercase";

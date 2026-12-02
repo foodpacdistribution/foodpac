@@ -35,8 +35,12 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pdfkit"],
   // The embedded database is for local use only; it was 20 MB of every function's 33 MB on Vercel.
   outputFileTracingExcludes: { "/**": ["node_modules/@electric-sql/**"] },
-  // Read at run time by lib/invoice-pdf.ts (emailed invoices) and lib/pick-list-pdf.ts.
-  outputFileTracingIncludes: { "/admin/sales/**": ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"] },
+  // Read at run time by lib/invoice-pdf.ts and lib/pick-list-pdf.ts: on every route that emails an
+  // invoice (staff orders and invoices; the shop's checkout and card payments send the confirmation
+  // with the invoice attached).
+  outputFileTracingIncludes: Object.fromEntries(
+    ["/admin/sales/**", "/checkout/**", "/api/stripe/webhook"].map((r) => [r, ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"]]),
+  ),
   // Pictures are served as they are, not through Vercel's image service: that has a monthly limit,
   // and once it was reached every product photo came back "402 Payment required" (Dec 2026). Photos
   // are already shrunk when they're uploaded (about 50 KB each) and cached by the CDN for a year.

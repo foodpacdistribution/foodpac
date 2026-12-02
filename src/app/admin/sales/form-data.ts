@@ -4,7 +4,7 @@ import type { CurrentUser } from "@/lib/auth/dal";
 import type { DB } from "@/lib/db";
 import { customerCreditAccounts, customerPrices, customers, products, salesOrderItems } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
-import { deliveryDates } from "@/lib/shop";
+import { daysFor, deliveryDates } from "@/lib/shop";
 import { myCustomers } from "@/lib/rep-scope";
 import { openOffer } from "@/lib/first-order-offer";
 import { listWaiting } from "@/lib/stock-allocation";
@@ -29,6 +29,7 @@ export async function orderFormData(db: DB, opts: { customerId?: string; user?: 
         email: customers.email,
         address: customers.address,
         paymentTerms: customers.paymentTerms,
+        deliveryDays: customers.deliveryDays,
         approved: customers.approved,
         active: customers.active,
         firstOrderMinCents: customers.firstOrderMinCents,
@@ -62,8 +63,10 @@ export async function orderFormData(db: DB, opts: { customerId?: string; user?: 
     fees: { deliveryFeeCents: s.deliveryFeeCents, freeDeliveryOverCents: s.freeDeliveryOverCents },
     customers: custRows
       .filter((c) => c.active || c.id === opts.customerId)
-      .map(({ firstOrderMinCents, firstOrderOffCents, firstOrderOfferOrderId, ...c }) => ({
+      .map(({ firstOrderMinCents, firstOrderOffCents, firstOrderOfferOrderId, deliveryDays, ...c }) => ({
         ...c,
+        // Customers with fixed delivery days: the next of those (else the form's usual default).
+        nextDay: deliveryDays.length ? (deliveryDates(daysFor(s, { deliveryDays }), 1)[0] ?? null) : null,
         firstOrderOffer: openOffer({ id: c.id, firstOrderMinCents, firstOrderOffCents, firstOrderOfferOrderId }),
       })) satisfies FormCustomer[],
     products: productRows.map((p) => ({ ...p, waiting: waitingBy.get(p.id) ?? 0 })) satisfies FormProduct[],

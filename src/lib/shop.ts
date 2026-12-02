@@ -377,6 +377,15 @@ export function quote(lines: { lineCents: number; gst: boolean }[], s: Settings)
   return { subtotalCents, deliveryFeeCents, gstCents, totalCents: subtotalCents + deliveryFeeCents + gstCents, belowMinimum: subtotalCents < s.minOrderCents };
 }
 
+/**
+ * The shop's settings as they apply to one customer: one with fixed delivery days (set on their
+ * customer page) is delivered on those, the cut-off staying the same. Everyone else: the shop's days.
+ */
+export function daysFor<S extends Pick<Settings, "deliveryDays">>(s: S, customer: { deliveryDays?: number[] | null } | null | undefined): S {
+  const own = (customer?.deliveryDays ?? []).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7);
+  return own.length ? { ...s, deliveryDays: own } : s;
+}
+
 /** The next delivery days a customer can choose: after today's cut-off, only on delivery weekdays. */
 export function deliveryDates(s: Pick<Settings, "timezone" | "orderCutoffMin" | "deliveryDays">, count = 10, now = new Date()) {
   const today = todayIn(s.timezone, now);
@@ -479,8 +488,10 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
   if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval. We'll email you once you can order.");
   if (!allowedMethods(customer, stripeOn).includes(c.method)) throw new UserError("That payment method isn't available on your account.");
   // The shop doesn't ask for a day: an order goes on the next run we can make. A day passed in must still be one we deliver.
-  if (!c.deliveryDate) c = { ...c, deliveryDate: deliveryDates(s, 1)[0] };
-  if (!deliveryDates(s).includes(c.deliveryDate)) throw new UserError("Choose one of the available delivery days.");
+  // A customer with fixed delivery days (e.g. every Friday) goes on the next of those.
+  const days = daysFor(s, customer);
+  if (!c.deliveryDate) c = { ...c, deliveryDate: deliveryDates(days, 1)[0] };
+  if (!deliveryDates(days).includes(c.deliveryDate)) throw new UserError("Choose one of the available delivery days.");
 
   const lines = await getCart(db, customer);
   if (!lines.length) throw new UserError("Your cart is empty.");

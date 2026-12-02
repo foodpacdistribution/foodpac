@@ -112,7 +112,6 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
     ["Date", issued],
     ["Date due", so.dueDate ? prettyDate(so.dueDate, { day: "numeric", month: "long", year: "numeric" }) : "On receipt"],
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
-    ["Delivery", prettyDate(so.deliveryDate, { weekday: "short", day: "numeric", month: "short", year: "numeric" })],
   ];
   let fy = top;
   for (const [k, v] of facts) {

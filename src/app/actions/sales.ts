@@ -11,7 +11,7 @@ import { assertMayServe, takeOn } from "@/lib/rep-scope";
 import { linkExchangeOrder } from "@/lib/customer-returns";
 import { finaliseInvoice, reopenInvoice } from "@/lib/invoices";
 import { orderConfirmed, sendInvoice } from "@/lib/notify";
-import { orderRefunds, type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { customers, orderRefunds, type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { amountDue, aud, parseDollars } from "@/lib/money";
 import { linkQuoteToOrder, quoteForOrder } from "@/lib/quotes";
 import { createStaffOrder, moveSalesToDay, updateStaffOrder } from "@/lib/staff-orders";
@@ -21,7 +21,7 @@ import { cancelAndRefund, sendRefund } from "@/lib/refunds";
 import { recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
 import { reportError } from "@/lib/report-error";
-import { confirmOrder, deliveryDates } from "@/lib/shop";
+import { confirmOrder, daysFor, deliveryDates } from "@/lib/shop";
 import { pruneEmptyRoutes } from "@/lib/shipments";
 import { fillWaiting, returnStock } from "@/lib/stock-allocation";
 import type { DB } from "@/lib/db";
@@ -259,8 +259,9 @@ export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
 }
 
 /**
- * Moves orders to another delivery day ("next" = the next delivery day after today's cut-off),
- * delivery and all. For orders whose day passed without a delivery, or a drop that failed.
+ * Moves orders to another delivery day ("next" = the next delivery day after today's cut-off: each
+ * customer's own fixed day when they have one), delivery and all. Also to change the day of an
+ * order that hasn't gone yet; the customer sees the new day on their order page.
  */
 export async function moveSalesDay(ids: string[], date: string) {
   return attempt(async () => {
@@ -268,16 +269,37 @@ export async function moveSalesDay(ids: string[], date: string) {
     const db = await getDb();
     const s = await getSettings(db);
     const today = todayIn(s.timezone);
-    const day = date === "next" ? deliveryDates(s, 1)[0] : date;
-    if (!day) throw new UserError("No delivery days are set up. Choose them in Settings → Online shop.");
-    const r = await moveSalesToDay(db, ids, day, today);
-    if (r.created.length) after(async () => geocodeOrderIds(await getDb(), r.created));
-    await pruneEmptyRoutes(db, r.previousDates);
+    // Which day each order goes to.
+    const byDay = new Map<string, string[]>();
+    if (date === "next") {
+      const rows = await db
+        .select({ id: salesOrders.id, deliveryDays: customers.deliveryDays })
+        .from(salesOrders)
+        .innerJoin(customers, eq(customers.id, salesOrders.customerId))
+        .where(inArray(salesOrders.id, ids.slice(0, 500)));
+      for (const r of rows) {
+        const [next] = deliveryDates(daysFor(s, r), 1);
+        if (!next) throw new UserError("No delivery days are set up. Choose them in Settings → Online shop.");
+        byDay.set(next, [...(byDay.get(next) ?? []), r.id]);
+      }
+      if (!byDay.size) throw new UserError("Order not found.");
+    } else byDay.set(date, ids);
+    let moved = 0;
+    const skipped: string[] = [];
+    for (const [day, dayIds] of byDay) {
+      const r = await moveSalesToDay(db, dayIds, day, today);
+      moved += r.moved;
+      skipped.push(...r.skipped);
+      if (r.created.length) after(async () => geocodeOrderIds(await getDb(), r.created));
+      await pruneEmptyRoutes(db, r.previousDates);
+    }
     revalidate(ids.length === 1 ? ids[0] : undefined);
     revalidatePath("/admin/planner");
-    if (!r.moved) throw new UserError(r.skipped.length ? "These orders can't be moved: they're delivered, cancelled, on a van out today or already on that day." : "Order not found.");
-    const to = prettyDate(day, { weekday: "short", day: "numeric", month: "short" });
-    return { message: r.skipped.length ? `Moved ${r.moved} order(s) to ${to} · not moved: ${r.skipped.join(", ")}` : `Moved ${r.moved} order(s) to ${to}`, data: { day } };
+    if (!moved) throw new UserError(skipped.length ? "These orders can't be moved: they're delivered, cancelled, on a van out today or already on that day." : "Order not found.");
+    const days = [...byDay.keys()];
+    const day = days.length === 1 ? days[0] : null;
+    const to = day ? prettyDate(day, { weekday: "short", day: "numeric", month: "short" }) : "their next delivery day";
+    return { message: skipped.length ? `Moved ${moved} order(s) to ${to} · not moved: ${skipped.join(", ")}` : `Moved ${moved} order(s) to ${to}`, data: { day } };
   });
 }
 

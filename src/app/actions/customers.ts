@@ -52,6 +52,10 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
       approved: form.get("approved") === "on",
       paymentTerms: (["prepay", "net7", "net14", "net30"].includes(get("paymentTerms")) ? get("paymentTerms") : "prepay") as PaymentTerms,
       creditLimitCents: get("creditLimit") ? parseDollars(get("creditLimit")) : null,
+      // Only from a form that shows the day picker, so other forms leave the days as they are.
+      ...(form.get("deliveryDaysSet")
+        ? { deliveryDays: [...new Set(form.getAll("deliveryDays").map(Number))].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort() }
+        : {}),
     };
     // From sales staff the office's fields are ignored, whatever the form sent.
     const values = sales ? Object.fromEntries(Object.entries(all).filter(([k]) => !(OFFICE_ONLY as readonly string[]).includes(k))) as Omit<typeof all, (typeof OFFICE_ONLY)[number]> : all;
