@@ -1382,6 +1382,7 @@ export const ZH: Record<string, string> = {
   "Total (incl. GST)": "合计(含GST)",
   "Total driver time": "司机总时长",
   "Total in view": "当前列表合计",
+  "Total selected": "已选订单合计",
   "Total to pick": "拣货总数",
   "Track deliveries": "追踪配送",
   "Track the day": "跟踪当天进度",
