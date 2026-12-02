@@ -170,16 +170,6 @@ export function XeroClient(p: {
         </Card>
       )}
 
-      <Card className="p-4 text-sm text-slate-600">
-        <p className="font-semibold text-slate-900">{tr("How to import it")}</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-          <li>{tr("In Xero open Business → Invoices → Import and choose the file. Don't open and save it in Excel first.")}</li>
-          <li>{tr("Choose “Tax exclusive” when Xero asks about the amounts.")}</li>
-          <li>{tr("The invoices come in as drafts. Check the first few, then approve them all.")}</li>
-        </ol>
-        <p className="mt-2 text-xs">{tr("Customers are matched by name, so a customer named differently in Xero becomes a new contact. The tax rates used are GST on Income and GST Free Income.")}</p>
-      </Card>
-
       {p.batches.length > 0 && (
         <Card>
           <CardHeader title={tr("Recent exports")} />
