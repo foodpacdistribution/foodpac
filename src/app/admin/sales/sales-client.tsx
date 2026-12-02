@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { deleteSales, markManyPaid, moveSalesDay, setFulfilment } from "@/app/actions/sales";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
-import { prettyDate } from "@/lib/dates";
+import { prettyDate, shiftDate } from "@/lib/dates";
 import type { FulfilmentStatus, InvoiceStatus, PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
 import { aud, FULFILMENT, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } from "@/lib/money";
 import type { PortalStage } from "@/lib/portal";
@@ -31,6 +31,8 @@ type Row = {
   items: number;
   totalCents: number;
   deliveryDate: string;
+  /** The day it was placed (business timezone). */
+  orderedOn: string;
   status: SalesStatus;
   paymentStatus: PaymentStatus;
   /** Some of it has been received. */
@@ -104,6 +106,10 @@ export function SalesClient({
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
     return p.toString();
   };
+  /** Only the orders delivered on that day, back to the first page. */
+  const dayHref = (day: string) => `/admin/sales?${query({ from: day, to: day, page: "" })}`;
+  const oneDay = filters.from && filters.from === filters.to ? filters.from : "";
+  const tomorrow = shiftDate(today, 1);
 
   // A different list (view, search, page): what was ticked isn't on screen any more.
   const listKey = query({ page: String(page) });
@@ -162,7 +168,7 @@ export function SalesClient({
 
       <form action="/admin/sales" className="mb-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value={view} />
-        <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+        <label className="relative min-w-0 flex-1 max-sm:min-w-[50%] sm:w-64 sm:flex-none">
           <span className="sr-only">{tr("Search")}</span>
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
           <input type="search" name="q" defaultValue={filters.q} placeholder={tr("Order number or customer")} className={cx(inputCls, "pl-9")} />
@@ -181,6 +187,15 @@ export function SalesClient({
           <input type="date" name="to" defaultValue={filters.to} className={cx(inputCls, "mt-0.5 w-full sm:w-auto")} />
         </label>
         <button className={btn("secondary", "md", "max-sm:hidden")}>{tr("Search")}</button>
+        {/* One tap for a single delivery day (phones: with the dates, behind the calendar button). */}
+        {[
+          [today, "Today"],
+          [tomorrow, "Tomorrow"],
+        ].map(([d, label]) => (
+          <Link key={d} href={dayHref(d)} aria-current={oneDay === d ? "true" : undefined} className={btn(oneDay === d ? "primary" : "secondary", "md", cx("shrink-0", !datesOpen && "max-sm:hidden"))}>
+            {tr(label)}
+          </Link>
+        ))}
         {filtered && (
           <Link href={`/admin/sales?view=${view}`} className={btn("ghost")}>
             <X className="size-4" /> {tr("Clear")}
@@ -304,6 +319,7 @@ export function SalesClient({
                     <span className="block text-xs text-slate-500">
                       <Tx>{prettyDate(r.deliveryDate, { weekday: "short", day: "numeric", month: "short" })}</Tx> · {tr(r.items === 1 ? "{n} item" : "{n} items", { n: r.items })}
                     </span>
+                    <span className="block text-[11px] text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short" })) })}</span>
                     <span className="mt-1.5 flex flex-wrap gap-1">
                       <Badge tone={SALES_STATUS[r.status].tone}>{<Tx>{SALES_STATUS[r.status].label}</Tx>}</Badge>
                       {paymentBadge(r)}
@@ -351,7 +367,11 @@ export function SalesClient({
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red" className="mt-1">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
                     </td>
                     <td className={cx("px-2 py-2.5", r.deliveryDate === today && "font-semibold", r.missed && "text-red-700")}>
-                      {<Tx>{prettyDate(r.deliveryDate, { weekday: "short", day: "numeric", month: "short" })}</Tx>}
+                      {/* Click the day to see only that day's orders. */}
+                      <Link href={dayHref(r.deliveryDate)} title={tr("Only this day's orders")} className="hover:text-blue-700 hover:underline">
+                        <Tx>{prettyDate(r.deliveryDate, { weekday: "short", day: "numeric", month: "short" })}</Tx>
+                      </Link>
+                      <p className="text-[11px] font-normal text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short" })) })}</p>
                       {r.missed && <p className="mt-0.5">{missedBadge(r)}</p>}
                     </td>
                     <td className="px-2 py-2.5">
@@ -378,15 +398,16 @@ export function SalesClient({
               <span className="tabular-nums">
                 {tr("{from}–{to} of {n} orders", { from: (page - 1) * pageSize + 1, to: (page - 1) * pageSize + rows.length, n: totals.orders })}
               </span>
-              <span className="flex gap-1.5">
+              <span className="flex items-center gap-1.5">
                 {page > 1 && (
                   <Link href={`/admin/sales?${query({ page: String(page - 1) })}`} className={btn("secondary", "sm")}>
-                    {tr("Previous")}
+                    {tr("Previous page")}
                   </Link>
                 )}
+                <span className="px-1 tabular-nums">{tr("Page {page} of {pages}", { page, pages })}</span>
                 {page < pages && (
                   <Link href={`/admin/sales?${query({ page: String(page + 1) })}`} className={btn("secondary", "sm")}>
-                    {tr("Next")}
+                    {tr("Next page")}
                   </Link>
                 )}
               </span>

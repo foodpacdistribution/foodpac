@@ -35,6 +35,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       items: sql<number>`(select coalesce(sum(soi.qty), 0)::int from ${salesOrderItems} soi where soi.sales_order_id = ${salesOrders}.id)`,
       waiting: sql<number>`(select coalesce(sum(soi.backorder_qty), 0)::int from ${salesOrderItems} soi where soi.sales_order_id = ${salesOrders}.id)`,
       missed: sql<boolean>`coalesce(${missedDelivery(today)}, false)`,
+      // The day it was placed, in the business's own timezone.
+      orderedOn: sql<string>`to_char(${salesOrders.createdAt} at time zone ${s.timezone}, 'YYYY-MM-DD')`,
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
@@ -63,13 +65,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       today={today}
       todaySalesCents={todaySales}
       missedCount={missedCount}
-      rows={rows.map(({ so, customer, items, waiting, missed }) => ({
+      rows={rows.map(({ so, customer, items, waiting, missed, orderedOn }) => ({
         id: so.id,
         number: so.number,
         customer,
         items,
         totalCents: so.totalCents,
         deliveryDate: so.deliveryDate,
+        orderedOn,
         status: so.status,
         paymentStatus: so.paymentStatus,
         partPaid: isPartPaid(so),
