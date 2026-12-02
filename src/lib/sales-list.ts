@@ -8,8 +8,8 @@ import { missedDelivery } from "./staff-orders";
 // The Sales Orders list: its views and search, shared by the page and its spreadsheet export.
 
 export const SALES_VIEWS = ["open", "missed", "invoice", "delivered", "email", "unpaid", "overdue", "all", "cancelled"] as const;
-/** Orders on one page of the list: as many as can be printed in one go. */
-export const SALES_PAGE = 200;
+/** Orders on one page of the list. */
+export const SALES_PAGE = 20;
 
 export type SalesFilters = { view: (typeof SALES_VIEWS)[number]; q: string; from?: string; to?: string };
 
