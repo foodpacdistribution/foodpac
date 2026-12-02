@@ -94,7 +94,13 @@ export function ProductsClient({
   // Only rows still on screen count as selected, so a filter change can't act on hidden rows.
   const ids = shown.filter((p) => selected.has(p.id)).map((p) => p.id);
   const allShown = shown.length > 0 && shown.every((p) => selected.has(p.id));
-  const toggle = (id: string) => setSelected((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
+  // A new set each time, the old one left as it was: React may run this twice (and does in development).
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const report = (r: ActionResult) => setToast(toastFor(r));
 
   const bulk = (op: ProductBulkOp) =>

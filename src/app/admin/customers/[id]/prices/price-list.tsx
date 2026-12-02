@@ -54,7 +54,13 @@ export function PriceList({ customerId, rows }: { customerId: string; rows: Row[
   const pct = Number(percent);
   const pctOk = Number.isFinite(pct) && pct > 0 && pct < 100;
 
-  const toggle = (id: string) => setSelected((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
+  // A new set each time, the old one left as it was: React may run this twice (and does in development).
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const run = (value: number | null) =>
     start(async () => {
       const r = await setCustomerDiscount(customerId, ids, value);

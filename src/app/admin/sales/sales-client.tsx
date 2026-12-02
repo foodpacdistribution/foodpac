@@ -81,9 +81,16 @@ export function SalesClient({
   const [moveTo, setMoveTo] = useState("");
   const [datesOpen, setDatesOpen] = useState(!!(filters.from || filters.to));
   const [batch, setBatch] = useState<BatchReport | null>(null);
-  const toggle = (id: string) => setSelected((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
+  // A new set each time, the old one left as it was: React may run this twice (and does in development).
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
   const toPick = rows.filter((r) => selected.has(r.id) && r.status === "confirmed").map((r) => r.id);
+  const selectedCents = rows.filter((r) => selected.has(r.id)).reduce((t, r) => t + r.totalCents, 0);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const filtered = !!(filters.q || filters.from || filters.to);
   const pages = Math.max(1, Math.ceil(totals.orders / pageSize));
@@ -140,7 +147,12 @@ export function SalesClient({
         <Stat label={tr("Sales today")} value={aud(todaySalesCents)} icon={ShoppingBag} tone="green" />
         <Stat label={tr("To pick")} value={totals.toPick} hint={tr("Confirmed, not started in the warehouse")} tone="amber" />
         <Stat label={tr("Awaiting payment")} value={totals.unpaid} hint={tr("In this view")} tone="violet" />
-        <Stat label={tr("Total in view")} value={aud(totals.totalCents)} hint={tr(totals.orders === 1 ? "{n} order" : "{n} orders", { n: totals.orders })} />
+        {/* With orders ticked: what those come to. Otherwise the whole list (every page). */}
+        {ids.length ? (
+          <Stat label={tr("Total selected")} value={aud(selectedCents)} hint={tr(ids.length === 1 ? "{n} order" : "{n} orders", { n: ids.length })} tone="blue" />
+        ) : (
+          <Stat label={tr("Total in view")} value={aud(totals.totalCents)} hint={tr(totals.orders === 1 ? "{n} order" : "{n} orders", { n: totals.orders })} />
+        )}
       </div>
 
       <form action="/admin/sales" className="mb-3 flex flex-wrap items-end gap-2">
