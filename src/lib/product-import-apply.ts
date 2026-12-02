@@ -1,5 +1,6 @@
 import "server-only";
 import { eq, inArray } from "drizzle-orm";
+import { canonicalCategory } from "./categories";
 import type { DB } from "./db";
 import { products } from "./db/schema";
 import { fillProductPhotosFromInvoices } from "./goods-photos";
@@ -26,7 +27,8 @@ export async function applyProductImport(
   rows.forEach((r, i) => {
     if (dupes.has(i)) return errors.push({ row: i + 2, message: `Same SKU as row ${dupes.get(i)! + 2}` });
     const c = checkProductRow(r, opts);
-    if (c.ok) values.push(c.value);
+    // A standard range typed in Chinese (or other capitals) is saved by its standard name.
+    if (c.ok) values.push(c.value.category ? { ...c.value, category: canonicalCategory(c.value.category) } : c.value);
     else errors.push({ row: i + 2, message: c.error });
   });
 

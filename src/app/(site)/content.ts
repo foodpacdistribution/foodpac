@@ -100,8 +100,9 @@ export const POSTERS: Poster[] = [
 ];
 
 /** A category's own address, e.g. "Cups & lids" → /categories/cups-and-lids. */
+/** Letters in any script are kept, so a category named in Chinese still gets an address. */
 export const categorySlug = (name: string) =>
-  name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  name.toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
 export const categoryHref = (name: string) => `/categories/${categorySlug(name)}`;
 
 /** False for a link to a category with nothing on sale, so the posters never send people to an empty page. */
