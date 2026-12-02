@@ -1,9 +1,9 @@
-import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, ne, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { restoreDeliveries } from "@/lib/deliveries";
-import { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { customers, drivers, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { emailEnabled } from "@/lib/email";
 import { getSettings } from "@/lib/planning";
 import { deliveryStatuses } from "@/lib/portal";
@@ -42,16 +42,18 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .orderBy(...salesOrder(filters.view))
     .limit(SALES_PAGE)
     .offset((page - 1) * SALES_PAGE);
-  const [delivery, [{ todaySales }], [{ missedCount }], totals] = await Promise.all([
+  const [delivery, [{ todaySales }], [{ missedCount }], totals, driverRows] = await Promise.all([
     deliveryStatuses(db, rows.map((r) => r.so.deliveryOrderId).filter((x): x is string => !!x)),
     todaySalesQuery,
     db.select({ missedCount: sql<number>`count(*)::int` }).from(salesOrders).where(missedDelivery(today)),
     salesTotals(db, filters, today),
+    db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(eq(drivers.active, true)).orderBy(asc(drivers.name)),
   ]);
 
   return (
     <SalesClient
       isAdmin={me.role === "admin"}
+      drivers={driverRows}
       view={filters.view}
       filters={{ q: filters.q, from: filters.from ?? "", to: filters.to ?? "" }}
       page={page}

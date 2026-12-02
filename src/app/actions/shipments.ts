@@ -10,7 +10,7 @@ import { finishStopFromOffice } from "@/lib/driver-stops";
 import { readOutcome } from "@/lib/outcome";
 import { getT } from "@/lib/i18n/server";
 import { UserError } from "@/lib/planning";
-import { buildShipment, deleteShipment as removeShipment, recallShipment as recall, sendShipment as send, splitIntoShipments, transferOrder as transfer } from "@/lib/shipments";
+import { buildShipment, deleteShipment as removeShipment, recallShipment as recall, sendShipment as send, shipSalesOrders, splitIntoShipments, transferOrder as transfer } from "@/lib/shipments";
 
 function revalidate() {
   for (const p of ["/admin/shipments", "/admin/orders", "/admin/planner", "/admin", "/admin/sales", "/admin/tracking", "/driver"]) revalidatePath(p);
@@ -52,6 +52,30 @@ export async function createShipment(date: string, driverId: string, orderIds: s
         .filter(Boolean)
         .join(" · "),
     };
+  });
+}
+
+/**
+ * From Sales Orders: the ticked orders onto one driver's shipments (one per delivery day), sent to
+ * their phone too with `send`. What can't go is listed with the reason; the rest still goes.
+ */
+export async function shipSales(salesOrderIds: string[], driverId: string, opts: { send?: boolean } = {}) {
+  return attempt<{ made: string[]; skipped: string[] }>(async () => {
+    await assertUser(STAFF);
+    const ids = [...new Set(Array.isArray(salesOrderIds) ? salesOrderIds.filter((x) => typeof x === "string") : [])].slice(0, 500);
+    if (!ids.length) throw new UserError("Select the orders to ship.");
+    if (typeof driverId !== "string" || !driverId) throw new UserError("Choose a driver.");
+    const db = await getDb();
+    const r = await shipSalesOrders(db, ids, driverId);
+    if (opts.send) for (const m of r.made) await send(db, m.id);
+    revalidate();
+    const t = await getT();
+    const made = r.made.map((m) =>
+      [t(opts.send ? "{number}: {n} orders added and sent to the driver's phone" : "{number}: {n} orders added", { number: m.number, n: m.added }), m.estimate && t(ESTIMATE_WARNING)].filter(Boolean).join(" · "),
+    );
+    const skipped = r.skipped.map((x) => `${x.number}: ${t(x.reason)}`);
+    if (!made.length) throw new UserError([t("Nothing was added to a shipment."), ...skipped].join("\n"));
+    return { message: made.join(" · "), data: { made, skipped } };
   });
 }
 
