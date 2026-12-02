@@ -17,6 +17,7 @@ import { fillWaiting } from "@/lib/stock-allocation";
 import { type ShippedInvoiceIn, type ShippedPicks, type ShippedResult, takeOffShipped } from "@/lib/shipped-stock";
 import { changeStock, setStock } from "@/lib/stock-ledger";
 import { stocktake, type StocktakeLine, type StocktakeRow } from "@/lib/stocktake";
+import { canonicalCategory } from "@/lib/categories";
 
 function revalidate() {
   revalidatePath("/admin/products");
@@ -120,7 +121,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       cartonPriceCents: cartonOnly ? null : cartonPriceCents,
       cartonCostCents: cartonOnly ? null : cartonCostCents,
       barcode: get("barcode") || null,
-      category: get("category") || "Other",
+      category: canonicalCategory(get("category")) || "Other",
       description: get("description"),
       packSize: get("packSize"),
       unit,
@@ -320,7 +321,7 @@ export async function bulkProducts(ids: string[], op: ProductBulkOp) {
         n = (await db.update(products).set({ [op.kind]: op.value, updatedAt: now }).where(where).returning({ id: products.id })).length;
         break;
       case "category": {
-        const category = op.value.trim().slice(0, 80);
+        const category = canonicalCategory(op.value).slice(0, 80);
         if (!category) throw new UserError("Enter a category.");
         n = (await db.update(products).set({ category, updatedAt: now }).where(where).returning({ id: products.id })).length;
         break;

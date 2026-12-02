@@ -14,7 +14,12 @@ import { shareCard } from "../../../share-card";
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string; sort?: string; stock?: string }> };
 
 /** The standard ranges in the menu always exist (even before they have products), plus any category products use. */
-async function categoryFor(slug: string) {
+async function categoryFor(raw: string) {
+  // A slug in Chinese may arrive still percent-encoded.
+  let slug = raw;
+  try {
+    slug = decodeURIComponent(raw);
+  } catch {}
   const standard = CATEGORIES.find((c) => categorySlug(c.title) === slug);
   if (standard) return standard.title;
   const names = (await listCategories(await getDb())).map((c) => c.name);

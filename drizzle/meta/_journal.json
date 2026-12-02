@@ -393,6 +393,13 @@
       "when": 1796184549579,
       "tag": "0055_customer_delivery_days",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796186485331,
+      "tag": "0056_merge_chinese_categories",
+      "breakpoints": true
     }
   ]
 }
