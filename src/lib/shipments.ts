@@ -483,6 +483,63 @@ export async function splitIntoShipments(db: DB, date: string, driverIds: string
   return { made, left, matrixSource: matrix.source };
 }
 
+export type ShipSalesResult = {
+  /** One per delivery day: the driver's shipment that day and how many orders went on it. */
+  made: { id: string; number: string; date: string; added: number; estimate: boolean }[];
+  /** Orders left off, with why (English, for the caller to translate). */
+  skipped: { number: string; reason: string }[];
+};
+
+/**
+ * Puts the chosen sales orders' deliveries on one driver's shipments: for each delivery day, the
+ * shipment they have that day (or a new one), built as usual. Orders that can't go are left off
+ * with the reason, and the rest still go: not confirmed, already on a shipment or delivered, or
+ * an address not located yet. A day whose shipment can't take them (too many stops…) is left off
+ * whole, with the reason.
+ */
+export async function shipSalesOrders(db: DB, salesOrderIds: string[], driverId: string): Promise<ShipSalesResult> {
+  const found = salesOrderIds.length
+    ? await db
+        .select({ number: salesOrders.number, status: salesOrders.status, date: orders.deliveryDate, deliveryId: orders.id, deliveryStatus: orders.status, lat: orders.lat })
+        .from(salesOrders)
+        .leftJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
+        .where(inArray(salesOrders.id, salesOrderIds))
+        .orderBy(asc(salesOrders.number))
+    : [];
+  const skipped: ShipSalesResult["skipped"] = [];
+  const byDate = new Map<string, { id: string; number: string }[]>();
+  for (const f of found) {
+    const why =
+      f.status !== "confirmed"
+        ? f.status === "cancelled"
+          ? "cancelled"
+          : "not confirmed yet"
+        : !f.deliveryId
+          ? "no delivery order yet: reload the page and try again"
+          : f.deliveryStatus === "delivered" || f.deliveryStatus === "failed"
+            ? "already delivered"
+            : f.deliveryStatus !== "pending"
+              ? "already on a shipment"
+              : f.lat === null
+                ? "address not located yet: check it on Delivery Orders"
+                : null;
+    if (why) skipped.push({ number: f.number, reason: why });
+    else byDate.set(f.date!, [...(byDate.get(f.date!) ?? []), { id: f.deliveryId!, number: f.number }]);
+  }
+  const made: ShipSalesResult["made"] = [];
+  for (const [date, list] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+    try {
+      const r = await buildShipment(db, date, driverId, list.map((o) => o.id));
+      if (r) made.push({ id: r.id, number: r.number, date, added: list.length, estimate: r.matrixSource === "estimate" });
+    } catch (err) {
+      // A driver or depot problem is the same for every day: say it once, as the error.
+      if (!(err instanceof UserError) || /driver|depot/i.test(err.message)) throw err;
+      skipped.push(...list.map((o) => ({ number: o.number, reason: err.message })));
+    }
+  }
+  return { made, skipped };
+}
+
 /** Orders for the day that aren't on any shipment yet, with their shop order (if any) for warehouse status. */
 export async function readyToShip(db: DB, date: string) {
   const rows = await db

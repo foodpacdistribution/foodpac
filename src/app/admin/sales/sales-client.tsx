@@ -14,6 +14,7 @@ import { Tx, useT } from "@/components/i18n";
 import { PrintInvoicesLink } from "@/components/print-invoices";
 import { pickListsHref } from "@/lib/invoice-print";
 import { BatchInvoices, type BatchReport, BatchReportCard } from "./batch-invoices";
+import { type ShipReport, ShipReportCard, ShipToDriver } from "./ship-sales";
 
 const DELIVERY: Record<PortalStage, { label: string; tone: "slate" | "violet" | "amber" | "green" | "red" }> = {
   received: { label: "Not planned", tone: "slate" },
@@ -60,6 +61,7 @@ export function SalesClient({
   emailEnabled,
   missedCount,
   isAdmin,
+  drivers,
 }: {
   rows: Row[];
   view: string;
@@ -73,6 +75,8 @@ export function SalesClient({
   emailEnabled: boolean;
   missedCount: number;
   isAdmin: boolean;
+  /** Active drivers, to put ticked orders on their shipment. */
+  drivers: { id: string; name: string }[];
 }) {
   const tr = useT();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -81,6 +85,7 @@ export function SalesClient({
   const [moveTo, setMoveTo] = useState("");
   const [datesOpen, setDatesOpen] = useState(!!(filters.from || filters.to));
   const [batch, setBatch] = useState<BatchReport | null>(null);
+  const [shipped, setShipped] = useState<ShipReport | null>(null);
   // A new set each time, the old one left as it was: React may run this twice (and does in development).
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -226,6 +231,14 @@ export function SalesClient({
             </a>
           )}
           <BatchInvoices rows={rows.filter((r) => selected.has(r.id))} emailEnabled={emailEnabled} onDone={() => setSelected(new Set())} onResult={setBatch} />
+          <ShipToDriver
+            ids={toPick}
+            drivers={drivers}
+            onDone={(r) => {
+              setShipped(r);
+              if (r.ok) setSelected(new Set());
+            }}
+          />
           {(["picking", "packed", "loaded"] as const).map((f) => (
             <button key={f} disabled={pending} onClick={() => run(() => setFulfilment(ids, f))} className={btn("secondary", "sm")}>
               {<Tx>{FULFILMENT[f].label}</Tx>}
@@ -263,6 +276,7 @@ export function SalesClient({
       )}
 
       {batch && <BatchReportCard report={batch} onClose={() => setBatch(null)} />}
+      {shipped && <ShipReportCard report={shipped} onClose={() => setShipped(null)} />}
 
       {rows.length === 0 ? (
         <Card>
