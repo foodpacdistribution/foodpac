@@ -192,6 +192,11 @@ export const customers = pgTable("customers", {
   /** The day the last overdue-invoice reminder went (one a week while anything is overdue). */
   overdueRemindedOn: date("overdue_reminded_on", { mode: "string" }),
   /**
+   * Fixed delivery days, ISO weekdays (1 = Monday), set by staff: their orders go on the next of
+   * these (whatever the shop's own days are). Empty = the shop's next delivery day.
+   */
+  deliveryDays: jsonb("delivery_days").$type<number[]>().notNull().default([]),
+  /**
    * Where the address is, for the customer map. `geocodedAddress` is the address these were
    * found for: when it no longer matches `address`, the customer is placed again.
    */

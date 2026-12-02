@@ -69,26 +69,29 @@ export async function shopTag(db: DB, customerId: string | null) {
 
 /**
  * A shop order is confirmed (placed on account / bank transfer, card payment received, or
- * accepted by staff): the customer gets their confirmation, and with `office` the office hears too.
+ * accepted by staff): the customer gets their confirmation with the invoice as a PDF, and with
+ * `office` the office hears too. No delivery day in them: the office may still move it, and the
+ * customer's order page always shows the day it's on.
  */
 export async function orderConfirmed(salesOrderId: string, opts: { office: boolean }) {
   const db = await getDb();
   const [row] = await db
-    .select({ so: salesOrders, customer: customers.name })
+    .select({ so: salesOrders, buyer: customers })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(eq(salesOrders.id, salesOrderId))
     .limit(1);
   if (!row) return;
-  const { so, customer } = row;
+  const { so, buyer } = row;
+  const customer = buyer.name;
   const [items, s, to] = await Promise.all([
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)).orderBy(asc(salesOrderItems.sku)),
     getSettings(db),
     customerEmail(db, so.customerId),
   ]);
   const base = emailSiteUrl();
-  const window =
-    so.windowStartMin !== null || so.windowEndMin !== null ? ` · ${formatMinutesClock(so.windowStartMin)}–${formatMinutesClock(so.windowEndMin)}` : "";
+  // The time of day they asked for stays (the day itself can move).
+  const window = so.windowStartMin !== null || so.windowEndMin !== null ? `${formatMinutesClock(so.windowStartMin)}–${formatMinutesClock(so.windowEndMin)}` : "";
   const lines =
     itemTable(items.map(emailLine)) +
     rows([
@@ -100,29 +103,38 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
     ]);
   const summary = rows([
     ["Order", `<strong>${esc(so.number)}</strong>`],
-    ["Delivery", `${esc(prettyDate(so.deliveryDate, { weekday: "long", day: "numeric", month: "long" }))}${esc(window)}`],
     ["Deliver to", `${esc(so.recipient)}<br>${esc(so.address)}`],
+    ...(window ? ([["Delivery time", esc(window)]] as [string, string][]) : []),
     ["Payment", esc(PAYMENT_METHOD_LABEL[so.paymentMethod])],
   ]);
-  const shortDate = prettyDate(so.deliveryDate, { weekday: "short", day: "numeric", month: "short" });
   const text = [
     `Order ${so.number}`,
-    `Delivery: ${prettyDate(so.deliveryDate, { weekday: "long", day: "numeric", month: "long" })}${window}`,
     `Deliver to: ${so.recipient}, ${so.address}`,
+    ...(window ? [`Delivery time: ${window}`] : []),
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`),
     `Total ${aud(so.totalCents)} incl. GST`,
   ].join("\n");
 
   if (to) {
     const bank = so.paymentMethod === "bank_transfer" && so.paymentStatus !== "paid" && s.bankDetails;
+    // The invoice (a proforma until it's finalised) goes with it; the email still goes if it can't be made.
+    let pdf: Buffer | null = null;
+    try {
+      const issued = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "long" }).format(so.invoicedAt ?? so.createdAt);
+      pdf = await invoicePdf({ so, customer: buyer, items, issued, bankDetails: s.bankDetails, site: siteInfo(s) });
+    } catch (err) {
+      console.error("[email] couldn't make the invoice PDF:", err);
+      await reportError(err, { area: "Invoice PDF", detail: `Order ${so.number}'s confirmation went without its invoice PDF.` });
+    }
     await sendEmail({
       to,
-      subject: `Order ${so.number} confirmed – delivery ${shortDate}${await shopTag(db, so.customerId)}`,
+      ...(pdf ? { attachments: [{ filename: `Invoice ${so.number.replace(/[^\w.-]+/g, "-")}.pdf`, content: pdf }] } : {}),
+      subject: `Order ${so.number} confirmed${await shopTag(db, so.customerId)}`,
       html: layout({
         site: siteInfo(s),
-        preview: `${so.number} · delivery ${shortDate} · ${aud(so.totalCents)}`,
+        preview: `${so.number} · ${aud(so.totalCents)}`,
         heading: "Thanks, your order is confirmed",
-        body: `<p style="margin:0">We've got your order and it's booked in for delivery. We'll let you know when it's on its way.</p>${summary}${lines}${
+        body: `<p style="margin:0">We've got your order and it's booked in for delivery${pdf ? " (the invoice is attached as a PDF)" : ""}. We'll let you know when it's on its way.</p>${summary}${lines}${
           bank ? note(`<strong>Paying by bank transfer</strong><br>${esc(bank).replace(/\n/g, "<br>")}<br>Please use <strong>${esc(so.number)}</strong> as the reference.`) : ""
         }`,
         button: { label: "Track your order", url: `${base}/portal/orders/${so.id}` },
@@ -137,7 +149,7 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
       subject: `New order ${so.number} · ${customer} · ${aud(so.totalCents)}`,
       html: layout({
         site: siteInfo(s),
-        preview: `${so.number} · ${customer} · delivery ${shortDate} · ${aud(so.totalCents)}`,
+        preview: `${so.number} · ${customer} · ${aud(so.totalCents)}`,
         heading: `New order from ${customer}`,
         body: `${summary}${lines}`,
         button: { label: "Open in the back office", url: `${base}/admin/sales/${so.id}` },
@@ -501,7 +513,7 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
     ["Invoice", `<strong>${esc(so.number)}</strong>`],
     ["Issued", esc(day(so.invoicedAt))],
     ...(paid ? ([["Status", "Paid, thank you"]] as [string, string][]) : ([["Due", esc(due(so.dueDate))]] as [string, string][])),
-    ["Delivery", `${esc(prettyDate(so.deliveryDate, { weekday: "short", day: "numeric", month: "short" }))} · ${esc(so.address)}`],
+    ["Deliver to", esc(so.address)],
   ]);
   const lines =
     itemTable(items.map(emailLine)) +

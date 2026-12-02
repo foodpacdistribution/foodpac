@@ -6,7 +6,7 @@ import { LinkPending } from "@/components/client-ui";
 import { notFound } from "next/navigation";
 import { Badge, btn, Card, CardHeader, ORDER_STATUS } from "@/components/ui";
 import { PIPELINE, requireUser } from "@/lib/auth/dal";
-import { prettyDate } from "@/lib/dates";
+import { prettyDate, WEEKDAYS } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { emailEnabled } from "@/lib/email";
 import { finaliseBlocker, reopenBlocker } from "@/lib/invoices";
@@ -63,6 +63,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const today = todayIn(s.timezone);
   // Same rule as the "Missed day" list: confirmed, its day has passed, not delivered.
   const missed = so.status === "confirmed" && so.deliveryDate < today && d?.status !== "delivered";
+  // The day can still change: confirmed, not delivered, not on a van that's out (missed orders have their own bar above).
+  const canMove = office && so.status === "confirmed" && !missed && d?.status !== "delivered" && !(d?.status === "dispatched" && d.deliveryDate >= today);
   const canCancel = so.status !== "cancelled" && (!d || d.status === "pending" || d.status === "planned" || d.status === "failed");
 
   return (
@@ -222,6 +224,20 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <CardHeader title={<T>{"Delivery"}</T>} />
             <div className="space-y-1 p-4 text-sm">
               <p className="font-medium">{<Tx>{prettyDate(so.deliveryDate)}</Tx>}</p>
+              {c.deliveryDays.length > 0 && (
+                <p className="text-xs text-slate-500">
+                  <T>{"Fixed delivery days"}</T>: {[...c.deliveryDays].sort().map((n) => (
+                    <span key={n} className="ml-1">
+                      <T>{WEEKDAYS[n - 1]}</T>
+                    </span>
+                  ))}
+                </p>
+              )}
+              {canMove && (
+                <div className="pb-2">
+                  <MoveDay id={so.id} today={today} label="Change delivery day" />
+                </div>
+              )}
               {(so.windowStartMin !== null || so.windowEndMin !== null) && (
                 <p className="text-slate-600">
                   <T>{"Window"}</T>{" "}{so.windowStartMin !== null ? formatMinutesClock(so.windowStartMin) : <T>{"any"}</T>} – {so.windowEndMin !== null ? formatMinutesClock(so.windowEndMin) : <T>{"end of day"}</T>}

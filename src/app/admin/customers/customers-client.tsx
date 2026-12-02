@@ -2,6 +2,7 @@
 
 import { Building2, FileText, KeyRound, Mail, MapPin, Package, Pencil, Phone, Plus, Search, Store, Tags, Upload } from "lucide-react";
 import Link from "@/components/link";
+import { WEEKDAYS } from "@/lib/dates";
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
 import { checkCustomerCode, checkCustomerName, deleteCustomer, removeCustomerLogin, saveCustomer } from "@/app/actions/customers";
 import { setSalesStage } from "@/app/actions/pipeline";
@@ -29,6 +30,8 @@ export type Customer = {
   approved: boolean;
   paymentTerms: PaymentTerms;
   creditLimitCents: number | null;
+  /** Fixed delivery days (ISO weekdays); empty = the shop's next delivery day. */
+  deliveryDays: number[];
   salesStage: SalesStage;
   /** `startingPassword`: hasn't chosen their own yet, so their code doesn't sign them in. */
   login: ShopLogin | null;
@@ -476,6 +479,19 @@ export function CustomerForm({
           <input name="creditLimit" inputMode="decimal" defaultValue={customer?.creditLimitCents != null ? (customer.creditLimitCents / 100).toFixed(0) : ""} className={inputCls} />
         </Field>
       </div>
+      <fieldset>
+        <legend className="mb-1 text-xs font-medium text-slate-600">{tr("Fixed delivery days")}</legend>
+        <input type="hidden" name="deliveryDaysSet" value="1" />
+        <div className="flex flex-wrap gap-1.5">
+          {WEEKDAYS.map((day, i) => (
+            <label key={day} className="cursor-pointer">
+              <input type="checkbox" name="deliveryDays" value={i + 1} defaultChecked={customer?.deliveryDays.includes(i + 1)} className="peer sr-only" />
+              <span className="block rounded-md border border-line px-3 py-1.5 text-sm peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:text-blue-700 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-300">{tr(day)}</span>
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">{tr("Their orders go on the next of these days, e.g. every Friday. None ticked: the next delivery day. You can still change the day on each order.")}</p>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" name="approved" defaultChecked={customer?.approved ?? true} /> {" "}{tr("Approved to order")}</label>

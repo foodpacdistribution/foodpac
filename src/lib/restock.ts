@@ -10,7 +10,7 @@ import { emailEnabled, esc, layout, rows, sendEmail } from "./email";
 import { daysBetween } from "./follow-up";
 import { customerEmail } from "./notify";
 import { getSettings } from "./planning";
-import { deliveryDates } from "./shop";
+import { daysFor, deliveryDates } from "./shop";
 import { emailSiteUrl } from "./site-url";
 import { formatMinutesClock, todayIn } from "./time";
 
@@ -90,7 +90,7 @@ export async function customersDueRestock(db: DB, by: "email" | "text" = "email"
   const s = await getSettings(db);
   const today = todayIn(s.timezone);
   const list = await db
-    .select({ id: customers.id, name: customers.name, remindedAt: by === "text" ? customers.restockTextedAt : customers.restockRemindedAt })
+    .select({ id: customers.id, name: customers.name, deliveryDays: customers.deliveryDays, remindedAt: by === "text" ? customers.restockTextedAt : customers.restockRemindedAt })
     .from(customers)
     .where(and(eq(customers.active, true), eq(customers.approved, true), by === "text" ? isNotNull(customers.smsConsentAt) : eq(customers.restockEmails, true)));
   if (!list.length) return [];
@@ -98,7 +98,7 @@ export async function customersDueRestock(db: DB, by: "email" | "text" = "email"
   return list.flatMap((c) => {
     const reminded = c.remindedAt ? todayIn(s.timezone, c.remindedAt) : null;
     const due = restockDue(byCustomer.get(c.id) ?? [], today, reminded);
-    return due ? [{ id: c.id, name: c.name, ...due }] : [];
+    return due ? [{ id: c.id, name: c.name, deliveryDays: c.deliveryDays, ...due }] : [];
   });
 }
 
@@ -146,9 +146,10 @@ export async function sendRestockReminders(db: DB) {
   const today = todayIn(s.timezone);
   const due = await customersDueRestock(db);
   const site = siteInfo(s);
-  const [next] = deliveryDates(s, 1);
   let sent = 0;
   for (const c of due) {
+    // Their own fixed day when they have one, else the shop's next.
+    const [next] = deliveryDates(daysFor(s, c), 1);
     const to = await customerEmail(db, c.id);
     if (!to) continue;
     // Claim it: only one run gets to send today's email to this customer.

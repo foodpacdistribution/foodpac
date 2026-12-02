@@ -26,6 +26,8 @@ export type FormCustomer = {
   approved: boolean;
   /** An unused first-order offer (taken off on the server if this is their first order). */
   firstOrderOffer?: { minCents: number; offCents: number } | null;
+  /** Fixed delivery days: the next of them, for a new order's day. Null = the usual next day. */
+  nextDay?: string | null;
 };
 export type FormProduct = { id: string; sku: string; name: string; packSize: string; unit: string; priceCents: number; cartonPriceCents: number | null; gst: boolean; stock: number; minQty: number; active: boolean; waiting: number };
 
@@ -142,7 +144,7 @@ export function OrderForm(p: OrderFormProps) {
         .map((x) => ({ key: nextKey(), productId: x.id, qty: String(Math.max(1, x.minQty)), price: dollars(priceFor(start0?.id ?? "", x.id)), priceTouched: false, by: "unit" as const })),
   );
   const [delivery, setDelivery] = useState({
-    deliveryDate: o?.deliveryDate ?? p.defaultDate,
+    deliveryDate: o?.deliveryDate ?? start0?.nextDay ?? p.defaultDate,
     recipient: o?.recipient ?? start0?.name ?? "",
     phone: o?.phone ?? start0?.phone ?? "",
     address: o?.address ?? start0?.address ?? "",
@@ -184,7 +186,8 @@ export function OrderForm(p: OrderFormProps) {
   const pickCustomer = (c: FormCustomer) => {
     setCustomerId(c.id);
     setCreditInput(null);
-    setDelivery((d) => ({ ...d, recipient: c.name, phone: c.phone ?? "", address: c.address ?? "" }));
+    // A new order goes on the customer's fixed day when they have one; an edited one keeps its day.
+    setDelivery((d) => ({ ...d, recipient: c.name, phone: c.phone ?? "", address: c.address ?? "", ...(!o && { deliveryDate: c.nextDay ?? p.defaultDate }) }));
     setMethod(c.paymentTerms === "prepay" ? "bank_transfer" : "invoice");
     setEmailCustomer(!!c.email);
     // Lines not priced by hand follow the new customer's prices.

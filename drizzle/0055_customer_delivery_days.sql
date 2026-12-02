@@ -1,0 +1,1 @@
+ALTER TABLE "customers" ADD COLUMN "delivery_days" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -30,7 +30,9 @@ import {
   UserRound,
   Wallet,
   XCircle,
+  CalendarDays,
 } from "lucide-react";
+import { WEEKDAYS } from "@/lib/dates";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CreditHistory } from "@/components/credit-history";
@@ -191,6 +193,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               approved: c.approved,
               paymentTerms: c.paymentTerms,
               creditLimitCents: c.creditLimitCents,
+              deliveryDays: c.deliveryDays,
               salesStage: c.salesStage,
               login: p.login ? { email: p.login.email, name: p.login.name, startingPassword: p.login.startingPassword, otherShops: p.login.otherShops, alsoLogins: p.login.alsoLogins } : null,
               orderCount: st.deliveries,
@@ -303,6 +306,17 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <dl className="divide-y divide-line text-sm">
               <Row icon={Wallet} label="Payment terms">
                 <T>{PAYMENT_TERMS_LABEL[c.paymentTerms]}</T>
+              </Row>
+              <Row icon={CalendarDays} label="Fixed delivery days">
+                {c.deliveryDays.length ? (
+                  [...c.deliveryDays].sort().map((n) => (
+                    <span key={n} className="mr-1.5">
+                      <T>{WEEKDAYS[n - 1]}</T>
+                    </span>
+                  ))
+                ) : (
+                  <T>{"Next delivery day"}</T>
+                )}
               </Row>
               <Row icon={CircleDollarSign} label="Credit limit">
                 {c.creditLimitCents === null ? (
