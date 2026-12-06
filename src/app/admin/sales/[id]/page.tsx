@@ -79,6 +79,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const allWaiting = items.every((it) => it.backorderQty === it.qty);
   // Goods can be split off by hand until it's delivered, as long as something stays on it.
   const canSplitByHand = office && so.status === "confirmed" && d?.status !== "delivered" && items.reduce((n, it) => n + it.qty, 0) > 1;
+  // How much of its tax invoice's goods have reached the customer (back orders split off it included).
+  const delivery = so.invoiceStatus === "final" && so.status === "confirmed" ? DELIVERY_STATE[(await shippingOf(db, so)).state] : null;
 
   return (
     <>
@@ -106,6 +108,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <Badge tone={SALES_STATUS[so.status].tone}>{<Tx>{SALES_STATUS[so.status].label}</Tx>}</Badge>
             <Badge tone={PAYMENT_STATUS[so.paymentStatus].tone}>{<Tx>{isPartPaid(so) ? "Part paid" : PAYMENT_STATUS[so.paymentStatus].label}</Tx>}</Badge>
             {so.status === "confirmed" && <Badge tone={SHIPPING[ship].tone}><Tx>{SHIPPING[ship].label}</Tx></Badge>}
+            {delivery && <Badge tone={delivery.tone}><Tx>{delivery.label}</Tx></Badge>}
             {fromQuote && (
               <Link href={`/admin/quotes/${fromQuote.id}`}>
                 <Badge tone="blue">
@@ -138,6 +141,14 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               <Pencil className="size-4" /> <T>{"Edit order"}</T>
               <LinkPending />
             </Link>
+          )}
+          {canSplitByHand && (
+            <SplitInvoice
+              id={so.id}
+              big
+              paid={so.paymentStatus === "paid" || so.paidCents + so.creditAppliedCents > 0}
+              lines={items.map((it) => ({ id: it.id, name: it.name, sku: it.sku, qty: it.qty, unit: it.unit, waiting: it.backorderQty, unitPriceCents: it.unitPriceCents }))}
+            />
           )}
         <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} />
         </div>}
@@ -364,7 +375,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               backOrder={backOrder}
               invoiceDate={so.invoiceStatus === "final" ? invoiceDay(so, s.timezone) : null}
               dateSet={!!so.invoiceDate}
-              delivery={so.invoiceStatus === "final" && so.status === "confirmed" ? DELIVERY_STATE[(await shippingOf(db, so)).state] : null}
+              delivery={delivery}
               sentAt={so.invoiceSentAt ? fmt.format(so.invoiceSentAt) : null}
               sentTo={so.invoiceSentTo}
               changed={so.invoiceChangedAt ? fmt.format(so.invoiceChangedAt) : null}
@@ -372,18 +383,6 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               emailTo={emailTo}
               emailEnabled={emailEnabled()}
             />
-            {canSplitByHand && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-xs text-slate-500">
-                <SplitInvoice
-                  id={so.id}
-                  paid={so.paymentStatus === "paid" || so.paidCents + so.creditAppliedCents > 0}
-                  lines={items.map((it) => ({ id: it.id, name: it.name, sku: it.sku, qty: it.qty, unit: it.unit, waiting: it.backorderQty, unitPriceCents: it.unitPriceCents }))}
-                />
-                <span className="min-w-0 flex-1">
-                  <T>{"Something can't go now? Split it onto a back order with its own invoice."}</T>
-                </span>
-              </div>
-            )}
           </Card>}
         </div>
       </div>
