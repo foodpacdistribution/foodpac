@@ -65,7 +65,7 @@ describe("shipping, invoices and paying first in Chinese", () => {
     expect(translate(zh, "3 orders marked shipped")).toBe("已将 3 个订单标记为已发货");
     expect(translate(zh, "1 order marked delivered")).toBe("已将 1 个订单标记为已送达");
     expect(translate(zh, "Must pay before ordering")).toBe("必须先付款才能下单");
-    expect(translate(zh, "Download all ({n} PDFs)", { n: 12 })).toBe("全部下载 (12 个 PDF)");
+    expect(translate(zh, "Batch download ({n} PDFs)", { n: 12 })).toBe("批量下载（12 个 PDF）");
   });
 });
 
@@ -88,5 +88,13 @@ describe("back orders in Chinese", () => {
     expect(translate(zh, "FP-10057 goes out Tue, 8 Dec with its tax invoice · still waiting: back order FP-10060")).toBe("FP-10057 将于 12月8日 周二 发货，并开出税务发票 · 仍在等货：欠货单 FP-10060");
     expect(translate(zh, "2 orders marked shipped · waiting goods moved to back order FP-10057 (from FP-10054)")).toBe("已将 2 个订单标记为已发货 · 等库存的货已拆到欠货单 FP-10057 (from FP-10054)");
     expect(translate(zh, "1 order marked shipped")).toBe("已将 1 个订单标记为已发货");
+  });
+});
+
+describe("batch download in Chinese", () => {
+  it("names the button by how many are ticked", () => {
+    expect(translate(zh, "Batch download")).toBe("批量下载");
+    expect(translate(zh, "Batch download ({n} PDFs)", { n: 27 })).toBe("批量下载（27 个 PDF）");
+    expect(translate(zh, "Tick the invoices to download first.")).toBe("请先勾选要下载的发票。");
   });
 });

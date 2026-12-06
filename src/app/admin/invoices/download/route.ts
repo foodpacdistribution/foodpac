@@ -15,8 +15,9 @@ export const maxDuration = 300;
 const fileName = (s: string) => s.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "");
 
 /**
- * Tax invoices as PDFs: ?id= one invoice, or the Invoices list's filters (?customer=, ?from=, ?to=,
- * ?status=, ?q=) for every invoice it matches, newest first, as a zip of PDFs (one PDF if only one).
+ * Tax invoices as PDFs: ?id= one invoice, ?ids= the ones ticked in the list (comma-separated), or
+ * the Invoices list's filters (?customer=, ?from=, ?to=, ?status=, ?q=) for every invoice it
+ * matches, newest first. More than one comes as a zip of PDFs.
  */
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -24,8 +25,10 @@ export async function GET(req: Request) {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const db = await getDb();
   const s = await getSettings(db);
-  const one = /^[0-9a-f-]{36}$/i.test(sp.id ?? "") ? sp.id : null;
-  const ids = one ? [one] : (await listInvoices(db, invoiceFilters(sp), s.timezone, 1, MAX_DOWNLOAD)).map((r) => r.id);
+  const uuid = (x: string) => /^[0-9a-f-]{36}$/i.test(x);
+  const one = uuid(sp.id ?? "") ? sp.id : null;
+  const picked = sp.ids !== undefined ? [...new Set(sp.ids.split(","))].filter(uuid).slice(0, MAX_DOWNLOAD) : null;
+  const ids = one ? [one] : (picked ?? (await listInvoices(db, invoiceFilters(sp), s.timezone, 1, MAX_DOWNLOAD)).map((r) => r.id));
   // Tax invoices only: an order that isn't confirmed (or is cancelled) has none to download.
   const invoices = (await invoicesToPrint(db, { ids }, s.timezone)).filter((i) => i.so.invoiceStatus === "final" && i.so.status !== "cancelled");
   if (!invoices.length) return new Response("No tax invoices to download.", { status: 404 });
@@ -38,7 +41,9 @@ export async function GET(req: Request) {
     return new Response(await pdf(invoices[0]), {
       headers: { ...headers, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${name(invoices[0]).replace(/ /g, "-")}"` },
     });
-  const who = sp.customer && invoices.every((i) => i.customer.id === sp.customer) ? fileName(invoices[0].customer.name) || "customer" : "all";
+  // Named after the customer when they're all one customer's.
+  const oneCustomer = invoices.every((i) => i.customer.id === invoices[0].customer.id);
+  const who = oneCustomer && (sp.customer || picked) ? fileName(invoices[0].customer.name) || "customer" : picked ? "selected" : "all";
   // Each PDF is drawn and sent on before the next, stored as it is (PDFs are already compressed).
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
