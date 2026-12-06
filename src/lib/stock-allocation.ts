@@ -91,7 +91,7 @@ export async function listWaiting(db: DB, productIds?: string[]) {
     .orderBy(asc(salesOrders.createdAt));
 }
 
-/** "3 went to waiting orders (Lucky Noodle Bar FP-10012)" for a stock message. */
+/** "3 went to waiting orders (Lucky Noodle Bar SO-10012)" for a stock message. */
 export function describeFilled(filled: Filled[]) {
   if (!filled.length) return "";
   const n = filled.reduce((t, f) => t + f.qty, 0);

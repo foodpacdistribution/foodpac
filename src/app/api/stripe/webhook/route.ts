@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { salesOrders } from "@/lib/db/schema";
 import { settlePayment } from "@/lib/payments";
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   // Card fields on the checkout page open a Checkout before there's an order, so it may only be known by its id.
   const orderId =
     session.metadata?.sales_order_id ??
-    (await db.select({ id: salesOrders.id }).from(salesOrders).where(eq(salesOrders.stripeSessionId, session.id)).limit(1))[0]?.id;
+    (await db.select({ id: salesOrders.id }).from(salesOrders).where(and(eq(salesOrders.stripeSessionId, session.id), isNull(salesOrders.backOrderOf))).limit(1))[0]?.id;
   if (!orderId) return Response.json({ ignored: true });
 
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {

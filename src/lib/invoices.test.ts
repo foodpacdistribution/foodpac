@@ -73,11 +73,11 @@ describe("the tax invoice", () => {
 
 describe("statement of account", () => {
   it("lists final unpaid invoices only, flagging overdue ones", async () => {
-    const before = await accountStatement(db, cust, today);
+    const before = await accountStatement(db, cust, today, "Australia/Brisbane");
     const old = await place(4); // due 26 Nov
     const pending = await place(9); // not confirmed yet: not on the statement
     await db.update(salesOrders).set({ status: "pending", invoiceStatus: "proforma", invoicedAt: null }).where(eq(salesOrders.id, pending.id));
-    const s = await accountStatement(db, cust, "2026-11-30");
+    const s = await accountStatement(db, cust, "2026-11-30", "Australia/Brisbane");
     expect(s.invoices.length).toBe(before.invoices.length + 1);
     expect(s.invoices.find((r) => r.id === old.id)).toMatchObject({ totalCents: 4400, overdue: true });
     expect(s.owingCents - before.owingCents).toBe(4400);
@@ -100,12 +100,12 @@ describe("emailing the final invoice", () => {
     expect(r).toEqual({ sent: true, to: "accounts@lucky.test" });
     const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, { body: string }])[1].body);
     expect(body.to).toBe("accounts@lucky.test");
-    expect(body.subject).toContain(`Tax invoice ${so.number}`);
+    expect(body.subject).toContain(`Tax invoice ${so.number.replace("SO-", "INV-")}`);
     expect(body.html).toContain("Statement of account");
     expect(body.html).toContain("(this invoice)");
     expect(body.text).toMatch(/Total owing \$/);
     // The invoice itself is attached.
-    expect(body.attachments.map((a: { filename: string }) => a.filename)).toEqual([`Invoice ${so.number}.pdf`]);
+    expect(body.attachments.map((a: { filename: string }) => a.filename)).toEqual([`Invoice ${so.number.replace("SO-", "INV-")}.pdf`]);
     expect(Buffer.from(body.attachments[0].content, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     expect(await get(so.id)).toMatchObject({ invoiceSentTo: "accounts@lucky.test" });
     expect((await get(so.id)).invoiceSentAt).toBeInstanceOf(Date);
@@ -149,8 +149,8 @@ describe("printing several invoices", () => {
     const a = await place(1);
     const b = await place(2);
     const c = await place(3);
-    // b's tax invoice was issued on the 10th; a and c aren't confirmed yet, so they're dated the day they're printed.
-    await db.update(salesOrders).set({ invoicedAt: new Date("2026-11-10T03:00:00Z") }).where(eq(salesOrders.id, b.id));
+    // b's tax invoice is dated the 10th; a and c aren't confirmed yet, so they're dated the day they're printed.
+    await db.update(salesOrders).set({ invoiceDate: "2026-11-10" }).where(eq(salesOrders.id, b.id));
     for (const x of [a, c]) await db.update(salesOrders).set({ status: "pending", invoiceStatus: "proforma", invoicedAt: null }).where(eq(salesOrders.id, x.id));
     const soB = await get(b.id);
     // Delivered on the second try: the invoice shows the latest delivery and its signature only.

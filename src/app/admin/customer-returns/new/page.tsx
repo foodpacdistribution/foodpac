@@ -10,6 +10,7 @@ import { orderReturnBlocker, returnableOrderLines } from "@/lib/customer-returns
 import { prettyDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { customers, orders, salesOrders } from "@/lib/db/schema";
+import { orderNoSearch } from "@/lib/doc-numbers";
 import { aud } from "@/lib/money";
 import { isUuid } from "@/lib/purchasing/common";
 import { getT } from "@/lib/i18n/server";
@@ -37,7 +38,7 @@ export default async function NewCustomerReturnPage({ searchParams }: { searchPa
       .from(salesOrders)
       .innerJoin(customers, eq(customers.id, salesOrders.customerId))
       .innerJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
-      .where(and(eq(salesOrders.status, "confirmed"), eq(orders.status, "delivered"), q ? or(ilike(salesOrders.number, `%${q}%`), ilike(customers.name, `%${q}%`), ilike(customers.email, `%${q}%`)) : undefined))
+      .where(and(eq(salesOrders.status, "confirmed"), eq(orders.status, "delivered"), q ? or(ilike(salesOrders.number, `%${orderNoSearch(q)}%`), ilike(customers.name, `%${q}%`), ilike(customers.email, `%${q}%`)) : undefined))
       .orderBy(desc(salesOrders.deliveryDate))
       .limit(50);
     return (

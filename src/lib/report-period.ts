@@ -1,4 +1,4 @@
-import { shiftDate } from "./dates";
+import { isRealDate, shiftDate } from "./dates";
 
 // The Sales Report's period: a quick range up to today, or any from–to dates.
 
@@ -19,8 +19,7 @@ export type ReportSearch = {
  * Returns the first and last day and how many days that is.
  */
 export function reportPeriod(sp: ReportSearch, today: string) {
-  // A real day: "2026-02-31" isn't one, though Date would roll it over into March.
-  const iso = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d ? d : null);
+  const iso = (d?: string) => (isRealDate(d) ? d : null);
   const preset = RANGES.find((d) => String(d) === sp.days);
   let from = iso(sp.from);
   let to = iso(sp.to) ?? today;

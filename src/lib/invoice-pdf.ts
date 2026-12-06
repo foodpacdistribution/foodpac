@@ -1,4 +1,5 @@
 import "server-only";
+import { invoiceNo } from "./doc-numbers";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import PDFDocument from "pdfkit";
@@ -6,7 +7,8 @@ import type { SiteInfo } from "@/app/(site)/site-info";
 import { prettyDate } from "./dates";
 import type { customers, salesOrderItems, salesOrders } from "./db/schema";
 import { invoiceFigures } from "./invoice-figures";
-import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "./money";
+import type { Shipping } from "./delivery-state";
+import { DELIVERY_STATE, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "./money";
 
 // The tax invoice as a PDF, attached to the invoice email. Same content and order as the printed
 // sheet (components/invoice-sheet.tsx), without the photos and signature. The fonts are Noto Sans SC
@@ -22,6 +24,8 @@ type InvoiceData = {
   issued: string;
   bankDetails: string;
   site: SiteInfo;
+  /** How much of a tax invoice's goods have reached the customer (lib/delivery-state). */
+  shipping?: Shipping | null;
 };
 
 let files: Promise<{ regular: Buffer; bold: Buffer; logo: Buffer }> | null = null;
@@ -57,9 +61,9 @@ const COLS = [
   { key: "Amount (AUD)", x: 458, w: W - 458, align: "right" },
 ] as const;
 
-export async function invoicePdf({ so, customer, items, issued, bankDetails, site }: InvoiceData): Promise<Buffer> {
+export async function invoicePdf({ so, customer, items, issued, bankDetails, site, shipping }: InvoiceData): Promise<Buffer> {
   const { regular, bold, logo } = await pdfAssets();
-  const doc = new PDFDocument({ size: "A4", margin: M, bufferPages: true, info: { Title: `Invoice ${so.number}`, Author: site.legalName } });
+  const doc = new PDFDocument({ size: "A4", margin: M, bufferPages: true, info: { Title: `Invoice ${invoiceNo(so.number)}`, Author: site.legalName } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
     doc.on("data", (c: Buffer) => chunks.push(c));
@@ -108,11 +112,14 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
     block("SHIP TO", [so.address, so.recipient && so.recipient !== customer.name && `Attn: ${so.recipient}`, so.phone], 165, 150),
   ];
   const facts: [string, string][] = [
-    ["Invoice #", so.number],
+    ["Invoice #", invoiceNo(so.number)],
     ["Date", issued],
     ["Date due", so.dueDate ? prettyDate(so.dueDate, { day: "numeric", month: "long", year: "numeric" }) : "On receipt"],
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
   ];
+  // Only a tax invoice says how far its goods have got.
+  const ship = !cancelled && so.invoiceStatus === "final" ? shipping : null;
+  if (ship) facts.push(["Delivery", DELIVERY_STATE[ship.state].label]);
   let fy = top;
   for (const [k, v] of facts) {
     set("r", 8.5, GREY);
@@ -173,8 +180,26 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
     y += strong ? 17 : 14;
   }
 
+  // Goods split off onto back orders: still owed to the customer, not charged here.
+  if (ship?.still.length) {
+    const text = ship.still.map((b) => `${b.id === so.id ? "Waiting for stock" : `Back order ${b.number}`}: ${b.items.map((i) => `${i.name} × ${i.qty} ${i.unit}`).join(" · ")}`).join("\n");
+    const note = "Sent and invoiced separately once in stock; not charged on this invoice.";
+    set("r", 8.5);
+    const h = doc.heightOfString(text, { width: W - 16 }) + doc.heightOfString(note, { width: W - 16 }) + 30;
+    room(h + 14);
+    y += 14;
+    doc.roundedRect(M, y, W, h, 4).lineWidth(0.8).strokeColor("#f0b429").stroke();
+    set("b", 7.5, GREY);
+    let at = put("STILL TO SEND", 8, y + 7, W - 16) + 2;
+    set("r", 8.5);
+    at = put(text, 8, at, W - 16) + 2;
+    set("r", 7.5, GREY);
+    put(note, 8, at, W - 16);
+    y += h;
+  }
+
   // How to pay
-  const pay = !cancelled && bankDetails && so.paymentMethod !== "card" && so.paymentStatus === "unpaid" ? `${bankDetails}\nReference: ${so.number}` : "";
+  const pay = !cancelled && bankDetails && so.paymentMethod !== "card" && so.paymentStatus === "unpaid" ? `${bankDetails}\nReference: ${invoiceNo(so.number)}` : "";
   set("r", 9);
   const payH = pay ? doc.heightOfString(pay, { width: W }) + 18 : 0;
   room(payH + 34);
@@ -195,7 +220,7 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
     // Below the margin, where pdfkit would otherwise start another page.
     doc.page.margins.bottom = 0;
     set("r", 7.5, GREY);
-    put(so.number, 0, 841.89 - M - 4, W / 2);
+    put(invoiceNo(so.number), 0, 841.89 - M - 4, W / 2);
     put(`Page ${p + 1} of ${pages}`, W / 2, 841.89 - M - 4, W / 2, "right");
   }
   doc.end();

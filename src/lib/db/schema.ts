@@ -882,6 +882,11 @@ export const salesOrders = pgTable(
     invoiceStatus: text("invoice_status").$type<InvoiceStatus>().notNull().default("proforma"),
     /** When the invoice was made final (the order was confirmed): the tax invoice's issue date. */
     invoicedAt: timestamp("invoiced_at", { withTimezone: true }),
+    /**
+     * The date printed on the tax invoice, when staff set one. Empty = the day the order was
+     * placed (in the business's timezone); a back order gets the day it's sent.
+     */
+    invoiceDate: date("invoice_date", { mode: "string" }),
     /** Last time staff changed the order after its tax invoice was issued (Xero needs changing by hand if it went there before). */
     invoiceChangedAt: timestamp("invoice_changed_at", { withTimezone: true }),
     /** Last time the final invoice was emailed to the customer, and to which address. */

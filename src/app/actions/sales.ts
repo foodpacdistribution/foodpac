@@ -15,7 +15,7 @@ import { amountDue, aud, parseDollars } from "@/lib/money";
 import { linkQuoteToOrder, quoteForOrder } from "@/lib/quotes";
 import { createStaffOrder, moveSalesToDay, updateStaffOrder } from "@/lib/staff-orders";
 import { inputToMinutes, todayIn } from "@/lib/time";
-import { prettyDate } from "@/lib/dates";
+import { isRealDate, prettyDate } from "@/lib/dates";
 import { cancelAndRefund, sendRefund } from "@/lib/refunds";
 import { recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
@@ -26,12 +26,14 @@ import { fillWaiting, returnStock } from "@/lib/stock-allocation";
 import type { DB } from "@/lib/db";
 import { geocodeOrderIds } from "@/lib/sync";
 import { markDeliveredByOffice } from "@/lib/office-delivery";
+import { invoiceNo } from "@/lib/doc-numbers";
 import { deliverBackOrder, splitBackOrder, splitWaiting } from "@/lib/back-orders";
 
 function revalidate(id?: string) {
   revalidatePath("/admin/sales");
   if (id) revalidatePath(`/admin/sales/${id}`);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/invoices");
   revalidatePath("/admin");
 }
 
@@ -84,7 +86,7 @@ export async function emailSaleInvoice(id: string) {
     const r = await sendInvoice(db, id);
     if (!r.sent) throw new UserError(r.reason);
     revalidate(id);
-    return { message: `Invoice ${so.number} emailed to ${r.to}` };
+    return { message: `Invoice ${invoiceNo(so.number)} emailed to ${r.to}` };
   });
 }
 
@@ -136,6 +138,27 @@ export async function emailMany(ids: string[]) {
         if (!r.sent) throw new UserError(r.reason);
       }),
     };
+  });
+}
+
+/**
+ * Sets the date printed on an order's tax invoice (and used by the Sales Report and Xero), or with
+ * null puts it back to the order day.
+ */
+export async function setInvoiceDate(id: string, date: string | null) {
+  return attempt(async () => {
+    const { db, so } = await load(id);
+    if (so.status === "cancelled") throw new UserError("This order is cancelled.");
+    if (so.invoiceStatus !== "final") throw new UserError("This order has no tax invoice yet.");
+    if (date !== null && !isRealDate(date)) throw new UserError("Choose the invoice date.");
+    await db
+      .update(salesOrders)
+      .set({ invoiceDate: date, invoiceChangedAt: new Date() })
+      .where(eq(salesOrders.id, id));
+    revalidate(id);
+    revalidatePath("/admin/reports");
+    revalidatePath(`/portal/orders/${id}`);
+    return { message: date ? `Invoice date set to ${prettyDate(date, { day: "numeric", month: "short", year: "numeric" })}` : "Invoice date is the order day again" };
   });
 }
 
@@ -269,7 +292,7 @@ export async function markSalesDelivered(ids: string[]) {
   });
 }
 
-/** " · waiting goods moved to back order FP-10057 (from FP-10054)", and any that stayed on. */
+/** " · waiting goods moved to back order SO-10057 (from SO-10054)", and any that stayed on. */
 function splitNote(r: Awaited<ReturnType<typeof splitWaiting>> | null) {
   if (!r) return "";
   const made = r.made.length ? ` · waiting goods moved to back order${r.made.length === 1 ? "" : "s"} ${r.made.map((m) => `${m.number} (from ${m.from})`).join(", ")}` : "";
@@ -277,16 +300,27 @@ function splitNote(r: Awaited<ReturnType<typeof splitWaiting>> | null) {
   return made + kept;
 }
 
-/** Moves the goods still waiting for stock off an order onto a new back order. */
-export async function splitSale(id: string) {
+/**
+ * Moves goods off an order onto a new back order: everything waiting for stock, or (`pick`) the
+ * ticked lines and quantities. Money received beyond what's left moves with them.
+ */
+export async function splitSale(id: string, pick?: { itemId: string; qty: number }[]) {
   return attempt(async () => {
     const user = await assertUser(STAFF);
     const db = await getDb();
-    const back = await splitBackOrder(db, id, user.id);
+    const clean = pick
+      ? pick
+          .slice(0, 300)
+          .filter((p) => typeof p?.itemId === "string" && /^[0-9a-f-]{36}$/i.test(p.itemId) && Number.isInteger(p.qty) && p.qty > 0)
+          .map((p) => ({ itemId: p.itemId, qty: p.qty }))
+      : undefined;
+    const back = await splitBackOrder(db, id, user.id, clean);
     revalidate(id);
     revalidatePath(`/admin/sales/${back.id}`);
     revalidatePath(`/portal/orders/${id}`);
-    return { message: `Waiting goods moved to back order ${back.number}`, data: { id: back.id } };
+    revalidatePath("/admin/inventory");
+    const money = back.paymentStatus === "paid" ? " (already paid)" : back.paidCents + back.creditAppliedCents > 0 ? ` with ${aud(back.paidCents + back.creditAppliedCents)} of what was paid` : "";
+    return { message: `${clean ? "Split off" : "Waiting goods moved"} to back order ${back.number}${money}. It's invoiced when it's sent.`, data: { id: back.id } };
   });
 }
 

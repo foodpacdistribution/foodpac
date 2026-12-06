@@ -4,7 +4,8 @@ import { shiftDate } from "./dates";
 import type { DB } from "./db";
 import { customers, salesOrderItems, salesOrders } from "./db/schema";
 import { UserError } from "./planning";
-import { startOfDayIn, todayIn } from "./time";
+import { invoiceNo } from "./doc-numbers";
+import { invoiceDay, invoiceDaySql } from "./invoices";
 import { type XeroInvoice, xeroBlocker, xeroCsv } from "./xero-csv";
 
 // Final invoices for the bookkeeper's Xero. Each goes into one export file and is marked, so it
@@ -26,8 +27,9 @@ const waiting = ({ from, to }: XeroRange, timeZone: string): SQL | undefined =>
     ne(salesOrders.status, "cancelled"),
     isNotNull(salesOrders.invoicedAt),
     isNull(salesOrders.xeroExportedAt),
-    from ? gte(salesOrders.invoicedAt, startOfDayIn(timeZone, from)) : undefined,
-    to ? lt(salesOrders.invoicedAt, startOfDayIn(timeZone, shiftDate(to, 1))) : undefined,
+    // By the date on the invoice.
+    from ? sql`${invoiceDaySql(timeZone)} >= ${from}` : undefined,
+    to ? sql`${invoiceDaySql(timeZone)} <= ${to}` : undefined,
   );
 
 export type XeroRow = XeroInvoice & { id: string; blocked: string | null };
@@ -38,7 +40,7 @@ async function read(db: DB, where: SQL | undefined, timeZone: string): Promise<X
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(where)
-    .orderBy(asc(salesOrders.invoicedAt), asc(salesOrders.number));
+    .orderBy(asc(invoiceDaySql(timeZone)), asc(salesOrders.number));
   if (!found.length) return [];
   const sums = await db
     .select({
@@ -52,10 +54,10 @@ async function read(db: DB, where: SQL | undefined, timeZone: string): Promise<X
   const sum = new Map(sums.map((s) => [s.id, s]));
   return found.map(({ so, contact, email }) => {
     const i: XeroInvoice = {
-      number: so.number,
+      number: invoiceNo(so.number),
       contact,
       email,
-      issued: todayIn(timeZone, so.invoicedAt ?? so.createdAt),
+      issued: invoiceDay(so, timeZone),
       due: so.dueDate,
       // GST is charged on delivery too.
       taxableCents: (sum.get(so.id)?.taxable ?? 0) + so.deliveryFeeCents,
@@ -151,7 +153,7 @@ export async function xeroToFix(db: DB) {
     .orderBy(asc(salesOrders.number));
   return rows.map((r) => ({
     id: r.id,
-    number: r.number,
+    number: invoiceNo(r.number),
     customer: r.customer,
     totalCents: r.totalCents,
     what: r.status === "cancelled" ? ("cancelled" as const) : r.invoiceStatus === "proforma" ? ("reopened" as const) : ("changed" as const),

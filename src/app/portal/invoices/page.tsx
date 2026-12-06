@@ -14,6 +14,8 @@ import { creditAccount, creditHistory } from "@/lib/credit";
 import { money } from "@/lib/purchasing/labels";
 import { T, Tx } from "@/components/i18n";
 import { dateFormat } from "@/lib/i18n/server";
+import { invoiceNo } from "@/lib/doc-numbers";
+import { invoiceDay } from "@/lib/invoices";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -39,6 +41,9 @@ export default async function InvoicesPage() {
   const owing = unpaid.reduce((t, r) => t + due(r), 0);
   const overdue = unpaid.filter((r) => r.dueDate && r.dueDate < today);
 
+  // A tax invoice shows its INV number and date; an order not invoiced yet, its SO number and order day.
+  const docNo = (r: (typeof rows)[number]) => (r.invoiceStatus === "final" ? invoiceNo(r.number) : r.number);
+  const docDay = (r: (typeof rows)[number]) => (r.invoiceStatus === "final" ? invoiceDay(r, s.timezone) : todayIn(s.timezone, r.createdAt));
   const statusPill = (r: (typeof rows)[number]) =>
     r.paymentStatus === "unpaid" && r.dueDate && r.dueDate < today ? (
       <Pill tone="red"><T>{"Overdue"}</T></Pill>
@@ -77,9 +82,9 @@ export default async function InvoicesPage() {
           <li key={r.id}>
             <Link href={`/portal/orders/${r.id}/invoice`} className="flex items-start justify-between gap-3 px-4 py-3">
               <span className="min-w-0">
-                <span className="block font-semibold text-leaf-700">{r.number}</span>
+                <span className="block font-semibold text-leaf-700">{docNo(r)}</span>
                 <span className="block text-xs text-leaf-900/55">
-                  <Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt), { day: "numeric", month: "short", year: "numeric" })}</Tx>
+                  <Tx>{prettyDate(docDay(r), { day: "numeric", month: "short", year: "numeric" })}</Tx>
                   {r.invoiceStatus === "proforma" && <> · <T>{r.status === "back_order" ? "Waiting for delivery" : "Not confirmed yet"}</T></>}
                 </span>
                 {r.dueDate && r.paymentStatus === "unpaid" && (
@@ -118,10 +123,10 @@ export default async function InvoicesPage() {
               <tr key={r.id} className="border-t border-leaf-950/5">
                 <td className="px-4 py-3">
                   <Link href={`/portal/orders/${r.id}/invoice`} className="font-semibold text-leaf-700 hover:underline">
-                    {r.number}
+                    {docNo(r)}
                   </Link>
                   <span className="block text-xs text-leaf-900/50">
-                    {<Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt))}</Tx>}
+                    {<Tx>{prettyDate(docDay(r))}</Tx>}
                     {r.invoiceStatus === "proforma" && <>{" · "}<T>{r.status === "back_order" ? "Waiting for delivery" : "Not confirmed yet"}</T></>}
                   </span>
                 </td>

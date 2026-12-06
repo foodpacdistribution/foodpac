@@ -1,10 +1,10 @@
 import "server-only";
-import { and, desc, eq, gte, ilike, lt, ne, or, sql } from "drizzle-orm";
-import { shiftDate } from "./dates";
+import { and, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { customers, salesOrders } from "./db/schema";
+import { orderNoSearch } from "./doc-numbers";
+import { invoiceDaySql } from "./invoices";
 import { dueSql } from "./sale-payments";
-import { startOfDayIn } from "./time";
 
 // The Invoices page: every tax invoice (all customers, or one), to look through and download.
 
@@ -29,19 +29,28 @@ export function invoiceFilters(sp: Record<string, string | string[] | undefined>
   };
 }
 
-/** Needs `customers` joined. Issue dates are whole days in the business's timezone. */
+/** Needs `customers` joined. Filters by the invoice date (a day in the business's timezone). */
 export function invoiceWhere(f: InvoiceFilters, timeZone: string) {
   const like = `%${f.q.replace(/[%_\\]/g, "")}%`;
+  // INV-10034, SO-10034 or the old FP-10034 all find the same order.
+  const number = `%${orderNoSearch(f.q).replace(/[%_\\]/g, "")}%`;
+  const day = invoiceDaySql(timeZone);
   return and(
     eq(salesOrders.invoiceStatus, "final"),
     ne(salesOrders.status, "cancelled"),
     f.customer ? eq(salesOrders.customerId, f.customer) : undefined,
-    f.q ? or(ilike(salesOrders.number, like), ilike(customers.name, like), ilike(customers.code, like)) : undefined,
-    f.from ? gte(salesOrders.invoicedAt, startOfDayIn(timeZone, f.from)) : undefined,
-    f.to ? lt(salesOrders.invoicedAt, startOfDayIn(timeZone, shiftDate(f.to, 1))) : undefined,
+    f.q ? or(ilike(salesOrders.number, number), ilike(customers.name, like), ilike(customers.code, like)) : undefined,
+    f.from ? sql`${day} >= ${f.from}` : undefined,
+    f.to ? sql`${day} <= ${f.to}` : undefined,
     f.status === "unpaid" ? eq(salesOrders.paymentStatus, "unpaid") : f.status === "paid" ? ne(salesOrders.paymentStatus, "unpaid") : undefined,
   );
 }
+
+/**
+ * What's been paid on an invoice: payments plus store credit, or all of it once it's marked paid
+ * (a card order, or one settled some other way).
+ */
+export const paidSql = sql<number>`(case when ${salesOrders.paymentStatus} = 'paid' then ${salesOrders.totalCents} else least(${salesOrders.totalCents}, ${salesOrders.paidCents} + ${salesOrders.creditAppliedCents}) end)::int`;
 
 /** Newest first; the number settles ties so pages don't overlap. */
 export async function listInvoices(db: DB, f: InvoiceFilters, timeZone: string, page = 1, size = INVOICE_PAGE) {
@@ -49,12 +58,16 @@ export async function listInvoices(db: DB, f: InvoiceFilters, timeZone: string, 
     .select({
       id: salesOrders.id,
       number: salesOrders.number,
+      deliveryOrderId: salesOrders.deliveryOrderId,
       customerId: customers.id,
       customer: customers.name,
       code: customers.code,
-      invoicedAt: salesOrders.invoicedAt,
+      issued: invoiceDaySql(timeZone),
       dueDate: salesOrders.dueDate,
       totalCents: salesOrders.totalCents,
+      creditAppliedCents: salesOrders.creditAppliedCents,
+      paidCents: paidSql,
+      paymentMethod: salesOrders.paymentMethod,
       dueCents: sql<number>`(case when ${salesOrders.paymentStatus} = 'unpaid' then ${dueSql} else 0 end)::int`,
       paymentStatus: salesOrders.paymentStatus,
       emailed: sql<boolean>`${salesOrders.invoiceSentAt} is not null`,
@@ -62,7 +75,7 @@ export async function listInvoices(db: DB, f: InvoiceFilters, timeZone: string, 
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(invoiceWhere(f, timeZone))
-    .orderBy(desc(salesOrders.invoicedAt), desc(salesOrders.number))
+    .orderBy(desc(invoiceDaySql(timeZone)), desc(salesOrders.invoicedAt), desc(salesOrders.number))
     .limit(size)
     .offset((page - 1) * size);
 }
@@ -74,10 +87,11 @@ export async function invoiceTotals(db: DB, f: InvoiceFilters, timeZone: string)
       count: sql<number>`count(*)::int`,
       totalCents: sql<string>`coalesce(sum(${salesOrders.totalCents}), 0)`,
       owingCents: sql<string>`coalesce(sum(${dueSql}) filter (where ${salesOrders.paymentStatus} = 'unpaid'), 0)`,
+      paidCents: sql<string>`coalesce(sum(${paidSql}), 0)`,
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(invoiceWhere(f, timeZone));
   // Sums come back from Postgres as text.
-  return { count: t.count, totalCents: Number(t.totalCents), owingCents: Number(t.owingCents) };
+  return { count: t.count, totalCents: Number(t.totalCents), owingCents: Number(t.owingCents), paidCents: Number(t.paidCents) };
 }

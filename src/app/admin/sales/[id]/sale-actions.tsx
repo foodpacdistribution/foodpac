@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, sendBackOrder, setFulfilment, splitSale } from "@/app/actions/sales";
-import { Toast, type ToastMessage } from "@/components/client-ui";
+import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
+import { aud } from "@/lib/money";
 import { btn, cx, inputCls } from "@/components/ui";
 import type { PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
 import type { ShipStage } from "@/lib/money";
@@ -85,6 +86,108 @@ export function SplitWaiting({ id }: { id: string }) {
       >
         {tr("Split onto a back order")}
       </button>
+      <Toast toast={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+export type SplitLine = { id: string; name: string; sku: string; qty: number; unit: string; waiting: number; unitPriceCents: number };
+
+/**
+ * Splits an invoice by hand: tick the goods that can't go now (and how many), and they move to a
+ * back order with their own invoice later. Money already received that this order no longer needs
+ * moves with them.
+ */
+export function SplitInvoice({ id, lines, paid }: { id: string; lines: SplitLine[]; paid: boolean }) {
+  const tr = useT();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  // Ticked lines and how many of each; a line waiting for stock starts ticked with what's waiting.
+  const fresh = () => new Map(lines.filter((l) => l.waiting > 0).map((l) => [l.id, String(l.waiting)]));
+  const [picked, setPicked] = useState<Map<string, string>>(fresh);
+  const qtyOf = (l: SplitLine) => Math.min(l.qty, Math.max(0, Math.floor(Number(picked.get(l.id)) || 0)));
+  const chosen = lines.filter((l) => picked.has(l.id) && qtyOf(l) > 0);
+  const everything = lines.every((l) => picked.has(l.id) && qtyOf(l) >= l.qty);
+  const value = chosen.reduce((t, l) => t + qtyOf(l) * l.unitPriceCents, 0);
+  const set = (l: SplitLine, v: string | null) =>
+    setPicked((m) => {
+      const next = new Map(m);
+      if (v === null) next.delete(l.id);
+      else next.set(l.id, v);
+      return next;
+    });
+  const submit = () =>
+    start(async () => {
+      const r = await splitSale(
+        id,
+        chosen.map((l) => ({ itemId: l.id, qty: qtyOf(l) })),
+      );
+      setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Done") : r.error, tone: r.ok ? "ok" : "warn" });
+      if (r.ok) {
+        setOpen(false);
+        router.refresh();
+      }
+    });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setPicked(fresh());
+          setOpen(true);
+        }}
+        className={btn("secondary", "sm")}
+      >
+        {tr("Split invoice")}
+      </button>
+      <Modal open={open} onClose={() => !pending && setOpen(false)} title={tr("Split invoice")} wide stayOpen={pending}>
+        <p className="text-sm text-slate-600">
+          {tr("Tick the goods that can't go now. They move to a new back order that waits for stock and gets its own invoice when it's sent; this invoice then charges only the rest.")}
+          {paid && <> {tr("What's been paid for them moves to the back order too.")}</>}
+        </p>
+        <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
+          {lines.map((l) => {
+            const on = picked.has(l.id);
+            return (
+              <li key={l.id} className={cx("flex flex-wrap items-center gap-3 px-3 py-2 text-sm", on && "bg-amber-50/60")}>
+                <label className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <input type="checkbox" className="mt-1" checked={on} onChange={(e) => set(l, e.target.checked ? String(l.waiting || l.qty) : null)} />
+                  <span className="min-w-0">
+                    <span className="block font-medium break-words">{l.name}</span>
+                    <span className="block text-xs text-slate-500">
+                      {l.sku} · {tr("{n} on the order", { n: `${l.qty} ${l.unit}` })}
+                      {l.waiting > 0 && <span className="text-amber-700"> · {tr("{n} waiting for stock", { n: l.waiting })}</span>}
+                    </span>
+                  </span>
+                </label>
+                {on && (
+                  <label className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-slate-500">
+                    {tr("Split off")}
+                    <input type="number" min={1} max={l.qty} step={1} value={picked.get(l.id)} onChange={(e) => set(l, e.target.value)} className={cx(inputCls, "h-8 w-20 py-0 text-right")} />
+                    <span>/ {l.qty}</span>
+                  </label>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-2 text-xs text-slate-500">{tr("Ticked goods this order was holding aren't on the shelf: they come off the stock count (recorded in the stock history), and the back order waits for new stock.")}</p>
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {everything ? (
+            <span className="mr-auto text-xs text-amber-800">{tr("That's everything on the order: nothing would be left to send.")}</span>
+          ) : (
+            chosen.length > 0 && <span className="mr-auto text-sm text-slate-600">{tr("{n} lines · about {amount} ex GST to the back order", { n: chosen.length, amount: aud(value) })}</span>
+          )}
+          <button type="button" disabled={pending} onClick={() => setOpen(false)} className={btn("ghost")}>
+            {tr("Cancel")}
+          </button>
+          <button type="button" disabled={pending || !chosen.length || everything} onClick={submit} className={btn("primary")}>
+            {tr("Split off to a back order")}
+          </button>
+        </div>
+      </Modal>
       <Toast toast={toast} onDone={() => setToast(null)} />
     </>
   );

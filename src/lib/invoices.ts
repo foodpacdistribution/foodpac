@@ -4,19 +4,36 @@ import type { DB } from "./db";
 import { customers, deliveryEvents, deliveryProofs, products, salesOrderItems, salesOrders } from "./db/schema";
 import { productImageUrl } from "./product-image";
 import { dueSql } from "./sale-payments";
+import { invoiceNo } from "./doc-numbers";
+import { shippingFor } from "./delivery-state";
+import { todayIn } from "./time";
 
 // A confirmed order's invoice is the tax invoice, issued the day it was confirmed. Staff can still
 // change the order afterwards (stock follows); nothing goes to the customer until staff email it.
 
 type SO = typeof salesOrders.$inferSelect;
 
-/** What a newly confirmed order sets: its tax invoice is issued now. */
-export const issueInvoice = (now = new Date()) => ({ invoiceStatus: "final" as const, invoicedAt: now });
+/** What a newly confirmed order sets: its tax invoice is issued now (dated `invoiceDate` if given, else the order day). */
+export const issueInvoice = (now = new Date(), invoiceDate?: string) => ({ invoiceStatus: "final" as const, invoicedAt: now, ...(invoiceDate ? { invoiceDate } : {}) });
+
+/** The date on an order's tax invoice: the one staff set, else the day the order was placed. */
+export const invoiceDay = (so: Pick<SO, "invoiceDate" | "createdAt">, timeZone: string) => so.invoiceDate ?? todayIn(timeZone, so.createdAt);
+
+/** invoiceDay in SQL, as 'YYYY-MM-DD' text (compares and sorts like the date). */
+export const invoiceDaySql = (timeZone: string) => sql<string>`coalesce(${salesOrders.invoiceDate}, (${salesOrders.createdAt} at time zone ${timeZone})::date)::text`;
+
+/** The date printed on the invoice: its invoice date, or for an order not confirmed yet, today. */
+export const issuedText = (so: Pick<SO, "invoiceStatus" | "invoiceDate" | "createdAt">, timeZone: string, now = new Date()) =>
+  new Intl.DateTimeFormat("en-AU", { timeZone, dateStyle: "long" }).format(so.invoiceStatus === "final" ? dayAt(invoiceDay(so, timeZone)) : now);
+
+/** A 'YYYY-MM-DD' day as an instant that falls on that day in Australian timezones, for formatting. */
+export const dayAt = (day: string) => new Date(`${day}T12:00:00Z`);
 
 /** A customer's open (final, unpaid) invoices, oldest first, with what's owing and overdue. */
-export async function accountStatement(db: DB, customerId: string, today: string) {
+export async function accountStatement(db: DB, customerId: string, today: string, timeZone: string) {
+  const issued = invoiceDaySql(timeZone);
   const open = await db
-    .select({ id: salesOrders.id, number: salesOrders.number, invoicedAt: salesOrders.invoicedAt, dueDate: salesOrders.dueDate, totalCents: sql<number>`(${dueSql})::int` })
+    .select({ id: salesOrders.id, number: salesOrders.number, issued, dueDate: salesOrders.dueDate, totalCents: sql<number>`(${dueSql})::int` })
     .from(salesOrders)
     .where(
       and(
@@ -27,8 +44,8 @@ export async function accountStatement(db: DB, customerId: string, today: string
         ne(salesOrders.paymentMethod, "card"),
       ),
     )
-    .orderBy(asc(salesOrders.invoicedAt), asc(salesOrders.number));
-  const invoices = open.map((r) => ({ ...r, overdue: !!r.dueDate && r.dueDate < today }));
+    .orderBy(asc(issued), asc(salesOrders.number));
+  const invoices = open.map((r) => ({ ...r, number: invoiceNo(r.number), overdue: !!r.dueDate && r.dueDate < today }));
   return {
     invoices,
     owingCents: invoices.reduce((t, r) => t + r.totalCents, 0),
@@ -103,11 +120,11 @@ export async function invoicesToPrint(db: DB, pick: { ids: string[] } | { delive
   const column = "ids" in pick ? salesOrders.id : salesOrders.deliveryOrderId;
   const found = await db.select({ so: salesOrders, customer: customers }).from(salesOrders).innerJoin(customers, eq(customers.id, salesOrders.customerId)).where(inArray(column, wanted));
   if (!found.length) return [];
-  const [items, proofs] = await Promise.all([
+  const [items, proofs, shipping] = await Promise.all([
     db.select().from(salesOrderItems).where(inArray(salesOrderItems.salesOrderId, found.map((r) => r.so.id))),
     proofsByDelivery(db, found.map((r) => r.so.deliveryOrderId).filter((x): x is string => !!x)),
+    shippingFor(db, found.filter((r) => r.so.invoiceStatus === "final").map((r) => r.so)),
   ]);
-  const date = new Intl.DateTimeFormat("en-AU", { timeZone, dateStyle: "long" });
   const place = new Map(wanted.map((id, i) => [id, i]));
   const rank = (so: SO) => place.get(("ids" in pick ? so.id : so.deliveryOrderId) ?? "") ?? 0;
   return found
@@ -118,9 +135,10 @@ export async function invoicesToPrint(db: DB, pick: { ids: string[] } | { delive
         so,
         customer,
         items: items.filter((it) => it.salesOrderId === so.id),
-        // A tax invoice shows its issue date; an order not confirmed yet is dated the day it's printed.
-        issued: date.format(so.invoicedAt ?? now),
+        // A tax invoice shows its invoice date; an order not confirmed yet is dated the day it's printed.
+        issued: issuedText(so, timeZone, now),
         delivery: proof ? shownDelivery(proof, timeZone) : null,
+        shipping: shipping.get(so.id) ?? null,
       };
     });
 }

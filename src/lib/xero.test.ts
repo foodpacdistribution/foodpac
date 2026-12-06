@@ -38,10 +38,10 @@ beforeEach(async () => {
 const base = { deliveryDate: "2026-11-12", recipient: "Mei", phone: null, address: "1 Main St", instructions: null, windowStartMin: null, windowEndMin: null, notes: null, deliveryFeeCents: 0 };
 const place = async (lines = [{ productId: cups, qty: 1, unitPriceCents: 1000 }], deliveryFeeCents = 0) =>
   (await createStaffOrder(db, staff, { ...base, deliveryFeeCents, customerId: cust, lines, method: "invoice", idempotencyKey: `k${++key}` }, "2026-11-10")).id;
-/** A confirmed order: its tax invoice issued at `at`. */
+/** A confirmed order placed at `at`: its tax invoice is dated that day. */
 const final = async (at = "2026-11-10T03:00:00Z", ...a: Parameters<typeof place>) => {
   const id = await place(...a);
-  await db.update(salesOrders).set({ invoicedAt: new Date(at) }).where(eq(salesOrders.id, id));
+  await db.update(salesOrders).set({ invoicedAt: new Date(at), createdAt: new Date(at) }).where(eq(salesOrders.id, id));
   return id;
 };
 /** An order not confirmed yet (awaiting payment): no tax invoice. */

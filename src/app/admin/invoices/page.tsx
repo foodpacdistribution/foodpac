@@ -7,10 +7,12 @@ import { btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/compone
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { customers } from "@/lib/db/schema";
+import { invoiceNo } from "@/lib/doc-numbers";
 import { dateFormat, getT } from "@/lib/i18n/server";
 import { INVOICE_PAGE, invoiceFilters, invoiceTotals, listInvoices, MAX_DOWNLOAD } from "@/lib/invoice-list";
 import { MAX_PRINT, printInvoicesHref } from "@/lib/invoice-print";
-import { aud, PAYMENT_STATUS } from "@/lib/money";
+import { aud, DELIVERY_STATE, PAYMENT_STATUS } from "@/lib/money";
+import { shippingFor } from "@/lib/delivery-state";
 import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { BatchDownload, InvoicePick, type InvoiceRow, InvoiceTable } from "./invoice-table";
@@ -33,6 +35,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     invoiceTotals(db, f, s.timezone),
     f.customer ? db.select({ id: customers.id, name: customers.name, code: customers.code }).from(customers).where(eq(customers.id, f.customer)).limit(1) : Promise.resolve([]),
   ]);
+  const shipping = await shippingFor(db, rows);
   const day = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
   const tr = await getT();
   const today = todayIn(s.timezone);
@@ -78,9 +81,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label={tr("Invoices")} value={totals.count} icon={FileText} />
         <Stat label={tr("Total")} value={aud(totals.totalCents)} tone="blue" />
+        <Stat label={tr("Paid")} value={aud(totals.paidCents)} tone="green" />
         <Stat label={tr("Still owing")} value={aud(totals.owingCents)} tone="amber" />
       </div>
 
@@ -127,20 +131,27 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         </Card>
       ) : (
         <InvoiceTable
+          today={today}
           rows={rows.map((r): InvoiceRow => {
             const overdue = r.paymentStatus === "unpaid" && !!r.dueDate && r.dueDate < today;
             return {
               id: r.id,
-              number: r.number,
+              number: invoiceNo(r.number),
               emailed: r.emailed,
               customer: r.customer,
               customerHref: who ? null : `/admin/invoices?${query({ customer: r.customerId, q: undefined })}`,
-              issued: r.invoicedAt ? day.format(r.invoicedAt) : "—",
+              issued: day.format(new Date(`${r.issued}T12:00:00Z`)),
               due: r.dueDate ? day.format(new Date(`${r.dueDate}T12:00:00Z`)) : "—",
               overdue,
               payment: PAYMENT_STATUS[r.paymentStatus],
+              delivery: (() => {
+                const sh = shipping.get(r.id)!;
+                return { ...DELIVERY_STATE[sh.state], still: sh.still.map((b) => b.number).join(", ") };
+              })(),
               totalCents: r.totalCents,
-              toPayCents: r.paymentStatus === "unpaid" && r.dueCents !== r.totalCents ? r.dueCents : null,
+              paidCents: r.paidCents,
+              dueCents: r.dueCents,
+              canPay: r.paymentStatus === "unpaid" && r.paymentMethod !== "card" && r.dueCents > 0,
             };
           })}
         />

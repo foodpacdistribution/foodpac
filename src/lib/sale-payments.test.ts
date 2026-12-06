@@ -112,7 +112,7 @@ describe("what a part-paid customer owes", () => {
     const so = await place();
     await pay(so.id, 4000);
     expect(await openBalance(db, cust)).toBe(7000);
-    expect(await accountStatement(db, cust, today)).toMatchObject({ owingCents: 7000, invoices: [{ totalCents: 7000 }] });
+    expect(await accountStatement(db, cust, today, "Australia/Brisbane")).toMatchObject({ owingCents: 7000, invoices: [{ totalCents: 7000 }] });
   });
 });
 
