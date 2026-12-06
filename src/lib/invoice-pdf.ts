@@ -8,7 +8,7 @@ import { prettyDate } from "./dates";
 import type { customers, salesOrderItems, salesOrders } from "./db/schema";
 import { invoiceFigures } from "./invoice-figures";
 import type { Shipping } from "./delivery-state";
-import { DELIVERY_STATE, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "./money";
+import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "./money";
 
 // The tax invoice as a PDF, attached to the invoice email. Same content and order as the printed
 // sheet (components/invoice-sheet.tsx), without the photos and signature. The fonts are Noto Sans SC
@@ -117,9 +117,8 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
     ["Date due", so.dueDate ? prettyDate(so.dueDate, { day: "numeric", month: "long", year: "numeric" }) : "On receipt"],
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
   ];
-  // Only a tax invoice says how far its goods have got.
+  // Only a tax invoice lists what's still to send (no delivery line in the facts: the office asked for none).
   const ship = !cancelled && so.invoiceStatus === "final" ? shipping : null;
-  if (ship) facts.push(["Delivery", DELIVERY_STATE[ship.state].label]);
   let fy = top;
   for (const [k, v] of facts) {
     set("r", 8.5, GREY);
