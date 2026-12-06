@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { Download, FileText, Printer, Search, X } from "lucide-react";
+import { FileText, Printer, Search, X } from "lucide-react";
 import type { Metadata } from "next";
 import { T } from "@/components/i18n";
 import Link from "@/components/link";
-import { Badge, btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
+import { btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { customers } from "@/lib/db/schema";
@@ -13,6 +13,7 @@ import { MAX_PRINT, printInvoicesHref } from "@/lib/invoice-print";
 import { aud, PAYMENT_STATUS } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
+import { BatchDownload, InvoicePick, type InvoiceRow, InvoiceTable } from "./invoice-table";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -42,27 +43,25 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     for (const [k, v] of Object.entries(all)) if (v) p.set(k, v);
     return p.toString();
   };
-  const downloadHref = `/admin/invoices/download?${query({})}`;
+  // Changing the search starts a new selection; turning pages keeps it.
+  const pickKey = query({});
   // Printing takes the ids: the matching invoices on this page, or (one customer) the first ones that fit.
   const printIds = rows.map((r) => r.id).slice(0, MAX_PRINT);
   const filtered = !!(f.q || f.from || f.to || f.status !== "all");
 
   return (
-    <>
+    <InvoicePick key={pickKey} max={MAX_DOWNLOAD}>
       <PageHeader
         title={who ? <T vars={{ name: who.name }}>{"Invoices · {name}"}</T> : <T>{"Invoices"}</T>}
-        subtitle={<T>{"Every tax invoice, newest first. Pick a customer to see all of theirs, then download them as PDFs or print them."}</T>}
+        subtitle={<T>{"Every tax invoice, newest first. Tick the ones you want, on any page, then download them together or print them."}</T>}
         actions={
           totals.count > 0 && (
             <>
               <a href={printInvoicesHref("ids", printIds)} target="_blank" className={btn("secondary")}>
                 <Printer className="size-4" /> <T vars={{ n: printIds.length }}>{"Print this page ({n})"}</T>
               </a>
-              {/* A plain link: hovering it shouldn't make the PDFs. */}
-              <a href={downloadHref} download className={btn("primary")}>
-                <Download className="size-4" />{" "}
-                {totals.count === 1 ? <T>{"Download PDF"}</T> : <T vars={{ n: Math.min(totals.count, MAX_DOWNLOAD) }}>{"Download all ({n} PDFs)"}</T>}
-              </a>
+              {/* Downloads the ticked invoices. */}
+              <BatchDownload />
             </>
           )
         }
@@ -127,90 +126,24 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           </EmptyState>
         </Card>
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="border-b border-line bg-slate-50 text-left text-xs text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">
-                  <T>{"Invoice"}</T>
-                </th>
-                <th className="px-2 py-2.5 font-medium">
-                  <T>{"Customer"}</T>
-                </th>
-                <th className="px-2 py-2.5 font-medium">
-                  <T>{"Issued"}</T>
-                </th>
-                <th className="px-2 py-2.5 font-medium">
-                  <T>{"Due"}</T>
-                </th>
-                <th className="px-2 py-2.5 font-medium">
-                  <T>{"Payment"}</T>
-                </th>
-                <th className="px-2 py-2.5 text-right font-medium">
-                  <T>{"Total"}</T>
-                </th>
-                <th className="px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const overdue = r.paymentStatus === "unpaid" && !!r.dueDate && r.dueDate < today;
-                return (
-                  <tr key={r.id} className="border-b border-line last:border-0 hover:bg-slate-50/60">
-                    <td className="px-4 py-2.5 whitespace-nowrap">
-                      <Link href={`/admin/sales/${r.id}/invoice`} className="font-semibold text-blue-700 hover:underline">
-                        {r.number}
-                      </Link>
-                      {r.emailed && (
-                        <span className="ml-1.5 text-[11px] text-slate-400">
-                          <T>{"Emailed"}</T>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2 py-2.5">
-                      {who ? (
-                        r.customer
-                      ) : (
-                        <Link href={`/admin/invoices?${query({ customer: r.customerId, q: undefined })}`} title={tr("All of this customer's invoices")} className="hover:text-blue-700 hover:underline">
-                          {r.customer}
-                        </Link>
-                      )}
-                    </td>
-                    <td className="px-2 py-2.5 whitespace-nowrap text-slate-600">{r.invoicedAt ? day.format(r.invoicedAt) : "—"}</td>
-                    <td className={cx("px-2 py-2.5 whitespace-nowrap", overdue ? "font-medium text-red-700" : "text-slate-600")}>{r.dueDate ? day.format(new Date(`${r.dueDate}T12:00:00Z`)) : "—"}</td>
-                    <td className="px-2 py-2.5">
-                      {overdue ? (
-                        <Badge tone="red">
-                          <T>{"Overdue"}</T>
-                        </Badge>
-                      ) : (
-                        <Badge tone={PAYMENT_STATUS[r.paymentStatus].tone}>
-                          <T>{PAYMENT_STATUS[r.paymentStatus].label}</T>
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-2 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">
-                      {aud(r.totalCents)}
-                      {r.paymentStatus === "unpaid" && r.dueCents !== r.totalCents && (
-                        <span className="block text-[11px] font-normal text-slate-500">
-                          <T vars={{ amount: aud(r.dueCents) }}>{"{amount} to pay"}</T>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                      <Link href={`/admin/sales/${r.id}/invoice`} className={btn("ghost", "sm")}>
-                        <FileText className="size-3.5" /> <T>{"View"}</T>
-                      </Link>
-                      <a href={`/admin/invoices/download?id=${r.id}`} download className={btn("ghost", "sm")}>
-                        <Download className="size-3.5" /> PDF
-                      </a>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+        <InvoiceTable
+          rows={rows.map((r): InvoiceRow => {
+            const overdue = r.paymentStatus === "unpaid" && !!r.dueDate && r.dueDate < today;
+            return {
+              id: r.id,
+              number: r.number,
+              emailed: r.emailed,
+              customer: r.customer,
+              customerHref: who ? null : `/admin/invoices?${query({ customer: r.customerId, q: undefined })}`,
+              issued: r.invoicedAt ? day.format(r.invoicedAt) : "—",
+              due: r.dueDate ? day.format(new Date(`${r.dueDate}T12:00:00Z`)) : "—",
+              overdue,
+              payment: PAYMENT_STATUS[r.paymentStatus],
+              totalCents: r.totalCents,
+              toPayCents: r.paymentStatus === "unpaid" && r.dueCents !== r.totalCents ? r.dueCents : null,
+            };
+          })}
+        />
       )}
 
       {pages > 1 && (
@@ -235,11 +168,6 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           </span>
         </nav>
       )}
-      {totals.count > MAX_DOWNLOAD && (
-        <p className="mt-2 text-xs text-slate-500">
-          <T vars={{ n: MAX_DOWNLOAD }}>{"Download all takes the newest {n}. Narrow the dates to get the rest."}</T>
-        </p>
-      )}
-    </>
+    </InvoicePick>
   );
 }
