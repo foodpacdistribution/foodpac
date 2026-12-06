@@ -345,7 +345,7 @@ export function SalesClient({
                       {r.status === "confirmed" && shippingBadge(r)}
                       {missedBadge(r)}
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
-                      {r.status === "back_order" && r.waiting === 0 && <Badge tone="green">{tr("Goods in: ready to send")}</Badge>}
+                      {r.status === "back_order" && r.waiting === 0 && <Badge tone="green">{tr("Goods in: check with the customer")}</Badge>}
                     </span>
                   </Link>
                 </div>
@@ -382,7 +382,7 @@ export function SalesClient({
                         {r.customer} · {tr(r.items === 1 ? "{n} item" : "{n} items", { n: r.items })}
                       </p>
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red" className="mt-1">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
-                      {r.status === "back_order" && r.waiting === 0 && <Badge tone="green" className="mt-1">{tr("Goods in: ready to send")}</Badge>}
+                      {r.status === "back_order" && r.waiting === 0 && <Badge tone="green" className="mt-1">{tr("Goods in: check with the customer")}</Badge>}
                     </td>
                     <td className={cx("px-2 py-2.5", r.deliveryDate === today && "font-semibold", r.missed && "text-red-700")}>
                       {/* Click the day to see only that day's orders. */}

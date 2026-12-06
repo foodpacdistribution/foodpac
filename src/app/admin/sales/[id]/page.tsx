@@ -163,13 +163,21 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               {allWaiting ? (
                 <T>{"None of it is in stock yet. Goods received come to it in order. No tax invoice until it's sent."}</T>
               ) : waiting > 0 ? (
-                <T vars={{ n: waiting }}>{"Some of it is in; {n} still waiting. Sending it now sends what's in, and the rest stays on a new back order."}</T>
+                <T vars={{ n: waiting }}>{"Some of it is in; {n} still waiting. Check with the customer first: sending it now sends what's in, and the rest stays on a new back order."}</T>
               ) : (
-                <T>{"Everything is in stock. Send it: its tax invoice is issued and it goes to the planner."}</T>
+                <T>{"Everything is in stock. Check with the customer they still want it: if so, send it (its tax invoice is issued and it goes to the planner); if not, cancel it and what they paid goes to their store credit."}</T>
               )}
             </span>
           </p>
-          {office && !allWaiting && <SendBackOrder id={so.id} today={today} />}
+          {office && (
+            <SendBackOrder
+              id={so.id}
+              today={today}
+              customer={c.name}
+              canSend={!allWaiting}
+              paidCents={(so.paymentStatus === "paid" ? Math.max(0, so.totalCents - so.creditAppliedCents) : so.paidCents) + so.creditAppliedCents}
+            />
+          )}
         </div>
       )}
 
