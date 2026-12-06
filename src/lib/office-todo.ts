@@ -1,11 +1,11 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { customers, enquiries, priceMatches, salesOrders } from "./db/schema";
+import { customers, enquiries, priceMatches, salesOrderItems, salesOrders } from "./db/schema";
 import { dueSql } from "./sale-payments";
 import { finalToEmail, overdueOrders } from "./sales-list";
 
-export type OfficeTodo = { approvals: number; enquiries: number; priceMatches: number; toConfirm: number; toEmail: number; overdue: number; overdueCents: number; toXero: number };
+export type OfficeTodo = { approvals: number; enquiries: number; priceMatches: number; toConfirm: number; backReady: number; toEmail: number; overdue: number; overdueCents: number; toXero: number };
 
 /**
  * What's waiting on the office besides today's deliveries, for the dashboard. One query: the
@@ -20,6 +20,8 @@ export async function officeTodo(db: DB, today: string): Promise<OfficeTodo> {
       enquiries: sql<number>`(select count(*)::int from ${enquiries} e where e.status = 'new')`,
       priceMatches: sql<number>`(select count(*)::int from ${priceMatches} m where m.status = 'pending')`,
       toConfirm: sql<number>`(count(*) filter (where ${salesOrders.status} = 'pending'))::int`,
+      // Back orders with something in stock to send (all of it, or part: the rest splits off again).
+      backReady: sql<number>`(count(*) filter (where ${salesOrders.status} = 'back_order' and exists (select 1 from ${salesOrderItems} i where i.sales_order_id = ${salesOrders.id} and i.backorder_qty < i.qty)))::int`,
       toEmail: sql<number>`(count(*) filter (where ${finalToEmail()}))::int`,
       overdue: sql<number>`(count(*) filter (where ${overdue}))::int`,
       overdueCents: sql<string>`coalesce(sum(${dueSql}) filter (where ${overdue}), 0)`,

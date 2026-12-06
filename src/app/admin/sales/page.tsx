@@ -13,7 +13,7 @@ import { todayIn } from "@/lib/time";
 import { SalesClient } from "./sales-client";
 import { amountDue, isPartPaid } from "@/lib/money";
 
-export const metadata: Metadata = { title: "Sales Orders" };
+export const metadata: Metadata = { title: "Sales" };
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await requireUser(STAFF);
@@ -44,10 +44,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .orderBy(...salesOrder())
     .limit(SALES_PAGE)
     .offset((page - 1) * SALES_PAGE);
-  const [delivery, [{ todaySales }], [{ missedCount }], totals, driverRows] = await Promise.all([
+  const [delivery, [{ todaySales }], [{ missedCount }], [{ backCount }], totals, driverRows] = await Promise.all([
     deliveryStatuses(db, rows.map((r) => r.so.deliveryOrderId).filter((x): x is string => !!x)),
     todaySalesQuery,
     db.select({ missedCount: sql<number>`count(*)::int` }).from(salesOrders).where(missedDelivery(today)),
+    db.select({ backCount: sql<number>`count(*)::int` }).from(salesOrders).where(eq(salesOrders.status, "back_order")),
     salesTotals(db, filters, today),
     db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(eq(drivers.active, true)).orderBy(asc(drivers.name)),
   ]);
@@ -65,6 +66,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       today={today}
       todaySalesCents={todaySales}
       missedCount={missedCount}
+      backCount={backCount}
       rows={rows.map(({ so, customer, items, waiting, missed, orderedOn }) => ({
         id: so.id,
         number: so.number,

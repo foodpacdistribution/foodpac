@@ -103,7 +103,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
         .from(salesOrderItems)
         .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
         .leftJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
-        .where(and(eq(salesOrderItems.productId, id!), inArray(salesOrders.status, ["pending", "confirmed"]), sql`coalesce(${orders.status}, '') <> 'delivered'`));
+        .where(and(eq(salesOrderItems.productId, id!), inArray(salesOrders.status, ["pending", "confirmed", "back_order"]), sql`coalesce(${orders.status}, '') <> 'delivered'`));
       if (n > 0) throw new FieldError(`This product is on ${n} order${n === 1 ? "" : "s"} not yet delivered, counted in ${before!.unit}. Change how it's sold once they're delivered.`, "unit");
       const [{ q }] = await db
         .select({ q: sql<number>`count(distinct ${quotes.id})::int` })

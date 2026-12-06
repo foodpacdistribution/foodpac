@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { ArrowLeft, ClipboardList, Pencil, Truck, Undo2 } from "lucide-react";
+import { asc, eq } from "drizzle-orm";
+import { ArrowLeft, ClipboardList, PackageOpen, Pencil, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { LinkPending } from "@/components/client-ui";
@@ -23,7 +23,8 @@ import { RefundRow } from "./refund-row";
 import { InvoiceActions } from "./invoice-actions";
 import { Payments } from "./payments";
 import { paymentsFor } from "@/lib/sale-payments";
-import { ApplyCredit, MoveDay, SaleActions } from "./sale-actions";
+import { ApplyCredit, MoveDay, SaleActions, SendBackOrder, SplitWaiting } from "./sale-actions";
+import { splitBlocker } from "@/lib/back-orders";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
 import { dateFormat } from "@/lib/i18n/server";
@@ -39,7 +40,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
   if (!so || !(await mayServeId(db, me, so.customerId))) notFound();
   const office = me.role !== "sales";
-  const [[c], items, s, [d], [by], emailTo, credit, returns, [fromQuote], payments, refunds] = await Promise.all([
+  const [[c], items, s, [d], [by], emailTo, credit, returns, [fromQuote], payments, refunds, backOrders, [parent]] = await Promise.all([
     db.select().from(customers).where(eq(customers.id, so.customerId)).limit(1),
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)),
     getSettings(db),
@@ -51,6 +52,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     db.select({ id: quotes.id, number: quotes.number }).from(quotes).where(eq(quotes.salesOrderId, so.id)).limit(1),
     paymentsFor(db, so.id),
     db.select().from(orderRefunds).where(eq(orderRefunds.salesOrderId, so.id)),
+    // Goods split off this order to wait for stock, and the order this one was split off.
+    db.select({ id: salesOrders.id, number: salesOrders.number, status: salesOrders.status }).from(salesOrders).where(eq(salesOrders.backOrderOf, so.id)).orderBy(asc(salesOrders.number)),
+    so.backOrderOf ? db.select({ id: salesOrders.id, number: salesOrders.number }).from(salesOrders).where(eq(salesOrders.id, so.backOrderOf)).limit(1) : Promise.resolve([]),
   ]);
   const dueCents = amountDue(so);
   const canEdit = !editBlocker(so);
@@ -66,12 +70,16 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   // The day can still change: confirmed, not delivered, not on a van that's out (missed orders have their own bar above).
   const canMove = office && so.status === "confirmed" && !missed && d?.status !== "delivered" && !(d?.status === "dispatched" && d.deliveryDate >= today);
   const canCancel = so.status !== "cancelled" && (!d || d.status === "pending" || d.status === "planned" || d.status === "failed");
+  // Goods waiting for stock on a confirmed order can come off onto a back order.
+  const canSplit = office && so.status === "confirmed" && !splitBlocker(so, items);
+  const backOrder = so.status === "back_order";
+  const allWaiting = items.every((it) => it.backorderQty === it.qty);
 
   return (
     <>
       {office ? (
         <Link href="/admin/sales" className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800">
-          <ArrowLeft className="size-4" /> {" "}<T>{"Sales orders"}</T></Link>
+          <ArrowLeft className="size-4" /> {" "}<T>{"Sales"}</T></Link>
       ) : (
         <Link href={`/admin/customers/${c.id}`} className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800">
           <ArrowLeft className="size-4" /> {c.name}
@@ -101,6 +109,16 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               </Link>
             )}
             {so.status !== "cancelled" && waiting > 0 && <Badge tone="red"><T vars={{ n: waiting }}>{"{n} waiting for stock"}</T></Badge>}
+            {parent && (
+              <Link href={`/admin/sales/${parent.id}`}>
+                <Badge tone="slate"><T vars={{ number: parent.number }}>{"Back order of {number}"}</T></Badge>
+              </Link>
+            )}
+            {backOrders.map((b) => (
+              <Link key={b.id} href={`/admin/sales/${b.id}`}>
+                <Badge tone={SALES_STATUS[b.status].tone}><T vars={{ number: b.number }}>{"Back order {number}"}</T> · <Tx>{SALES_STATUS[b.status].label}</Tx></Badge>
+              </Link>
+            ))}
           </div>
         </div>
         {office && <div className="flex flex-wrap gap-2">
@@ -119,6 +137,38 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} />
         </div>}
       </div>
+
+      {backOrder && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <PackageOpen className="size-5 shrink-0 text-amber-600" />
+          <p className="min-w-0 flex-1">
+            <b><T>{"Back order: waiting for delivery"}</T></b>{" "}
+            <span className="text-amber-900/80">
+              {allWaiting ? (
+                <T>{"None of it is in stock yet. Goods received come to it in order. No tax invoice until it's sent."}</T>
+              ) : waiting > 0 ? (
+                <T vars={{ n: waiting }}>{"Some of it is in; {n} still waiting. Sending it now sends what's in, and the rest stays on a new back order."}</T>
+              ) : (
+                <T>{"Everything is in stock. Send it: its tax invoice is issued and it goes to the planner."}</T>
+              )}
+            </span>
+          </p>
+          {office && !allWaiting && <SendBackOrder id={so.id} today={today} />}
+        </div>
+      )}
+
+      {canSplit && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <PackageOpen className="size-5 shrink-0 text-amber-600" />
+          <p className="min-w-0 flex-1">
+            <b><T vars={{ n: waiting }}>{"{n} waiting for stock"}</T></b>{" "}
+            <span className="text-amber-900/80">
+              <T>{"They're on this order's tax invoice until they're split off. Split them onto a back order to invoice only what goes now; it happens by itself when the order is shipped."}</T>
+            </span>
+          </p>
+          <SplitWaiting id={so.id} />
+        </div>
+      )}
 
       {missed && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
@@ -255,7 +305,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   <Truck className="size-3.5" /> {" "}<T>{"Delivery"}</T>{" "}{d.orderNumber} · <T>{ORDER_STATUS[d.status].label}</T>
                 </Link>
               ) : (
-                <p className="mt-2 text-xs text-slate-500">{so.status === "pending" ? <T>{"Sent to the planner once confirmed."}</T> : <T>{"No delivery."}</T>}</p>
+                <p className="mt-2 text-xs text-slate-500">{so.status === "pending" ? <T>{"Sent to the planner once confirmed."}</T> : backOrder ? <T>{"Sent to the planner when the back order is sent."}</T> : <T>{"No delivery."}</T>}</p>
               )}
             </div>
           </Card>
@@ -306,6 +356,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               id={so.id}
               number={so.number}
               confirmed={so.status === "confirmed" && so.invoiceStatus === "final"}
+              backOrder={backOrder}
               issued={so.invoicedAt ? day.format(so.invoicedAt) : null}
               sentAt={so.invoiceSentAt ? fmt.format(so.invoiceSentAt) : null}
               sentTo={so.invoiceSentTo}

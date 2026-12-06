@@ -37,6 +37,7 @@ export const PAYMENT_STATUS = {
 export const SALES_STATUS = {
   pending: { label: "Pending payment", tone: "slate" },
   confirmed: { label: "Confirmed", tone: "blue" },
+  back_order: { label: "Waiting for delivery", tone: "amber" },
   cancelled: { label: "Cancelled", tone: "red" },
 } as const;
 

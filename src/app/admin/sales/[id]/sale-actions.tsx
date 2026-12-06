@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, setFulfilment } from "@/app/actions/sales";
+import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, sendBackOrder, setFulfilment, splitSale } from "@/app/actions/sales";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { btn, cx, inputCls } from "@/components/ui";
 import type { PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
@@ -57,6 +57,60 @@ export function MoveDay({ id, today, label }: { id: string; today: string; label
       </span>
       <button disabled={pending || !date} onClick={() => move(date)} className={btn("secondary", "sm")}>
         {tr("Move")}
+      </button>
+      <Toast toast={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+/** Moves the goods still waiting for stock onto a new back order. */
+export function SplitWaiting({ id }: { id: string }) {
+  const tr = useT();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  return (
+    <>
+      <button
+        disabled={pending}
+        className={btn("primary", "sm")}
+        onClick={() =>
+          confirm(tr("Split the goods waiting for stock onto a back order? This order's tax invoice then charges only what's in stock; the back order gets its own when it's sent.")) &&
+          start(async () => {
+            const r = await splitSale(id);
+            setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Done") : r.error, tone: r.ok ? "ok" : "warn" });
+            if (r.ok) router.refresh();
+          })
+        }
+      >
+        {tr("Split onto a back order")}
+      </button>
+      <Toast toast={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/** Sends a back order: on the customer's next delivery day, or a chosen date. */
+export function SendBackOrder({ id, today }: { id: string; today: string }) {
+  const tr = useT();
+  const [date, setDate] = useState("");
+  const [pending, start] = useTransition();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const send = (to: string) =>
+    start(async () => {
+      const r = await sendBackOrder(id, to);
+      setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Done") : r.error, tone: r.ok ? "ok" : "warn" });
+    });
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <button disabled={pending} onClick={() => send("next")} className={btn("primary", "sm")}>
+        {tr("Send on the next delivery day")}
+      </button>
+      <span className="w-36 shrink-0">
+        <input type="date" aria-label={tr("Delivery day")} min={today} value={date} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, "h-8 py-0 text-xs")} />
+      </span>
+      <button disabled={pending || !date} onClick={() => send(date)} className={btn("secondary", "sm")}>
+        {tr("Send")}
       </button>
       <Toast toast={toast} onDone={() => setToast(null)} />
     </div>

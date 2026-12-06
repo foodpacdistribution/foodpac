@@ -831,7 +831,12 @@ export const favourites = pgTable(
   (t) => [uniqueIndex("favourites_uq").on(t.customerId, t.productId), index("favourites_product_idx").on(t.productId)],
 );
 
-export type SalesStatus = "pending" | "confirmed" | "cancelled";
+/**
+ * pending = waiting for payment or the office; confirmed = going ahead (tax invoice issued);
+ * back_order = goods split off a confirmed order because they weren't in stock: no tax invoice or
+ * delivery yet, until staff send it once the goods are in; cancelled.
+ */
+export type SalesStatus = "pending" | "confirmed" | "back_order" | "cancelled";
 export type PaymentStatus = "unpaid" | "paid" | "failed" | "refunded";
 export type PaymentMethod = "card" | "bank_transfer" | "invoice";
 export type FulfilmentStatus = "new" | "picking" | "packed" | "loaded";
@@ -892,6 +897,8 @@ export const salesOrders = pgTable(
      */
     paidCents: integer("paid_cents").notNull().default(0),
     deliveryOrderId: uuid("delivery_order_id").references(() => orders.id, { onDelete: "set null" }),
+    /** A back order: the order whose waiting goods were split off into this one. */
+    backOrderOf: uuid("back_order_of").references((): AnyPgColumn => salesOrders.id, { onDelete: "set null" }),
     stripeSessionId: text("stripe_session_id"),
     /** Sent with the checkout form so a double-click or retry can't place the order twice. */
     idempotencyKey: text("idempotency_key").notNull().unique(),
@@ -904,6 +911,7 @@ export const salesOrders = pgTable(
     index("sales_orders_created_idx").on(t.createdAt),
     // Joins from a delivery back to its shop order (shipments, dockets, sales list).
     index("sales_orders_delivery_order_idx").on(t.deliveryOrderId),
+    index("sales_orders_back_order_of_idx").on(t.backOrderOf),
     // "Waiting on the office" badge and confirmed orders missing a delivery.
     index("sales_orders_status_idx").on(t.status, t.fulfilment),
   ],

@@ -1,0 +1,3 @@
+ALTER TABLE "sales_orders" ADD COLUMN "back_order_of" uuid;--> statement-breakpoint
+ALTER TABLE "sales_orders" ADD CONSTRAINT "sales_orders_back_order_of_sales_orders_id_fk" FOREIGN KEY ("back_order_of") REFERENCES "public"."sales_orders"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "sales_orders_back_order_of_idx" ON "sales_orders" USING btree ("back_order_of");

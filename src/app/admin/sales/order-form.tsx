@@ -243,7 +243,7 @@ export function OrderForm(p: OrderFormProps) {
   return (
     <>
       <Link href={back} className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft className="size-4" /> {o ? tr("Order {number}", { number: o.number }) : p.backHref ? tr("Back") : tr("Sales orders")}
+        <ArrowLeft className="size-4" /> {o ? tr("Order {number}", { number: o.number }) : p.backHref ? tr("Back") : tr("Sales")}
       </Link>
       <h1 className="mb-5 text-xl font-semibold tracking-tight text-slate-900">{o ? tr("Edit order {number}", { number: o.number }) : tr("New order")}</h1>
       {fromQuote && (

@@ -22,7 +22,7 @@ export function heldForOrders(db: DB) {
     .from(salesOrderItems)
     .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
     .leftJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
-    .where(and(inArray(salesOrders.status, ["pending", "confirmed"]), sql`coalesce(${orders.status}, '') <> 'delivered'`))
+    .where(and(inArray(salesOrders.status, ["pending", "confirmed", "back_order"]), sql`coalesce(${orders.status}, '') <> 'delivered'`))
     .groupBy(salesOrderItems.productId);
 }
 

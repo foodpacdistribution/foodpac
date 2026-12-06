@@ -39,7 +39,7 @@ export function accountLinks(role: keyof typeof ROLE_LABEL): AccountLink[] {
   return [
     { href: "/admin", label: "Back office" },
     { href: "/admin/pipeline", label: "Sales pipeline" },
-    { href: "/admin/sales", label: "Sales orders" },
+    { href: "/admin/sales", label: "Sales" },
     { href: "/admin/planner", label: "Route planner" },
     ...(role === "admin" ? [{ href: "/cart", label: "Cart" }, { href: "/portal/orders", label: "My shop orders" }] : []),
     { href: "/account", label: "Profile & password" },

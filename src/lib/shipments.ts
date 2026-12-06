@@ -1,4 +1,5 @@
 import "server-only";
+import { splitWaiting } from "./back-orders";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { drivers, orders, plans, routes, routeStops, salesOrders, vehicleLocations } from "./db/schema";
@@ -284,6 +285,9 @@ export async function sendShipment(db: DB, routeId: string) {
     (s) => s.orderId,
   );
   if (!stopOrders.length) throw new UserError("This shipment has no stops left to deliver.");
+  // Goods still waiting for stock aren't on the van: they come off onto back orders first.
+  const onVan = await db.select({ id: salesOrders.id }).from(salesOrders).where(and(inArray(salesOrders.deliveryOrderId, stopOrders), eq(salesOrders.status, "confirmed")));
+  await splitWaiting(db, onVan.map((o) => o.id), null);
   await db.transaction(async (tx) => {
     await tx.update(routes).set({ dispatchedAt: sql`coalesce(${routes.dispatchedAt}, now())` }).where(eq(routes.id, routeId));
     await tx.update(orders).set({ status: "dispatched", updatedAt: new Date() }).where(inArray(orders.id, stopOrders));
