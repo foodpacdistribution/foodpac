@@ -9,7 +9,7 @@ import { ProductImage } from "@/app/(site)/shop-ui";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import Link from "@/components/link";
 import { cx, Spinner } from "@/components/ui";
-import { useT } from "@/components/i18n";
+import { usePack, useT } from "@/components/i18n";
 import { aud } from "@/lib/money";
 import { matchProducts } from "@/lib/search-match";
 import type { CatalogItem } from "@/lib/shop";
@@ -24,6 +24,7 @@ export type SheetItem = CatalogItem & { lastQty?: number; timesOrdered?: number 
  */
 export function OrderSheet({ usual, catalog }: { usual: SheetItem[]; catalog: CatalogItem[] }) {
   const tr = useT();
+  const pack = usePack();
   const router = useRouter();
   const [rows, setRows] = useState<SheetItem[]>(usual);
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -108,7 +109,7 @@ export function OrderSheet({ usual, catalog }: { usual: SheetItem[]; catalog: Ca
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{p.name}</span>
                       <span className="block text-xs text-leaf-900/55">
-                        {[p.sku, p.packSize].filter(Boolean).join(" · ")}
+                        {[p.sku, pack(p.packSize)].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                     {p.priceCents !== null && <span className="shrink-0 text-sm font-semibold tabular-nums">{aud(p.priceCents)}</span>}
@@ -160,7 +161,7 @@ export function OrderSheet({ usual, catalog }: { usual: SheetItem[]; catalog: Ca
                   <div className="min-w-0 flex-1 basis-[calc(100%-3.75rem)] sm:basis-0">
                     <p className="line-clamp-1 font-semibold">{p.name}</p>
                     <p className="text-xs text-leaf-900/55">
-                      {[p.sku, p.packSize].filter(Boolean).join(" · ")}
+                      {[p.sku, pack(p.packSize)].filter(Boolean).join(" · ")}
                       {p.minQty > 1 && <> · {tr("min {n}", { n: p.minQty })}</>}
                     </p>
                     <p className="mt-0.5 text-sm">

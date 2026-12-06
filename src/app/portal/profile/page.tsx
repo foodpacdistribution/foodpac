@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { initials } from "@/lib/account";
 import { NameForm, PasswordForm, ProfileCard } from "@/components/profile-forms";
 import { getCurrentCustomer, isStaffShop } from "@/lib/auth/dal";
@@ -11,7 +11,7 @@ import { RestockToggle } from "./restock-toggle";
 import { TextsForm } from "./texts-form";
 import { T } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Profile" };
+export const generateMetadata = translatedTitle("Profile");
 
 export default async function ProfilePage() {
   const viewer = await getCurrentCustomer();

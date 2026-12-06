@@ -20,7 +20,7 @@ import { OutcomeForm } from "./outcome-form";
 import { compressPhoto } from "./proof-inputs";
 import { addPhotosToOutbox, addToOutbox, discardFromOutbox, type OutboxItem, retryFromOutbox, sendOutbox, useOutbox } from "./outbox";
 import { readSharePref, useLocationSharing, writeSharePref } from "./use-location-sharing";
-import { Tx, useLocale, useT } from "@/components/i18n";
+import { Tx, useLocale, usePack, useT } from "@/components/i18n";
 import { intlLocale } from "@/lib/i18n";
 
 /** A line to hand over at a stop: `qty` is what's on the van, `waiting` what's still short of stock. */
@@ -935,6 +935,7 @@ function useStoredSet(key: string): [Set<string>, (next: Set<string>) => void] {
 /** What to hand over at this stop, with a tick per line. Long orders show the first few until opened. */
 function ItemChecklist({ items, demand, ticked, onToggle }: { items: StopItem[]; demand: number; ticked: Set<string>; onToggle: (id: string) => void }) {
   const tr = useT();
+  const pack = usePack();
   const [all, setAll] = useState(false);
   const onVan = items.filter((i) => i.qty > 0);
   const short = items.filter((i) => i.waiting > 0);
@@ -980,7 +981,7 @@ function ItemChecklist({ items, demand, ticked, onToggle }: { items: StopItem[];
                 <span className={cx("shrink-0 text-right text-base font-semibold tabular-nums text-slate-900", i.counted ? "w-14 leading-tight" : "w-9")}>{i.noQty ? "•" : i.counted ? `${i.qty} ${tr(i.unit)}` : `${i.qty}×`}</span>
                 <span className={cx("min-w-0 flex-1 text-sm transition-colors duration-200", on ? "text-slate-500 line-through" : "text-slate-800")}>
                   {i.name}
-                  {(i.packSize || i.unit || i.sku) && <span className="block text-[11px] text-slate-400">{[i.packSize, !i.counted && i.unit, i.sku].filter(Boolean).join(" · ")}</span>}
+                  {(i.packSize || i.unit || i.sku) && <span className="block text-[11px] text-slate-400">{[pack(i.packSize), !i.counted && i.unit, i.sku].filter(Boolean).join(" · ")}</span>}
                 </span>
               </label>
             </li>

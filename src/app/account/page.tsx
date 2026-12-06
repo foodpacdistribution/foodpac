@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 
-export const metadata: Metadata = { title: "My profile" };
+export const generateMetadata = translatedTitle("My profile");
 
 /** Profile and password for staff and drivers (customers use /portal/profile). */
 export default async function AccountPage() {

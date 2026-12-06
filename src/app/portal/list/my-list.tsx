@@ -9,7 +9,7 @@ import { ProductImage } from "@/app/(site)/shop-ui";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import Link from "@/components/link";
 import { cx, Spinner } from "@/components/ui";
-import { useT } from "@/components/i18n";
+import { usePack, useT } from "@/components/i18n";
 import { aud } from "@/lib/money";
 import type { ListedItem } from "@/lib/shop";
 
@@ -19,6 +19,7 @@ import type { ListedItem } from "@/lib/shop";
  */
 export function MyList({ items, priced }: { items: ListedItem[]; priced: boolean }) {
   const tr = useT();
+  const pack = usePack();
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(items.map((p) => [p.id, p.stock > 0 ? Math.max(p.listQty ?? 0, p.minQty) : 0])));
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [pending, start] = useTransition();
@@ -43,7 +44,7 @@ export function MyList({ items, priced }: { items: ListedItem[]; priced: boolean
                   {p.name}
                 </Link>
                 <p className="text-xs text-leaf-900/55">
-                  {[p.sku, p.packSize].filter(Boolean).join(" · ")}
+                  {[p.sku, pack(p.packSize)].filter(Boolean).join(" · ")}
                   {p.minQty > 1 && <> · {tr("min {n}", { n: p.minQty })}</>}
                 </p>
                 <p className="mt-0.5 text-sm">

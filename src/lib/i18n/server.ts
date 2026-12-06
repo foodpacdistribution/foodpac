@@ -1,8 +1,9 @@
 import "server-only";
+import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { siteUrl } from "@/lib/site-url";
-import { isLocale, loadZh, type Locale, LOCALE_COOKIE, translate, URL_LOCALE_HEADER, zhPath } from "./index";
+import { isLocale, loadZh, type Locale, LOCALE_COOKIE, translate, translatePack, URL_LOCALE_HEADER, zhPath } from "./index";
 
 /**
  * The language the address itself asks for: "zh" on /zh/… pages (the proxy rewrites them to the
@@ -44,6 +45,21 @@ export async function getT() {
   const locale = await getLocale();
   const dict = locale === "zh" ? await loadZh() : null;
   return (text: string, vars?: Record<string, string | number>) => translate(dict, text, vars);
+}
+
+/** Pack sizes ("12 packets / carton") for server code that needs a plain string. */
+export async function getPack() {
+  const locale = await getLocale();
+  const dict = locale === "zh" ? await loadZh() : null;
+  return (text: string) => translatePack(dict, text);
+}
+
+/**
+ * `export const generateMetadata = translatedTitle("Sign in")`: the browser tab reads the page's
+ * title in the visitor's language, like everything else on it.
+ */
+export function translatedTitle(title: string, rest: Omit<Metadata, "title"> = {}) {
+  return async (): Promise<Metadata> => ({ ...rest, title: (await getT())(title) });
 }
 
 /** Formats moments ("6 Dec 2026, 2:44 pm") for the page being shown, in its language. */

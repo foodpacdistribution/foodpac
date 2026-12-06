@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { T } from "@/components/i18n";
+import { Pack, T } from "@/components/i18n";
 import { Bone, ProductSkeleton } from "@/components/shop-skeleton";
 import { productImageUrl } from "@/lib/product-image";
 import { productArrived } from "../../open-motion";
@@ -61,7 +61,7 @@ export function ProductHeading({ p }: { p: Pick<Opening, "category" | "name" | "
       <p className="mt-2 text-sm text-leaf-900/55 sm:mt-3">
         {p.packSize && (
           <>
-            {p.packSize}
+            <Pack>{p.packSize}</Pack>
             <span aria-hidden className="mx-2 text-leaf-900/25">·</span>
           </>
         )}

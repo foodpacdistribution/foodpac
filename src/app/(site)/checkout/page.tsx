@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth/dal";
@@ -14,7 +14,7 @@ import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
 import { CheckoutForm } from "./checkout-form";
 import { T } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Checkout" };
+export const generateMetadata = translatedTitle("Checkout");
 
 export default async function CheckoutPage() {
   const viewer = await getCurrentCustomer();

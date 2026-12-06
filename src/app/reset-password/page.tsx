@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { AuthCard } from "@/components/auth-card";
 import { T } from "@/components/i18n";
 import { ResetForm } from "./reset-form";
 
-export const metadata: Metadata = { title: "Choose a new password", robots: { index: false } };
+export const generateMetadata = translatedTitle("Choose a new password", { robots: { index: false } });
 
 export default async function ResetPasswordPage({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
   const { token } = await searchParams;

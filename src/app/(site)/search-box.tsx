@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx, Spinner } from "@/components/ui";
 import { productImageUrl } from "@/lib/product-image";
 import { matchProducts, type SearchEntry } from "@/lib/search-match";
-import { useT } from "@/components/i18n";
+import { usePack, useT } from "@/components/i18n";
 
 type Hit = { id: string; sku: string; name: string; category: string; packSize: string; hasImage: boolean; imageAt: string };
 type Catalog = { products: SearchEntry[]; complete: boolean };
@@ -29,6 +29,7 @@ function loadCatalog() {
 /** Shop search with suggestions as you type (instant from the catalogue, else debounced server search; keyboard friendly). */
 export function SearchBox({ className, size = "md", autoFocus }: { className?: string; size?: "md" | "lg"; autoFocus?: boolean }) {
   const tr = useT();
+  const pack = usePack();
   const router = useRouter();
   const listId = useId();
   const [q, setQ] = useState("");
@@ -159,7 +160,7 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{h.name}</span>
                   <span className="block truncate text-xs text-leaf-900/55">
-                    {h.sku} · {h.packSize || h.category}
+                    {h.sku} · {h.packSize ? pack(h.packSize) : tr(h.category)}
                   </span>
                 </span>
               </button>

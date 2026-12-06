@@ -1,5 +1,5 @@
 import { AlertTriangle, Camera, CheckCircle2, MapPin, PenLine } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { requireUser } from "@/lib/auth/dal";
@@ -11,7 +11,7 @@ import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { T, Tx } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Delivery history" };
+export const generateMetadata = translatedTitle("Delivery history");
 
 const RANGES = [14, 30, 90] as const;
 

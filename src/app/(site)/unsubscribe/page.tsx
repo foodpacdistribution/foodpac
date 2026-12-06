@@ -1,12 +1,11 @@
 import { eq } from "drizzle-orm";
-import type { Metadata } from "next";
 import { getDb } from "@/lib/db";
 import { customers } from "@/lib/db/schema";
-import { getT } from "@/lib/i18n/server";
+import { getT, translatedTitle } from "@/lib/i18n/server";
 import { readUnsubscribeToken } from "@/lib/restock";
 import { UnsubscribeButton } from "./unsubscribe-button";
 
-export const metadata: Metadata = { title: "Email reminders", robots: { index: false } };
+export const generateMetadata = translatedTitle("Email reminders", { robots: { index: false } });
 
 /**
  * Where "Turn them off" in a reorder reminder lands. Turning off takes a tap on the page, not just

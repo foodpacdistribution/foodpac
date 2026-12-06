@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { depotForUser, getSettings, learnTiming } from "@/lib/planning";
 import { QuickRouteLoader } from "./quick-route-loader";
 
-export const metadata: Metadata = { title: "Quick route" };
+export const generateMetadata = translatedTitle("Quick route");
 
 // Route optimising (a server action on this page) can take longer than ordinary pages.
 export const maxDuration = 300;

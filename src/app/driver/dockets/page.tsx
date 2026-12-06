@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { listDockets } from "@/lib/dockets";
@@ -6,7 +6,7 @@ import { getSettings } from "@/lib/planning";
 import { todayIn } from "@/lib/time";
 import { DocketsClient } from "./dockets-client";
 
-export const metadata: Metadata = { title: "Invoices" };
+export const generateMetadata = translatedTitle("Invoices");
 
 export default async function DriverDocketsPage() {
   const user = await requireUser(["driver"]);

@@ -1,5 +1,5 @@
 import { ArrowRight, CalendarClock, Heart, MapPin, Pencil, Phone, Receipt, ShoppingBag, Truck, Zap } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { siteInfo } from "@/app/(site)/site-info";
 import { ProductCard } from "@/app/(site)/shop-ui";
@@ -20,7 +20,7 @@ import { RepeatOrder } from "./repeat-order";
 import { SalesOrderList } from "./orders/list";
 import { T, Tx } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "My account" };
+export const generateMetadata = translatedTitle("My account");
 
 function greeting(timeZone: string) {
   const h = Number(new Intl.DateTimeFormat("en-AU", { timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date()));
