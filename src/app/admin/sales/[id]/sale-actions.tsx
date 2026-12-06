@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Scissors } from "lucide-react";
 import { useState, useTransition } from "react";
 import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, sendBackOrder, setFulfilment, splitSale } from "@/app/actions/sales";
 import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
@@ -98,7 +99,7 @@ export type SplitLine = { id: string; name: string; sku: string; qty: number; un
  * back order with their own invoice later. Money already received that this order no longer needs
  * moves with them.
  */
-export function SplitInvoice({ id, lines, paid }: { id: string; lines: SplitLine[]; paid: boolean }) {
+export function SplitInvoice({ id, lines, paid, big }: { id: string; lines: SplitLine[]; paid: boolean; big?: boolean }) {
   const tr = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -138,9 +139,10 @@ export function SplitInvoice({ id, lines, paid }: { id: string; lines: SplitLine
           setPicked(fresh());
           setOpen(true);
         }}
-        className={btn("secondary", "sm")}
+        title={tr("Something can't go now? Split it onto a back order with its own invoice.")}
+        className={btn("secondary", big ? "md" : "sm")}
       >
-        {tr("Split invoice")}
+        <Scissors className="size-4" /> {tr("Split invoice")}
       </button>
       <Modal open={open} onClose={() => !pending && setOpen(false)} title={tr("Split invoice")} wide stayOpen={pending}>
         <p className="text-sm text-slate-600">
