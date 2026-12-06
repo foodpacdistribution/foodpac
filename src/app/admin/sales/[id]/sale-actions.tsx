@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Scissors } from "lucide-react";
 import { useState, useTransition } from "react";
-import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, sendBackOrder, setFulfilment, splitSale } from "@/app/actions/sales";
+import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, sendBackOrder, setFulfilment, splitSale, cancelBackOrder } from "@/app/actions/sales";
 import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
 import { aud } from "@/lib/money";
 import { btn, cx, inputCls } from "@/components/ui";
@@ -195,27 +195,44 @@ export function SplitInvoice({ id, lines, paid, big }: { id: string; lines: Spli
   );
 }
 
-/** Sends a back order: on the customer's next delivery day, or a chosen date. */
-export function SendBackOrder({ id, today }: { id: string; today: string }) {
+/**
+ * A back order whose goods are in: staff check with the customer first. They want it: send it (on
+ * their next delivery day or a chosen date). They don't: cancel it, paid money to store credit.
+ */
+export function SendBackOrder({ id, today, customer, canSend, paidCents }: { id: string; today: string; customer: string; canSend: boolean; paidCents: number }) {
   const tr = useT();
   const [date, setDate] = useState("");
   const [pending, start] = useTransition();
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const send = (to: string) =>
+  const run = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>) =>
     start(async () => {
-      const r = await sendBackOrder(id, to);
+      const r = await fn();
       setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Done") : r.error, tone: r.ok ? "ok" : "warn" });
     });
+  const send = (to: string) => confirm(tr("Has {customer} confirmed they still want these goods? Sending issues the tax invoice and books the delivery.", { customer })) && run(() => sendBackOrder(id, to));
+  const decline = () =>
+    confirm(
+      paidCents > 0
+        ? tr("{customer} doesn't want them? The back order is cancelled and the {amount} paid for it goes to their store credit.", { customer, amount: aud(paidCents) })
+        : tr("{customer} doesn't want them? The back order is cancelled.", { customer }),
+    ) && run(() => cancelBackOrder(id));
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      <button disabled={pending} onClick={() => send("next")} className={btn("primary", "sm")}>
-        {tr("Send on the next delivery day")}
-      </button>
-      <span className="w-36 shrink-0">
-        <input type="date" aria-label={tr("Delivery day")} min={today} value={date} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, "h-8 py-0 text-xs")} />
-      </span>
-      <button disabled={pending || !date} onClick={() => send(date)} className={btn("secondary", "sm")}>
-        {tr("Send")}
+      {canSend && (
+        <>
+          <button disabled={pending} onClick={() => send("next")} className={btn("primary", "sm")}>
+            {tr("Customer wants it: send on the next delivery day")}
+          </button>
+          <span className="w-36 shrink-0">
+            <input type="date" aria-label={tr("Delivery day")} min={today} value={date} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, "h-8 py-0 text-xs")} />
+          </span>
+          <button disabled={pending || !date} onClick={() => send(date)} className={btn("secondary", "sm")}>
+            {tr("Send")}
+          </button>
+        </>
+      )}
+      <button disabled={pending} onClick={decline} className={btn("ghost", "sm", "text-red-700")}>
+        {tr("Customer doesn't want it")}
       </button>
       <Toast toast={toast} onDone={() => setToast(null)} />
     </div>

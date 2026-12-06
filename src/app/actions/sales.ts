@@ -27,7 +27,7 @@ import type { DB } from "@/lib/db";
 import { geocodeOrderIds } from "@/lib/sync";
 import { markDeliveredByOffice } from "@/lib/office-delivery";
 import { invoiceNo } from "@/lib/doc-numbers";
-import { deliverBackOrder, splitBackOrder, splitWaiting } from "@/lib/back-orders";
+import { declineBackOrder, deliverBackOrder, splitBackOrder, splitWaiting } from "@/lib/back-orders";
 
 function revalidate(id?: string) {
   revalidatePath("/admin/sales");
@@ -321,6 +321,19 @@ export async function splitSale(id: string, pick?: { itemId: string; qty: number
     revalidatePath("/admin/inventory");
     const money = back.paymentStatus === "paid" ? " (already paid)" : back.paidCents + back.creditAppliedCents > 0 ? ` with ${aud(back.paidCents + back.creditAppliedCents)} of what was paid` : "";
     return { message: `${clean ? "Split off" : "Waiting goods moved"} to back order ${back.number}${money}. It's invoiced when it's sent.`, data: { id: back.id } };
+  });
+}
+
+/** The customer doesn't want a back order: cancelled, and what they paid for it becomes store credit. */
+export async function cancelBackOrder(id: string) {
+  return attempt(async () => {
+    const user = await assertUser(STAFF);
+    const r = await declineBackOrder(await getDb(), id, user.id);
+    revalidate(id);
+    revalidatePath("/admin/customers");
+    revalidatePath("/admin/inventory");
+    revalidatePath("/portal", "layout");
+    return { message: r.creditCents > 0 ? `Back order ${r.so.number} cancelled · ${aud(r.creditCents)} added to the customer's store credit` : `Back order ${r.so.number} cancelled` };
   });
 }
 

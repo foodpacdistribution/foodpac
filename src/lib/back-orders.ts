@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { customers, orders, salesOrderItems, salesOrderNo, salesOrders, salesPayments } from "./db/schema";
-import { applyCreditToOrder, releaseOrderCredit } from "./credit";
+import { applyCreditToOrder, postCredit, releaseOrderCredit } from "./credit";
 import { returnStock } from "./stock-allocation";
 import { changeStock } from "./stock-ledger";
 import { shiftDate } from "./dates";
@@ -11,7 +11,7 @@ import { issueInvoice } from "./invoices";
 import { amountDue } from "./money";
 import { orderTotals } from "./order-totals";
 import { UserError } from "./planning";
-import { createDeliveryOrder, dueIn } from "./shop";
+import { cancelOrder, createDeliveryOrder, dueIn } from "./shop";
 import { chargedLine } from "./staff-orders";
 
 // Back orders. A confirmed order whose goods aren't all in stock keeps only what's there; what's
@@ -309,5 +309,39 @@ export async function deliverBackOrder(db: DB, salesOrderId: string, date: strin
       .returning();
     const deliveryOrderId = await createDeliveryOrder(tx, sent, customer);
     return { so: { ...sent, deliveryOrderId }, rest };
+  });
+}
+
+/**
+ * The customer doesn't want a back order after all (staff check with them before it's sent): it's
+ * cancelled, stock held for it goes to whoever's next, and whatever was paid for it (payments, card,
+ * store credit) goes to the customer's store credit. Returns the order and how much became credit.
+ */
+export async function declineBackOrder(db: DB, salesOrderId: string, by: string | null) {
+  return db.transaction(async (t) => {
+    const tx = t as unknown as DB;
+    const [so] = await tx.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).for("update");
+    if (!so) throw new UserError("Order not found.");
+    if (so.status !== "back_order") throw new UserError("This isn't a back order waiting for delivery.");
+    // Paid for apart from store credit: by payments recorded, or in full (card, or marked paid).
+    const paid = so.paymentStatus === "paid" ? Math.max(0, so.totalCents - so.creditAppliedCents) : so.paidCents;
+    if (paid > 0)
+      await postCredit(tx, { customerId: so.customerId, type: "return_credit", amount: paid / 100, sourceType: "sales_order", sourceId: so.id, sourceNumber: so.number, description: "Back order not wanted: paid amount kept as credit", by });
+    if (so.paidCents > 0) {
+      // The money stays received; it now sits on the customer's account instead of this order.
+      await tx
+        .update(salesPayments)
+        .set({ voidedAt: new Date(), voidedBy: by, notes: sql`left(coalesce(${salesPayments.notes} || ' · ', '') || 'Turned into store credit: back order not wanted', 500)` })
+        .where(and(eq(salesPayments.salesOrderId, so.id), isNull(salesPayments.voidedAt)));
+      await tx.update(salesOrders).set({ paidCents: 0 }).where(eq(salesOrders.id, so.id));
+    }
+    // Gives back held stock and store credit used on it, and cancels it.
+    await cancelOrder(tx, so.id);
+    const [done] = await tx
+      .update(salesOrders)
+      .set(paid > 0 || so.creditAppliedCents > 0 ? { paymentStatus: "refunded" } : {})
+      .where(eq(salesOrders.id, so.id))
+      .returning();
+    return { so: done, creditCents: paid + so.creditAppliedCents };
   });
 }

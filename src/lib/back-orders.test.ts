@@ -3,11 +3,12 @@ import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { deliverBackOrder, splitBackOrder, splitBlocker, splitWaiting } from "./back-orders";
+import { declineBackOrder, deliverBackOrder, splitBackOrder, splitBlocker, splitWaiting } from "./back-orders";
 import type { DB } from "./db";
 import { schema } from "./db";
 import { customers, inventoryMovements, orders, products, salesOrderItems, salesOrders, salesPayments, settings, users } from "./db/schema";
 import { recordPayment } from "./sale-payments";
+import { creditBalance } from "./credit";
 import { shippingFor, shippingOf } from "./delivery-state";
 import { createStaffOrder, type StaffLine } from "./staff-orders";
 import { fillWaiting } from "./stock-allocation";
@@ -365,5 +366,27 @@ describe("delivery state on the invoice", () => {
     expect(await shippingOf(db, await get(so.id))).toEqual({ state: "delivered", still: [] });
     const many = await shippingFor(db, [await get(so.id), await get(back.id)]);
     expect([...many.values()].map((x) => x.state)).toEqual(["delivered", "delivered"]);
+  });
+});
+
+describe("a back order the customer doesn't want", () => {
+  it("is cancelled, its held stock goes to the next order waiting, and what was paid becomes store credit", async () => {
+    const p = await product("Y1", 1);
+    const c = await customer();
+    const so = await order(c.id, [{ productId: p, qty: 3, unitPriceCents: 1000 }], 0, "bank_transfer");
+    await recordPayment(db, so.id, { method: "bank_transfer", paidOn: today }, today, userId);
+    const back = await splitBackOrder(db, so.id, userId);
+    expect(await get(back.id)).toMatchObject({ paidCents: 2200, paymentStatus: "paid" });
+    // Someone else orders after; stock comes in and goes to the back order first.
+    const later = await order((await customer()).id, [{ productId: p, qty: 2, unitPriceCents: 1000 }]);
+    await receive(p, 2);
+    expect(await lines(back.id)).toEqual([{ sku: "Y1", qty: 2, waiting: 0, lineCents: 2000 }]);
+    const r = await declineBackOrder(db, back.id, userId);
+    expect(r.creditCents).toBe(2200);
+    expect(await get(back.id)).toMatchObject({ status: "cancelled", paidCents: 0, paymentStatus: "refunded" });
+    expect(await creditBalance(db, c.id)).toBe(22); // in dollars
+    // The two units go to the next order waiting.
+    expect(await lines(later.id)).toEqual([{ sku: "Y1", qty: 2, waiting: 0, lineCents: 2000 }]);
+    await expect(declineBackOrder(db, back.id, userId)).rejects.toThrow(/isn't a back order/);
   });
 });
