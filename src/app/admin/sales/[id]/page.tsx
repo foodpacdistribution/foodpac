@@ -9,12 +9,11 @@ import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { prettyDate, WEEKDAYS } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { emailEnabled } from "@/lib/email";
-import { finaliseBlocker, reopenBlocker } from "@/lib/invoices";
 import { customerEmail } from "@/lib/notify";
 import { customerReturns, customers, orderRefunds, orders, quotes, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { creditBalance } from "@/lib/credit";
 import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
-import { amountDue, aud, FULFILMENT, isPartPaid, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
+import { amountDue, aud, isPartPaid, SHIPPING, shipStage, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { mayServeId } from "@/lib/rep-scope";
 import { editBlocker } from "@/lib/staff-orders";
@@ -54,7 +53,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     db.select().from(orderRefunds).where(eq(orderRefunds.salesOrderId, so.id)),
   ]);
   const dueCents = amountDue(so);
-  const canEdit = !editBlocker(so, d?.status ?? null);
+  const canEdit = !editBlocker(so);
+  const ship = shipStage(so.fulfilment, d?.status ?? null);
   const waiting = items.reduce((n, it) => n + it.backorderQty, 0);
   // Orders entered in the back office say who took them.
   const enteredBy = by && by.role !== "customer" ? by.name : null;
@@ -92,7 +92,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge tone={SALES_STATUS[so.status].tone}>{<Tx>{SALES_STATUS[so.status].label}</Tx>}</Badge>
             <Badge tone={PAYMENT_STATUS[so.paymentStatus].tone}>{<Tx>{isPartPaid(so) ? "Part paid" : PAYMENT_STATUS[so.paymentStatus].label}</Tx>}</Badge>
-            {so.status === "confirmed" && <Badge tone={FULFILMENT[so.fulfilment].tone}><T>{"Warehouse:"}</T>{" "}{<Tx>{FULFILMENT[so.fulfilment].label}</Tx>}</Badge>}
+            {so.status === "confirmed" && <Badge tone={SHIPPING[ship].tone}><Tx>{SHIPPING[ship].label}</Tx></Badge>}
             {fromQuote && (
               <Link href={`/admin/quotes/${fromQuote.id}`}>
                 <Badge tone="blue">
@@ -116,7 +116,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               <LinkPending />
             </Link>
           )}
-        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} fulfilment={so.fulfilment} canCancel={canCancel} isAdmin={me.role === "admin"} />
+        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} />
         </div>}
       </div>
 
@@ -305,15 +305,14 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <InvoiceActions
               id={so.id}
               number={so.number}
-              invoiceStatus={so.invoiceStatus}
+              confirmed={so.status === "confirmed" && so.invoiceStatus === "final"}
               issued={so.invoicedAt ? day.format(so.invoicedAt) : null}
               sentAt={so.invoiceSentAt ? fmt.format(so.invoiceSentAt) : null}
               sentTo={so.invoiceSentTo}
-              finaliseBlocked={so.invoiceStatus === "proforma" ? finaliseBlocker(so) : null}
-              reopenBlocked={reopenBlocker(so)}
+              changed={so.invoiceChangedAt ? fmt.format(so.invoiceChangedAt) : null}
+              changedSinceEmail={!!so.invoiceSentAt && !!so.invoiceChangedAt && so.invoiceChangedAt > so.invoiceSentAt}
               emailTo={emailTo}
               emailEnabled={emailEnabled()}
-              waiting={so.status === "cancelled" ? 0 : waiting}
             />
           </Card>}
         </div>

@@ -59,13 +59,13 @@ describe("order confirmation email", () => {
     await state.db.insert(salesOrderItems).values({ salesOrderId: so.id, sku: "CUP8", name: "Cup 8 oz", packSize: "", unit: "each", unitPriceCents: 1000, qty: 1, gst: false, lineCents: 1000 });
   }, 30000);
 
-  it("attaches the invoice and leaves the delivery day out", async () => {
+  it("goes without the invoice (staff email that themselves) and leaves the delivery day out", async () => {
     await orderConfirmed(orderId, { office: true });
     const [mine, office] = state.sent;
     expect(mine.to).toBe("boss@x.test");
     expect(mine.subject).toBe("Order FP-20001 confirmed");
-    expect(mine.attachments?.[0].filename).toBe("Invoice FP-20001.pdf");
-    expect(mine.attachments?.[0].content.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(mine.attachments).toBeUndefined();
+    expect(mine.html).not.toMatch(/attached/);
     expect(office.to).toBe("office@x.test");
     expect(office.attachments).toBeUndefined();
     for (const m of [mine, office]) {
@@ -73,5 +73,14 @@ describe("order confirmation email", () => {
       // The time of day they asked for is still there.
       expect(m.text).toContain("Delivery time: 9:00am–12:00pm");
     }
+  }, 30000);
+
+  it("tells a customer who must pay first how to pay, and the office that it's waiting", async () => {
+    state.sent.length = 0;
+    await orderConfirmed(orderId, { office: true, awaitingPayment: true });
+    const [mine, office] = state.sent;
+    expect(mine.subject).toBe("Order FP-20001 received: awaiting payment");
+    expect(mine.text).toMatch(/Please pay by bank transfer/);
+    expect(office.subject).toMatch(/\(awaiting payment\)$/);
   }, 30000);
 });

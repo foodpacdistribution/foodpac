@@ -48,8 +48,8 @@ type InvoiceProps = {
 };
 
 /**
- * Printable invoice for one shop order (customer portal and back office): a proforma until staff
- * make it final. In English, laid out as an A4 page in the style of the company's printed
+ * Printable invoice for one shop order (customer portal and back office): the tax invoice once the
+ * order is confirmed; before that, the order as it stands. In English, laid out as an A4 page in the style of the company's printed
  * invoices: the customer and the invoice facts at the top, then one table of lines (price, unit,
  * quantity, discount, GST and amount) under the sales order it belongs to, the totals, and the
  * bank details at the foot. On screen it's an A4-proportioned sheet; printing (see
@@ -65,9 +65,10 @@ export function InvoicePaper({
   site,
   delivery = null,
 }: InvoiceProps) {
+  // Not confirmed yet (awaiting payment or the office): no tax invoice yet.
   const proforma = so.invoiceStatus === "proforma";
   const cancelled = so.status === "cancelled";
-  const title = cancelled ? "Cancelled invoice" : proforma ? "Proforma invoice" : "Invoice";
+  const title = cancelled ? "Cancelled invoice" : proforma ? "Order" : "Invoice";
   const due = so.dueDate ? prettyDate(so.dueDate, { day: "numeric", month: "long", year: "numeric" }) : "On receipt";
   const contact = [site.phone, site.email].filter(Boolean).join(" · ");
   const { lines, totals } = invoiceFigures(so, items);
@@ -101,7 +102,7 @@ export function InvoicePaper({
             {cancelled ? (
               <p className="mt-2 inline-block rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">Cancelled · nothing to pay</p>
             ) : proforma ? (
-              <p className="mt-1.5 text-[10.5px] text-neutral-500">Not a tax invoice</p>
+              <p className="mt-1.5 text-[10.5px] text-neutral-500">Not confirmed yet · not a tax invoice</p>
             ) : (
               <p className="mt-1.5 text-[10.5px] text-neutral-500">Tax invoice</p>
             )}
@@ -261,7 +262,7 @@ export function InvoicePaper({
               <p className={bankDetails ? "mt-2 text-neutral-500" : "text-neutral-500"}>
                 Payment: {PAYMENT_METHOD_LABEL[so.paymentMethod]} · {PAYMENT_STATUS[so.paymentStatus].label}
               </p>
-              {proforma && !cancelled && <p className="mt-1 text-neutral-500">This proforma may change until the order is final. Your tax invoice follows then.</p>}
+              {proforma && !cancelled && <p className="mt-1 text-neutral-500">This order is not confirmed yet. Your tax invoice follows once it is.</p>}
             </div>
             <p className="text-[10.5px] text-neutral-400 print:hidden">Thank you for your business</p>
           </div>

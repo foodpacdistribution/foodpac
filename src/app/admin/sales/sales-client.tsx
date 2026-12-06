@@ -3,26 +3,18 @@
 import { BadgeCheck, CalendarClock, ClipboardList, Download, Plus, Search, ShoppingBag, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "@/components/link";
 import { useState, useTransition } from "react";
-import { deleteSales, markManyPaid, moveSalesDay, setFulfilment } from "@/app/actions/sales";
+import { deleteSales, markManyPaid, markSalesDelivered, moveSalesDay, setFulfilment } from "@/app/actions/sales";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
 import { prettyDate, shiftDate } from "@/lib/dates";
 import type { FulfilmentStatus, InvoiceStatus, PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
-import { aud, FULFILMENT, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } from "@/lib/money";
+import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS, SHIPPING, shipStage } from "@/lib/money";
 import type { PortalStage } from "@/lib/portal";
 import { Tx, useT } from "@/components/i18n";
 import { PrintInvoicesLink } from "@/components/print-invoices";
 import { pickListsHref } from "@/lib/invoice-print";
 import { BatchInvoices, type BatchReport, BatchReportCard } from "./batch-invoices";
 import { type ShipReport, ShipReportCard, ShipToDriver } from "./ship-sales";
-
-const DELIVERY: Record<PortalStage, { label: string; tone: "slate" | "violet" | "amber" | "green" | "red" }> = {
-  received: { label: "Not planned", tone: "slate" },
-  scheduled: { label: "Scheduled", tone: "violet" },
-  out_for_delivery: { label: "Out for delivery", tone: "amber" },
-  delivered: { label: "Delivered", tone: "green" },
-  failed: { label: "Delivery failed", tone: "red" },
-};
 
 type Row = {
   id: string;
@@ -81,23 +73,35 @@ export function SalesClient({
   drivers: { id: string; name: string }[];
 }) {
   const tr = useT();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Ticked orders, kept with what the list showed for them, so ticks on other pages stay ticked and counted.
+  const [selected, setSelected] = useState<Map<string, Row>>(new Map());
   const [pending, start] = useTransition();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [moveTo, setMoveTo] = useState("");
   const [datesOpen, setDatesOpen] = useState(!!(filters.from || filters.to));
   const [batch, setBatch] = useState<BatchReport | null>(null);
   const [shipped, setShipped] = useState<ShipReport | null>(null);
-  // A new set each time, the old one left as it was: React may run this twice (and does in development).
-  const toggle = (id: string) =>
+  // A new map each time, the old one left as it was: React may run this twice (and does in development).
+  const toggle = (r: Row) =>
     setSelected((s) => {
-      const next = new Set(s);
-      if (!next.delete(id)) next.add(id);
+      const next = new Map(s);
+      if (!next.delete(r.id)) next.set(r.id, r);
       return next;
     });
-  const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
-  const toPick = rows.filter((r) => selected.has(r.id) && r.status === "confirmed").map((r) => r.id);
-  const selectedCents = rows.filter((r) => selected.has(r.id)).reduce((t, r) => t + r.totalCents, 0);
+  /** Ticks or unticks every order on this page, leaving other pages' ticks as they are. */
+  const tickPage = (on: boolean) =>
+    setSelected((s) => {
+      const next = new Map(s);
+      for (const r of rows) if (on) next.set(r.id, r);
+      else next.delete(r.id);
+      return next;
+    });
+  // What this page shows now is the latest for its orders; ones ticked on other pages keep what they showed.
+  const picked = [...selected.values()].map((r) => rows.find((x) => x.id === r.id) ?? r);
+  const ids = picked.map((r) => r.id);
+  const toPick = picked.filter((r) => r.status === "confirmed").map((r) => r.id);
+  const selectedCents = picked.reduce((t, r) => t + r.totalCents, 0);
+  const offPage = picked.filter((r) => !rows.some((x) => x.id === r.id)).length;
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const filtered = !!(filters.q || filters.from || filters.to);
   const pages = Math.max(1, Math.ceil(totals.orders / pageSize));
@@ -111,20 +115,26 @@ export function SalesClient({
   const oneDay = filters.from && filters.from === filters.to ? filters.from : "";
   const tomorrow = shiftDate(today, 1);
 
-  // A different list (view, search, page): what was ticked isn't on screen any more.
-  const listKey = query({ page: String(page) });
+  // A different list (view, search, dates): what was ticked isn't in it any more. Another page of the same list keeps the ticks.
+  const listKey = query({ page: "" });
   const [prevListKey, setPrevListKey] = useState(listKey);
   if (prevListKey !== listKey) {
     setPrevListKey(listKey);
-    setSelected(new Set());
+    setSelected(new Map());
   }
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, clear = true) =>
     start(async () => {
       const r = await fn();
       setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Updated") : (r.error ?? "Something went wrong"), tone: r.ok ? "ok" : "warn" });
-      if (r.ok && clear) setSelected(new Set());
+      if (r.ok && clear) setSelected(new Map());
     });
+
+  /** Not shipped → shipped → delivered. */
+  const shippingBadge = (r: Row) => {
+    const st = shipStage(r.fulfilment, r.delivery);
+    return <Badge tone={SHIPPING[st].tone}>{tr(SHIPPING[st].label)}</Badge>;
+  };
 
   const missedBadge = (r: Row) => (r.missed ? <Badge tone="red">{tr("Missed day")}</Badge> : null);
 
@@ -218,8 +228,6 @@ export function SalesClient({
         {[
           ["open", "Open"],
           ["missed", missedCount ? `Missed day (${missedCount})` : "Missed day"],
-          ["invoice", "To invoice"],
-          ["delivered", "Delivered, to invoice"],
           ["email", "To email"],
           ["unpaid", "Unpaid"],
           ["overdue", "Overdue"],
@@ -237,7 +245,10 @@ export function SalesClient({
 
       {ids.length > 0 && (
         <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 shadow-sm backdrop-blur lg:top-2">
-          <span className="mr-1 text-xs font-semibold text-blue-900">{tr("{n} selected", { n: ids.length })}</span>
+          <span className="mr-1 text-xs font-semibold text-blue-900">
+            {tr("{n} selected", { n: ids.length })}
+            {offPage > 0 && <span className="font-normal text-blue-800/80"> · {tr("{n} on other pages", { n: offPage })}</span>}
+          </span>
           <PrintInvoicesLink by="ids" ids={ids} />
           {/* Only confirmed orders are picked. A plain link: hovering it shouldn't make the PDF. */}
           {toPick.length > 0 && (
@@ -245,20 +256,25 @@ export function SalesClient({
               <Download className="size-3.5" /> {tr("Download pick lists ({n})", { n: toPick.length })}
             </a>
           )}
-          <BatchInvoices rows={rows.filter((r) => selected.has(r.id))} emailEnabled={emailEnabled} onDone={() => setSelected(new Set())} onResult={setBatch} />
+          <BatchInvoices rows={picked} emailEnabled={emailEnabled} onDone={() => setSelected(new Map())} onResult={setBatch} />
           <ShipToDriver
             ids={toPick}
             drivers={drivers}
             onDone={(r) => {
               setShipped(r);
-              if (r.ok) setSelected(new Set());
+              if (r.ok) setSelected(new Map());
             }}
           />
-          {(["picking", "packed", "loaded"] as const).map((f) => (
-            <button key={f} disabled={pending} onClick={() => run(() => setFulfilment(ids, f))} className={btn("secondary", "sm")}>
-              {<Tx>{FULFILMENT[f].label}</Tx>}
-            </button>
-          ))}
+          <button disabled={pending} onClick={() => run(() => setFulfilment(ids, "loaded"))} className={btn("secondary", "sm")}>
+            {tr("Mark shipped")}
+          </button>
+          <button
+            disabled={pending}
+            onClick={() => confirm(tr("Mark the ticked orders delivered? They're recorded as delivered by the office, without a signature, and the customers aren't emailed.")) && run(() => markSalesDelivered(ids))}
+            className={btn("secondary", "sm")}
+          >
+            {tr("Mark delivered")}
+          </button>
           <button disabled={pending} onClick={() => run(() => moveSalesDay(ids, "next"))} className={btn("secondary", "sm")}>
             <CalendarClock className="size-3.5" /> {tr("Next delivery day")}
           </button>
@@ -284,7 +300,7 @@ export function SalesClient({
             >
               <Trash2 className="size-3.5" /> {" "}{tr("Delete")}</button>
           )}
-          <button className={cx(btn("ghost", "sm"), "ml-auto")} onClick={() => setSelected(new Set())}>
+          <button className={cx(btn("ghost", "sm"), "ml-auto")} onClick={() => setSelected(new Map())}>
             {tr("Clear")}
           </button>
         </div>
@@ -303,13 +319,13 @@ export function SalesClient({
           {/* Phones: one card per order. */}
           <div className="space-y-2 md:hidden">
             <label className="flex items-center gap-2 px-1 text-xs text-slate-500">
-              <input type="checkbox" checked={allSelected} onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
+              <input type="checkbox" checked={allSelected} onChange={(e) => tickPage(e.target.checked)} />
               {tr("Select all")} ({rows.length})
             </label>
             {rows.map((r) => (
               <Card key={r.id} className={cx("p-3", r.status === "cancelled" && "opacity-60", selected.has(r.id) && "ring-2 ring-blue-400")}>
                 <div className="flex gap-3">
-                  <input type="checkbox" aria-label={`Select ${r.number}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} className="mt-1" />
+                  <input type="checkbox" aria-label={`Select ${r.number}`} checked={selected.has(r.id)} onChange={() => toggle(r)} className="mt-1" />
                   <Link href={`/admin/sales/${r.id}`} className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold text-blue-700">{r.number}</span>
@@ -323,9 +339,7 @@ export function SalesClient({
                     <span className="mt-1.5 flex flex-wrap gap-1">
                       <Badge tone={SALES_STATUS[r.status].tone}>{<Tx>{SALES_STATUS[r.status].label}</Tx>}</Badge>
                       {paymentBadge(r)}
-                      {r.status === "confirmed" && r.invoiceStatus === "proforma" && <Badge tone="amber">{tr("Proforma")}</Badge>}
-                      {r.status === "confirmed" && <Badge tone={FULFILMENT[r.fulfilment].tone}>{<Tx>{FULFILMENT[r.fulfilment].label}</Tx>}</Badge>}
-                      {r.delivery && <Badge tone={DELIVERY[r.delivery].tone}>{<Tx>{DELIVERY[r.delivery].label}</Tx>}</Badge>}
+                      {r.status === "confirmed" && shippingBadge(r)}
                       {missedBadge(r)}
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
                     </span>
@@ -340,14 +354,13 @@ export function SalesClient({
               <thead className="border-b border-line bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="w-10 px-3 py-2.5">
-                    <input type="checkbox" aria-label={tr("Select all")} checked={allSelected} onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
+                    <input type="checkbox" aria-label={tr("Select all")} checked={allSelected} onChange={(e) => tickPage(e.target.checked)} />
                   </th>
                   <th className="px-2 py-2.5 font-medium">{tr("Order")}</th>
                   <th className="px-2 py-2.5 font-medium">{tr("Delivery day")}</th>
                   <th className="px-2 py-2.5 font-medium">{tr("Status")}</th>
                   <th className="px-2 py-2.5 font-medium">{tr("Payment")}</th>
-                  <th className="px-2 py-2.5 font-medium">{tr("Warehouse")}</th>
-                  <th className="px-2 py-2.5 font-medium">{tr("Delivery")}</th>
+                  <th className="px-2 py-2.5 font-medium">{tr("Shipping")}</th>
                   <th className="px-4 py-2.5 text-right font-medium">{tr("Total")}</th>
                 </tr>
               </thead>
@@ -355,7 +368,7 @@ export function SalesClient({
                 {rows.map((r) => (
                   <tr key={r.id} className={cx("border-b border-line last:border-0 hover:bg-slate-50/60", r.status === "cancelled" && "opacity-60", selected.has(r.id) && "bg-blue-50/50")}>
                     <td className="px-3 py-2.5">
-                      <input type="checkbox" aria-label={`Select ${r.number}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
+                      <input type="checkbox" aria-label={`Select ${r.number}`} checked={selected.has(r.id)} onChange={() => toggle(r)} />
                     </td>
                     <td className="px-2 py-2.5">
                       <Link href={`/admin/sales/${r.id}`} className="font-semibold text-blue-700 hover:underline">
@@ -379,11 +392,12 @@ export function SalesClient({
                     </td>
                     <td className="px-2 py-2.5">
                       {paymentBadge(r)}
-                      {r.status === "confirmed" && r.invoiceStatus === "proforma" && <Badge tone="amber" className="ml-1">{tr("Proforma")}</Badge>}
                       <p className="mt-0.5 text-[11px] text-slate-400">{tr(PAYMENT_METHOD_LABEL[r.paymentMethod])}</p>
                     </td>
-                    <td className="px-2 py-2.5">{r.status === "confirmed" ? <Badge tone={FULFILMENT[r.fulfilment].tone}>{<Tx>{FULFILMENT[r.fulfilment].label}</Tx>}</Badge> : "—"}</td>
-                    <td className="px-2 py-2.5">{r.delivery ? <Badge tone={DELIVERY[r.delivery].tone}>{<Tx>{DELIVERY[r.delivery].label}</Tx>}</Badge> : "—"}</td>
+                    <td className="px-2 py-2.5">
+                      {r.status === "confirmed" ? shippingBadge(r) : "—"}
+                      {r.status === "confirmed" && r.emailed && <p className="mt-0.5 text-[11px] text-slate-400">{tr("Invoice emailed")}</p>}
+                    </td>
                     <td className="px-4 py-2.5 text-right font-medium tabular-nums">
                       {aud(r.totalCents)}
                       {r.partPaid && <span className="block text-[11px] font-normal text-slate-500">{tr("{amount} to pay", { amount: aud(r.dueCents) })}</span>}

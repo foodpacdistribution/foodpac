@@ -47,15 +47,17 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
 
   const paidOrConfirmed = so.status === "confirmed";
   const waitingCard = so.paymentMethod === "card" && so.paymentStatus !== "paid" && so.status === "pending";
+  // A customer who must pay first, paying by bank transfer: in, but waiting for the money.
+  const waitingTransfer = so.paymentMethod === "bank_transfer" && so.status === "pending";
   // Came back without paying (from a bank, Alipay, Afterpay…): said so, with the way to try again.
   const unfinished = waitingCard && (!!sp.cancelled || standing === "open" || standing === "expired");
-  const Icon = paidOrConfirmed ? CheckCircle2 : waitingCard && !unfinished ? Clock : XCircle;
+  const Icon = paidOrConfirmed ? CheckCircle2 : (waitingCard && !unfinished) || waitingTransfer ? Clock : XCircle;
 
   return (
     <main className="mx-auto max-w-xl px-4 py-16 text-center sm:px-6">
-      <Icon className={`mx-auto size-14 ${paidOrConfirmed ? "animate-check text-leaf-600" : waitingCard && !unfinished ? "text-amber-500" : "text-red-500"}`} />
+      <Icon className={`mx-auto size-14 ${paidOrConfirmed ? "animate-check text-leaf-600" : (waitingCard && !unfinished) || waitingTransfer ? "text-amber-500" : "text-red-500"}`} />
       <h1 className="mt-4 font-display text-3xl font-semibold tracking-tight">
-        {paidOrConfirmed ? <T>{"Thanks — your order is in"}</T> : unfinished ? <T>{"Payment not completed"}</T> : waitingCard ? <T>{"Waiting for payment"}</T> : <T>{"Order cancelled"}</T>}
+        {paidOrConfirmed ? <T>{"Thanks — your order is in"}</T> : waitingTransfer ? <T>{"Thanks — waiting for your payment"}</T> : unfinished ? <T>{"Payment not completed"}</T> : waitingCard ? <T>{"Waiting for payment"}</T> : <T>{"Order cancelled"}</T>}
       </h1>
       <p className="mt-2 text-leaf-900/70">
         <T>{"Order"}</T>{" "}<span className="font-semibold">{so.number}</span> · {aud(so.totalCents)} {" "}<T>{"· delivery"}</T>{" "}{<Tx>{prettyDate(so.deliveryDate)}</Tx>}
@@ -74,6 +76,8 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
               : so.paymentMethod === "bank_transfer"
               ? <T>{"Please pay by bank transfer using your order number as the reference."}</T>
               : <T>{"We'll invoice your account. You can follow packing and delivery from your account."}</T>
+          : waitingTransfer
+            ? <T>{"Please pay by bank transfer using your order number as the reference. We'll confirm your order and book its delivery once the payment is in."}</T>
           : unfinished
             ? <T>{"Your items are held for a short while. Try paying again, or use another way to pay."}</T>
             : waitingCard

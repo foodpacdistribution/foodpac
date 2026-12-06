@@ -21,8 +21,8 @@ function save({ csv, filename }: { csv: string; filename: string }) {
 
 const FIX = {
   cancelled: "Cancelled here: void it in Xero",
-  reopened: "Reopened here as a proforma: it will change",
-  changed: "Finalised again since: correct it in Xero",
+  reopened: "No longer confirmed here: it will change",
+  changed: "Changed here since: correct it in Xero",
 } as const;
 
 export function XeroClient(p: {
@@ -117,7 +117,7 @@ export function XeroClient(p: {
         )}
         {p.ready.length === 0 ? (
           <EmptyState icon={FileSpreadsheet} title={tr("No invoices waiting")}>
-            {tr("Finalised invoices appear here until they've gone to Xero.")}
+            {tr("Tax invoices appear here until they've gone to Xero.")}
           </EmptyState>
         ) : (
           <div className="max-h-[32rem] overflow-auto">

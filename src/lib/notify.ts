@@ -69,11 +69,11 @@ export async function shopTag(db: DB, customerId: string | null) {
 
 /**
  * A shop order is confirmed (placed on account / bank transfer, card payment received, or
- * accepted by staff): the customer gets their confirmation with the invoice as a PDF, and with
+ * accepted by staff): the customer gets their confirmation (the invoice is emailed separately, by staff), and with
  * `office` the office hears too. No delivery day in them: the office may still move it, and the
  * customer's order page always shows the day it's on.
  */
-export async function orderConfirmed(salesOrderId: string, opts: { office: boolean }) {
+export async function orderConfirmed(salesOrderId: string, opts: { office: boolean; awaitingPayment?: boolean }) {
   const db = await getDb();
   const [row] = await db
     .select({ so: salesOrders, buyer: customers })
@@ -117,41 +117,38 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
 
   if (to) {
     const bank = so.paymentMethod === "bank_transfer" && so.paymentStatus !== "paid" && s.bankDetails;
-    // The invoice (a proforma until it's finalised) goes with it; the email still goes if it can't be made.
-    let pdf: Buffer | null = null;
-    try {
-      const issued = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "long" }).format(so.invoicedAt ?? so.createdAt);
-      pdf = await invoicePdf({ so, customer: buyer, items, issued, bankDetails: s.bankDetails, site: siteInfo(s) });
-    } catch (err) {
-      console.error("[email] couldn't make the invoice PDF:", err);
-      await reportError(err, { area: "Invoice PDF", detail: `Order ${so.number}'s confirmation went without its invoice PDF.` });
-    }
+    // A customer who must pay first: the order goes ahead once their transfer is in.
+    const waiting = !!opts.awaitingPayment;
+    // No invoice with it: staff email the tax invoice themselves once the goods have gone out and it's right.
     await sendEmail({
       to,
-      ...(pdf ? { attachments: [{ filename: `Invoice ${so.number.replace(/[^\w.-]+/g, "-")}.pdf`, content: pdf }] } : {}),
-      subject: `Order ${so.number} confirmed${await shopTag(db, so.customerId)}`,
+      subject: `Order ${so.number} ${waiting ? "received: awaiting payment" : "confirmed"}${await shopTag(db, so.customerId)}`,
       html: layout({
         site: siteInfo(s),
         preview: `${so.number} · ${aud(so.totalCents)}`,
-        heading: "Thanks, your order is confirmed",
-        body: `<p style="margin:0">We've got your order and it's booked in for delivery${pdf ? " (the invoice is attached as a PDF)" : ""}. We'll let you know when it's on its way.</p>${summary}${lines}${
+        heading: waiting ? "Thanks, we've got your order" : "Thanks, your order is confirmed",
+        body: `<p style="margin:0">${
+          waiting
+            ? "We've got your order. Please pay by bank transfer: we'll confirm it and book the delivery as soon as the payment is in."
+            : "We've got your order and it's booked in for delivery. We'll let you know when it's on its way."
+        }</p>${summary}${lines}${
           bank ? note(`<strong>Paying by bank transfer</strong><br>${esc(bank).replace(/\n/g, "<br>")}<br>Please use <strong>${esc(so.number)}</strong> as the reference.`) : ""
         }`,
         button: { label: "Track your order", url: `${base}/portal/orders/${so.id}` },
       }),
-      text: `Thanks, your order is confirmed.\n\n${text}\n\nTrack it: ${base}/portal/orders/${so.id}`,
+      text: `${waiting ? "Thanks, we've got your order. Please pay by bank transfer: we'll confirm it once the payment is in." : "Thanks, your order is confirmed."}\n\n${text}\n\nTrack it: ${base}/portal/orders/${so.id}`,
     });
   }
   const office = officeEmail();
   if (opts.office && office) {
     await sendEmail({
       to: office,
-      subject: `New order ${so.number} · ${customer} · ${aud(so.totalCents)}`,
+      subject: `New order ${so.number} · ${customer} · ${aud(so.totalCents)}${opts.awaitingPayment ? " (awaiting payment)" : ""}`,
       html: layout({
         site: siteInfo(s),
         preview: `${so.number} · ${customer} · ${aud(so.totalCents)}`,
         heading: `New order from ${customer}`,
-        body: `${summary}${lines}`,
+        body: `${opts.awaitingPayment ? `<p style="margin:0 0 8px">${esc(customer)} must pay first: record their bank transfer on the order and it's confirmed and sent for delivery.</p>` : ""}${summary}${lines}`,
         button: { label: "Open in the back office", url: `${base}/admin/sales/${so.id}` },
       }),
       text: `New order from ${customer}\n\n${text}\n\n${base}/admin/sales/${so.id}`,
@@ -490,7 +487,7 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
   if (!row) return { sent: false, reason: "Order not found." };
   const { so, buyer } = row;
   const customer = buyer.name;
-  if (so.invoiceStatus !== "final" || !so.invoicedAt) return { sent: false, reason: "Finalise the invoice before emailing it." };
+  if (so.invoiceStatus !== "final" || !so.invoicedAt) return { sent: false, reason: "This order isn't confirmed yet, so it has no tax invoice to email." };
   if (so.status === "cancelled") return { sent: false, reason: "This order is cancelled." };
   const [items, s, to] = await Promise.all([
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)).orderBy(asc(salesOrderItems.sku)),

@@ -48,6 +48,9 @@ describe("pickListPdf", () => {
     expect(t.length).toBeGreaterThan(3);
     for (const page of t.slice(0, -1)) expect(page).toContain("LONG · 寿司店");
     expect(t.at(-1)).toContain("NEXT");
-    expect(t.slice(0, -1).join(" ").match(/S-\d{3}/g)).toHaveLength(60);
+    expect(t.slice(0, -1).join(" ").match(/Cup \d+ /g)).toHaveLength(60);
+  });
+  it("leaves the product codes off", async () => {
+    expect((await pages([order("A", 3)])).join(" ")).not.toMatch(/S-\d{3}|SKU/);
   });
 });

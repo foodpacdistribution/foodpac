@@ -40,6 +40,27 @@ export const SALES_STATUS = {
   cancelled: { label: "Cancelled", tone: "red" },
 } as const;
 
+/**
+ * Shipping as staff see it: not shipped → shipped → delivered. The warehouse's own steps (picking,
+ * packed) count as not shipped; loaded on a van or out with a driver is shipped. `delivery` is the
+ * delivery order's status (or the customer-facing stage, which says the same for these).
+ */
+export type ShipStage = "to_ship" | "shipped" | "delivered" | "failed";
+
+export const SHIPPING: Record<ShipStage, { label: string; tone: "slate" | "amber" | "green" | "red" }> = {
+  to_ship: { label: "Not shipped", tone: "slate" },
+  shipped: { label: "Shipped", tone: "amber" },
+  delivered: { label: "Delivered", tone: "green" },
+  failed: { label: "Delivery failed", tone: "red" },
+};
+
+export function shipStage(fulfilment: string, delivery: string | null | undefined): ShipStage {
+  if (delivery === "delivered") return "delivered";
+  if (delivery === "failed") return "failed";
+  if (fulfilment === "loaded" || delivery === "dispatched" || delivery === "out_for_delivery") return "shipped";
+  return "to_ship";
+}
+
 export const FULFILMENT = {
   new: { label: "To pick", tone: "slate" },
   picking: { label: "Picking", tone: "amber" },

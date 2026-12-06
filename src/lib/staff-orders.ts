@@ -12,6 +12,7 @@ import { createDeliveryOrder, dueIn } from "./shop";
 import { fillWaiting, reserveStock, returnStock } from "./stock-allocation";
 import { cartonSize } from "./stock-units";
 import { aud } from "./money";
+import { issueInvoice } from "./invoices";
 
 /** An order as staff type it in: for phone and email orders, or changes a customer asks for. */
 export type StaffOrderInput = {
@@ -85,7 +86,11 @@ export function stockLine(
 export const chargedLine = (l: { qty: number; unitPriceCents: number; perCarton: number | null; cartonPriceCents: number | null; gst: boolean }) =>
   l.perCarton && l.cartonPriceCents !== null ? { qty: l.qty / l.perCarton, unitPriceCents: l.cartonPriceCents, gst: l.gst } : l;
 
-/** Places an order for a customer. It's confirmed straight away and goes to the planner; short lines wait for stock. */
+/**
+ * Places an order for a customer. It's confirmed straight away and goes to the planner; short lines
+ * wait for stock. For a customer who must pay first it waits as pending (no delivery) until paid,
+ * unless a first-order offer or store credit covers it.
+ */
 export async function createStaffOrder(db: DB, staffId: string, input: StaffOrderInput & { method: PaymentMethod; idempotencyKey: string; creditCents?: number }, today: string) {
   const [existing] = await db.select().from(salesOrders).where(eq(salesOrders.idempotencyKey, input.idempotencyKey)).limit(1);
   if (existing) return existing;
@@ -93,6 +98,7 @@ export async function createStaffOrder(db: DB, staffId: string, input: StaffOrde
   if (!STAFF_METHODS.includes(input.method)) throw new UserError("Choose invoice or bank transfer.");
   const [customer] = await db.select().from(customers).where(eq(customers.id, input.customerId)).limit(1);
   if (!customer) throw new UserError("Choose a customer.");
+  if (customer.mustPayFirst && input.method === "invoice") throw new UserError("This customer must pay before ordering, so they can't be invoiced. Choose bank transfer.");
 
   return db.transaction(async (t) => {
     const tx = t as unknown as DB;
@@ -111,7 +117,8 @@ export async function createStaffOrder(db: DB, staffId: string, input: StaffOrde
         number: sql`'FP-' || nextval('${sql.raw(salesOrderNo.seqName!)}')`,
         customerId: customer.id,
         userId: staffId,
-        status: "confirmed",
+        status: customer.mustPayFirst ? "pending" : "confirmed",
+        ...(customer.mustPayFirst ? {} : issueInvoice()),
         paymentStatus: "unpaid",
         paymentMethod: input.method,
         ...totals,
@@ -128,24 +135,41 @@ export async function createStaffOrder(db: DB, staffId: string, input: StaffOrde
       })
       .returning();
     await tx.insert(salesOrderItems).values(items.map((it) => ({ ...it, salesOrderId: so.id })));
-    const deliveryOrderId = await createDeliveryOrder(tx, so, customer, items);
     // A first-order offer the store was given comes off first, as it does in the shop.
     const offerCents = Math.min(await firstOrderOfferFor(tx, customer, totals.subtotalCents, so.id), totals.totalCents);
     const offered = offerCents ? await useFirstOrderOffer(tx, so, offerCents, staffId) : 0;
     // Store credit towards the rest, in the same transaction: not enough credit undoes the whole order.
     const credited = input.creditCents && totals.totalCents > offered ? await applyCreditToOrder(tx, so.id, Math.min(input.creditCents, totals.totalCents - offered), staffId) : 0;
-    return { ...so, deliveryOrderId, creditAppliedCents: offered + credited };
+    // Must pay first: it goes ahead only once paid (here, when the offer and credit cover it all).
+    if (so.status === "pending" && offered + credited < totals.totalCents) return { ...so, deliveryOrderId: null, creditAppliedCents: offered + credited };
+    const confirmed = so.status === "pending" ? { ...so, ...(await confirmNow(tx, so.id)) } : so;
+    const deliveryOrderId = await createDeliveryOrder(tx, confirmed, customer, items);
+    return { ...confirmed, deliveryOrderId, creditAppliedCents: offered + credited };
   });
 }
 
-/** Why an order can't be changed any more, or null if it can. */
-export function editBlocker(so: Pick<typeof salesOrders.$inferSelect, "status" | "paymentMethod" | "fulfilment" | "invoiceStatus">, deliveryStatus: string | null) {
+/** A pending order goes ahead: confirmed, with its tax invoice issued now. */
+async function confirmNow(tx: DB, id: string) {
+  const [so] = await tx.update(salesOrders).set({ status: "confirmed", ...issueInvoice() }).where(eq(salesOrders.id, id)).returning();
+  return so;
+}
+
+/** Why an order can't be changed at all, or null if it can. A tax invoice can be changed: stock follows. */
+export function editBlocker(so: Pick<typeof salesOrders.$inferSelect, "status" | "paymentMethod">) {
   if (so.status === "cancelled") return "This order is cancelled.";
   if (so.paymentMethod === "card") return "Card orders can't be changed after payment. Cancel it and enter a new order instead.";
-  if (so.invoiceStatus === "final") return "The invoice is final, so this order can't be changed. Reopen it as a proforma first.";
+  return null;
+}
+
+/**
+ * Why the delivery day, address and time can't change any more (the goods have gone), or null.
+ * Lines and prices still can: less puts the difference back on the shelf, more takes it from stock.
+ */
+export function deliveryLocked(so: Pick<typeof salesOrders.$inferSelect, "fulfilment">, deliveryStatus: string | null) {
   // A failed drop came back on the van, so it can be changed and sent again.
-  if (so.fulfilment === "loaded" && deliveryStatus !== "failed") return "This order is already loaded on the van.";
-  if (deliveryStatus === "dispatched" || deliveryStatus === "delivered") return "This order is already out for delivery or delivered.";
+  if (deliveryStatus === "failed") return null;
+  if (deliveryStatus === "delivered") return "This order has been delivered, so its delivery day and address stay as they were.";
+  if (deliveryStatus === "dispatched" || so.fulfilment === "loaded") return "This order has been shipped, so its delivery day and address stay as they were.";
   return null;
 }
 
@@ -158,8 +182,14 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
   if (!so) throw new UserError("Order not found.");
   const [delivery] = so.deliveryOrderId ? await db.select().from(orders).where(eq(orders.id, so.deliveryOrderId)).limit(1) : [];
-  const blocked = editBlocker(so, delivery?.status ?? null);
+  const blocked = editBlocker(so);
   if (blocked) throw new UserError(blocked);
+  const locked = deliveryLocked(so, delivery?.status ?? null);
+  if (
+    locked &&
+    (input.deliveryDate !== so.deliveryDate || input.address.trim() !== so.address || input.windowStartMin !== so.windowStartMin || input.windowEndMin !== so.windowEndMin)
+  )
+    throw new UserError(locked);
   // Keeping the date an order already had is fine even if that day has passed (e.g. a failed delivery being fixed).
   const lines = check({ ...input, customerId: so.customerId }, input.deliveryDate === so.deliveryDate ? input.deliveryDate : today);
 
@@ -227,6 +257,8 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
         windowStartMin: input.windowStartMin,
         windowEndMin: input.windowEndMin,
         notes: input.notes,
+        // A tax invoice changed after it was issued: flagged for Xero if it went there already.
+        ...(so.invoiceStatus === "final" ? { invoiceChangedAt: new Date() } : {}),
         ...(dateChanged && so.paymentMethod === "invoice" && customer ? { dueDate: shiftDate(input.deliveryDate, dueIn[customer.paymentTerms]) } : {}),
         // Off the van again (new day, or a failed drop being sent again): back to packed in the warehouse.
         ...(so.fulfilment === "loaded" && (dateChanged || delivery?.status === "failed") ? { fulfilment: "packed" as const } : {}),
@@ -285,7 +317,7 @@ export function missedDelivery(today: string) {
 
 /**
  * A delivery moved to another day takes its shop order along: same day, an invoice due date
- * counted from the new day (unless the invoice is already final), and goods that were on the van
+ * counted from the new day, and goods that were on the van
  * are back in the warehouse as packed.
  */
 export async function followDeliveryDate(db: DB, deliveryOrderId: string, date: string) {
@@ -296,7 +328,7 @@ export async function followDeliveryDate(db: DB, deliveryOrderId: string, date: 
     .update(salesOrders)
     .set({
       deliveryDate: date,
-      ...(so.paymentMethod === "invoice" && so.invoiceStatus !== "final" && customer ? { dueDate: shiftDate(date, dueIn[customer.paymentTerms]) } : {}),
+      ...(so.paymentMethod === "invoice" && customer ? { dueDate: shiftDate(date, dueIn[customer.paymentTerms]) } : {}),
       ...(so.fulfilment === "loaded" ? { fulfilment: "packed" as const } : {}),
     })
     .where(eq(salesOrders.id, so.id));
@@ -355,7 +387,7 @@ export async function moveSalesToDay(db: DB, ids: string[], date: string, today:
           .update(salesOrders)
           .set({
             deliveryDate: date,
-            ...(so.paymentMethod === "invoice" && so.invoiceStatus !== "final" ? { dueDate: shiftDate(date, dueIn[customer.paymentTerms]) } : {}),
+            ...(so.paymentMethod === "invoice" ? { dueDate: shiftDate(date, dueIn[customer.paymentTerms]) } : {}),
             ...(so.fulfilment === "loaded" ? { fulfilment: "packed" as const } : {}),
           })
           .where(eq(salesOrders.id, so.id));

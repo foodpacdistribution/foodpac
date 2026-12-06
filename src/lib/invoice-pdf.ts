@@ -71,7 +71,7 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
 
   const f = invoiceFigures(so, items);
   const cancelled = so.status === "cancelled";
-  const title = cancelled ? "CANCELLED INVOICE" : so.invoiceStatus === "proforma" ? "PROFORMA INVOICE" : "TAX INVOICE";
+  const title = cancelled ? "CANCELLED INVOICE" : so.invoiceStatus === "proforma" ? "ORDER (NOT CONFIRMED)" : "TAX INVOICE";
   const set = (font: "r" | "b", size: number, color = INK) => doc.font(font).fontSize(size).fillColor(color);
   const rule = (y: number, color = RULE, width = 0.6) => doc.moveTo(M, y).lineTo(M + W, y).lineWidth(width).strokeColor(color).stroke();
   /** Writes text in a box and says where it ended. */

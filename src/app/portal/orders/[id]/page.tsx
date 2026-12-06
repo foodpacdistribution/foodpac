@@ -206,7 +206,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
               </p>
             )}
             <Link href={`/portal/orders/${so.id}/invoice`} className="mt-3 inline-flex text-sm font-semibold text-leaf-700 hover:underline">
-              {so.invoiceStatus === "final" ? <T>{"View tax invoice"}</T> : <T>{"View proforma invoice"}</T>}</Link>
+              {so.invoiceStatus === "final" ? <T>{"View tax invoice"}</T> : <T>{"View order"}</T>}</Link>
           </div>
         </section>
       </div>

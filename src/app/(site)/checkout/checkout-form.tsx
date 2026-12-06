@@ -41,6 +41,8 @@ export function CheckoutForm(props: {
   quote: { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number };
   methods: PaymentMethod[];
   terms: PaymentTerms;
+  /** Their order only goes ahead once paid: a bank transfer waits for the money. */
+  mustPayFirst?: boolean;
   creditLeftCents: number | null;
   /** The customer's store credit; they can put it towards this order. */
   storeCreditCents: number;
@@ -280,7 +282,9 @@ export function CheckoutForm(props: {
                         {m === "card"
                           ? tr(props.cardKey && card !== "failed" ? "By card, or another way shown here. Your order is confirmed once payment goes through." : "Pay securely with Stripe. Your order is confirmed once payment goes through.")
                           : m === "bank_transfer"
-                            ? tr("Confirmed now; please pay by bank transfer using your order number.")
+                            ? props.mustPayFirst
+                              ? tr("Pay by bank transfer using your order number. We confirm your order and book its delivery once the payment is in.")
+                              : tr("Confirmed now; please pay by bank transfer using your order number.")
                             : `${PAYMENT_TERMS_LABEL[props.terms]} from delivery.${props.creditLeftCents !== null ? ` Credit available ${aud(Math.max(0, props.creditLeftCents))}.` : ""}`}
                       </span>
                       {m === "bank_transfer" && props.bankDetails && (

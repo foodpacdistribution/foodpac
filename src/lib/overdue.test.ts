@@ -5,7 +5,6 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type DB, schema } from "./db";
 import { customers, products, salesOrders, settings, users } from "./db/schema";
-import { finaliseInvoice } from "./invoices";
 import { customersOverdue, reminderDue, sendOverdueReminders } from "./overdue";
 import { createStaffOrder } from "./staff-orders";
 
@@ -42,8 +41,7 @@ const invoice = async (customerId: string, dueDate: string) => {
     { deliveryDate: "2026-01-12", recipient: "Mei", phone: null, address: "1 Main St", instructions: null, windowStartMin: null, windowEndMin: null, notes: null, deliveryFeeCents: 0, customerId, lines: [{ productId: cups, qty: 2, unitPriceCents: 1000 }], method: "invoice", idempotencyKey: `k${++key}` },
     "2026-01-10",
   );
-  await finaliseInvoice(db, so.id, new Date("2026-01-12T00:00:00Z"));
-  await db.update(salesOrders).set({ dueDate }).where(eq(salesOrders.id, so.id));
+  await db.update(salesOrders).set({ dueDate, invoicedAt: new Date("2026-01-12T00:00:00Z") }).where(eq(salesOrders.id, so.id));
   return so;
 };
 const emailsSent = () => {

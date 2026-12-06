@@ -98,9 +98,10 @@ export function QuoteForm(p: QuoteFormProps) {
   };
   const addProduct = (fp: FormProduct) =>
     setLines((ls) => {
+      // The product entered last goes to the top, as on the order form.
       const have = ls.find((l) => l.productId === fp.id);
-      if (have) return ls.map((l) => (l === have ? { ...l, qty: String((Number(l.qty) || 0) + Math.max(1, fp.minQty)) } : l));
-      return [...ls, { key: nextKey(), productId: fp.id, qty: String(Math.max(1, fp.minQty)), price: dollars(priceFor(customerId, fp.id)), priceTouched: false, by: "unit" }];
+      if (have) return [{ ...have, qty: String((Number(have.qty) || 0) + Math.max(1, fp.minQty)) }, ...ls.filter((l) => l !== have)];
+      return [{ key: nextKey(), productId: fp.id, qty: String(Math.max(1, fp.minQty)), price: dollars(priceFor(customerId, fp.id)), priceTouched: false, by: "unit" }, ...ls];
     });
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const sellBy = (l: (typeof parsed)[number], by: SellBy) => l.per && setLine(l.key, switchSellBy(l, l.per, by, linePrice(customerId, l.productId, by)));
@@ -172,7 +173,7 @@ export function QuoteForm(p: QuoteFormProps) {
                   return (
                     <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_7.5rem_5.5rem_2rem]">
                       <div className="col-span-2 min-w-0 sm:col-span-1">
-                        <p className="truncate text-sm font-medium text-slate-900">
+                        <p title={l.p.name} className="line-clamp-2 text-sm font-medium break-words text-slate-900">
                           {l.p.name}
                           {!l.p.active && <Badge className="ml-1.5">{tr("Hidden in shop")}</Badge>}
                         </p>

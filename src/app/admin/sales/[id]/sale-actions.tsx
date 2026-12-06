@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, moveSalesDay, setFulfilment } from "@/app/actions/sales";
+import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markSalesDelivered, moveSalesDay, setFulfilment } from "@/app/actions/sales";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { btn, cx, inputCls } from "@/components/ui";
-import type { FulfilmentStatus, PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
-import { FULFILMENT } from "@/lib/money";
+import type { PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
+import type { ShipStage } from "@/lib/money";
 import { useT } from "@/components/i18n";
 
 /** Pay (part of) this unpaid order with the customer's store credit. */
@@ -63,7 +63,7 @@ export function MoveDay({ id, today, label }: { id: string; today: string; label
   );
 }
 
-export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; recorded: boolean; fulfilment: FulfilmentStatus; canCancel: boolean; isAdmin: boolean }) {
+export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; recorded: boolean; ship: ShipStage; canCancel: boolean; isAdmin: boolean }) {
   const tr = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -73,8 +73,6 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
       const r = await fn();
       setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Done") : r.error, tone: r.ok ? "ok" : "warn" });
     });
-  const steps: FulfilmentStatus[] = ["new", "picking", "packed", "loaded"];
-  const next = steps[steps.indexOf(p.fulfilment) + 1];
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -82,9 +80,24 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
         <button disabled={pending} onClick={() => run(() => confirmSale(p.id))} className={btn("primary")}>
           {tr("Confirm order")}</button>
       )}
-      {p.status === "confirmed" && next && (
-        <button disabled={pending} onClick={() => run(() => setFulfilment([p.id], next))} className={btn("primary")}>
-          {tr("Mark")}{" "}{tr(FULFILMENT[next].label)}
+      {/* Shipping: not shipped → shipped → delivered. */}
+      {p.status === "confirmed" && p.ship === "to_ship" && (
+        <button disabled={pending} onClick={() => run(() => setFulfilment([p.id], "loaded"))} className={btn("primary")}>
+          {tr("Mark shipped")}
+        </button>
+      )}
+      {p.status === "confirmed" && p.ship !== "delivered" && (
+        <button
+          disabled={pending}
+          onClick={() => confirm(tr("Mark this order delivered? It's recorded as delivered by the office, without a signature, and the customer isn't emailed.")) && run(() => markSalesDelivered([p.id]))}
+          className={btn(p.ship === "to_ship" ? "secondary" : "primary")}
+        >
+          {tr("Mark delivered")}
+        </button>
+      )}
+      {p.status === "confirmed" && p.ship === "shipped" && (
+        <button disabled={pending} onClick={() => run(() => setFulfilment([p.id], "new"))} className={btn("ghost")}>
+          {tr("Not shipped yet")}
         </button>
       )}
       {p.status !== "cancelled" && p.paymentMethod !== "card" && p.paymentStatus === "unpaid" && (

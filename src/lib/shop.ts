@@ -27,6 +27,7 @@ import { applyCreditToOrder, creditBalance, releaseOrderCredit } from "./credit"
 import { firstOrderOfferFor, returnFirstOrderOffer, useFirstOrderOffer } from "./first-order-offer";
 import { nowSecondsIn, todayIn } from "./time";
 import { dueSql } from "./sale-payments";
+import { matchProducts, normSearch } from "./search-match";
 
 type Settings = typeof settings.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
@@ -149,9 +150,12 @@ function catalogWhere(opts: CatalogFilter) {
   if (opts.inStock) where.push(gte(products.stock, 1));
   if (opts.category) where.push(eq(products.category, opts.category));
   if (opts.featured) where.push(eq(products.featured, true));
-  if (q) {
-    const like = `%${q.replace(/[%_]/g, "")}%`;
-    where.push(or(ilike(products.name, like), ilike(products.sku, like), ilike(products.barcode, like), ilike(products.description, like))!);
+  // Every word somewhere (name, code, barcode, description, size or category), in any order;
+  // a size typed as "50ml" also finds "50 ml". listCatalog puts the closest matches first.
+  for (const word of q ? normSearch(q).replace(/[%_\\]/g, "").split(/\s+/).filter(Boolean).slice(0, 8) : []) {
+    const spaced = word.replace(/^(\d+(?:\.\d+)?)([a-z]+)$/, "$1 $2");
+    const forms = [...new Set([word, spaced])].map((w) => `%${w}%`);
+    where.push(or(...forms.flatMap((like) => [ilike(products.name, like), ilike(products.sku, like), ilike(products.barcode, like), ilike(products.description, like), ilike(products.packSize, like), ilike(products.category, like)]))!);
   }
   return and(...where);
 }
@@ -172,6 +176,8 @@ export async function listCatalog(
   opts: CatalogFilter & { sort?: Sort; limit?: number; inStockFirst?: boolean } = {},
 ) {
   const byPrice = opts.sort === "price-asc" || opts.sort === "price-desc";
+  // A search without a chosen sort: every match is read, the closest first ("50ml" before "1050ml").
+  const byFit = !!opts.q?.trim() && !opts.sort;
   const order = opts.sort === "newest" ? [desc(products.createdAt)] : opts.sort === "name" ? [asc(products.name)] : [asc(products.category), asc(products.name)];
   const rows = await db
     .select(catalogColumns)
@@ -179,8 +185,11 @@ export async function listCatalog(
     .where(catalogWhere(opts))
     .orderBy(...(opts.inStockFirst ? [desc(sql`${products.stock} > 0`)] : []), ...order)
     // Price sorts use each customer's own price, so every match is priced and sorted, then cut.
-    .limit(byPrice ? 20000 : (opts.limit ?? 200));
-  const priced = await withPrices(db, rows, customer);
+    .limit(byPrice || byFit ? 20000 : (opts.limit ?? 200));
+  const fitted = byFit ? matchProducts(rows, opts.q!, rows.length).concat(rows) : rows;
+  // Matched in the database but not by the browser's rules (e.g. a word only in the barcode's middle): kept, last.
+  const picked = byFit ? [...new Map(fitted.map((r) => [r.id, r])).values()].slice(0, opts.limit ?? 200) : rows;
+  const priced = await withPrices(db, picked, customer);
   if (!byPrice) return priced;
   const dir = opts.sort === "price-asc" ? 1 : -1;
   const stocked = (p: (typeof priced)[number]) => (opts.inStockFirst && p.stock > 0 ? 0 : 1);
@@ -432,7 +441,8 @@ export function allowedMethods(c: Customer, stripeOn: boolean): PaymentMethod[] 
   const m: PaymentMethod[] = [];
   if (stripeOn) m.push("card");
   m.push("bank_transfer");
-  if (c.paymentTerms !== "prepay") m.push("invoice");
+  // Customers who must pay first never get invoice terms, whatever their payment terms say.
+  if (c.paymentTerms !== "prepay" && !c.mustPayFirst) m.push("invoice");
   return m;
 }
 
@@ -478,7 +488,8 @@ export async function toPay(db: DB, customer: Customer, totals: { subtotalCents:
 /**
  * Creates the order in one transaction: re-prices the cart, reserves stock with a
  * conditional update (so two customers can't buy the last carton), writes the order and
- * clears the cart. Card orders stay pending until Stripe confirms payment; the others are
+ * clears the cart. Card orders stay pending until Stripe confirms payment, and so do bank
+ * transfers from customers who must pay first (until staff record the money); the others are
  * confirmed straight away and go to the planner.
  */
 export async function placeOrder(db: DB, customer: Customer, userId: string, c: Checkout, s: Settings, stripeOn: boolean) {
@@ -525,7 +536,9 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
         if (!ok.length) throw new UserError(`${l.name} just sold out. Please update your cart.`);
       }
     });
-    const confirmed = method !== "card";
+    // Card orders wait for the card; a customer who must pay first waits for the bank transfer too
+    // (staff record it, and that confirms the order). Nothing left to pay: confirmed now.
+    const confirmed = method !== "card" && !(customer.mustPayFirst && toPayCents > 0);
     const [placed] = await tx
       .insert(salesOrders)
       .values({
@@ -533,6 +546,8 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
         customerId: customer.id,
         userId,
         status: confirmed ? "confirmed" : "pending",
+        // Confirmed now: its tax invoice is issued now too (a pending one gets it when confirmed).
+        ...(confirmed ? { invoiceStatus: "final" as const, invoicedAt: new Date() } : {}),
         paymentStatus: "unpaid",
         paymentMethod: method,
         subtotalCents: totals.subtotalCents,
@@ -645,7 +660,7 @@ export async function markCardPaid(db: DB, salesOrderId: string) {
   const [customer] = await db.select().from(customers).where(eq(customers.id, so.customerId)).limit(1);
   const [updated] = await db
     .update(salesOrders)
-    // Paid up front, so nothing is left to change: the invoice is final straight away.
+    // Confirmed by the payment: its tax invoice is issued now.
     .set({ status: "confirmed", paymentStatus: "paid", paidAt: new Date(), invoiceStatus: "final", invoicedAt: new Date() })
     .where(and(eq(salesOrders.id, so.id), ne(salesOrders.paymentStatus, "paid")))
     .returning();
@@ -655,11 +670,11 @@ export async function markCardPaid(db: DB, salesOrderId: string) {
   return updated ?? so;
 }
 
-/** Confirms a pending order without payment (e.g. staff accept it). */
+/** Confirms a pending order without payment (e.g. staff accept it); its tax invoice is issued now. */
 export async function confirmOrder(db: DB, salesOrderId: string) {
   const [so] = await db
     .update(salesOrders)
-    .set({ status: "confirmed" })
+    .set({ status: "confirmed", invoiceStatus: "final", invoicedAt: new Date() })
     .where(and(eq(salesOrders.id, salesOrderId), eq(salesOrders.status, "pending")))
     .returning();
   if (!so) return;

@@ -2,12 +2,12 @@ import "server-only";
 import { and, desc, eq, gte, ilike, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { shiftDate } from "./dates";
 import type { DB } from "./db";
-import { customers, orders, salesOrders } from "./db/schema";
+import { customers, salesOrders } from "./db/schema";
 import { missedDelivery } from "./staff-orders";
 
 // The Sales Orders list: its views and search, shared by the page and its spreadsheet export.
 
-export const SALES_VIEWS = ["open", "missed", "invoice", "delivered", "email", "unpaid", "overdue", "all", "cancelled"] as const;
+export const SALES_VIEWS = ["open", "missed", "email", "unpaid", "overdue", "all", "cancelled"] as const;
 /** Orders on one page of the list. */
 export const SALES_PAGE = 20;
 
@@ -23,15 +23,7 @@ export function salesFilters(sp: Record<string, string | string[] | undefined>):
 /** Still owing past their due date. */
 export const overdueOrders = (today: string) => and(ne(salesOrders.status, "cancelled"), eq(salesOrders.paymentStatus, "unpaid"), lt(salesOrders.dueDate, today));
 
-/** Delivered, but the invoice is still a proforma. */
-export const deliveredToInvoice = () =>
-  and(
-    eq(salesOrders.status, "confirmed"),
-    eq(salesOrders.invoiceStatus, "proforma"),
-    sql`exists (select 1 from ${orders} d where d.id = ${salesOrders.deliveryOrderId} and d.status = 'delivered')`,
-  );
-
-/** Final, still owing, and not emailed to the customer yet. */
+/** Tax invoices still owing and not emailed to the customer yet. */
 export const finalToEmail = () =>
   and(ne(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "final"), ne(salesOrders.paymentMethod, "card"), eq(salesOrders.paymentStatus, "unpaid"), isNull(salesOrders.invoiceSentAt));
 
@@ -42,15 +34,10 @@ export function salesWhere({ view, q, from, to }: SalesFilters, today: string) {
       ? and(ne(salesOrders.status, "cancelled"), from ? undefined : or(gte(salesOrders.deliveryDate, shiftDate(today, -1)), missedDelivery(today)))
       : view === "missed"
         ? missedDelivery(today)
-        : view === "invoice"
-          ? // Confirmed orders whose invoice is still a proforma, waiting to be finalised.
-            and(eq(salesOrders.status, "confirmed"), eq(salesOrders.invoiceStatus, "proforma"))
-          : view === "unpaid"
-            ? and(ne(salesOrders.status, "cancelled"), eq(salesOrders.paymentStatus, "unpaid"))
-            : view === "delivered"
-              ? deliveredToInvoice()
-              : view === "email"
-                ? finalToEmail()
+        : view === "unpaid"
+          ? and(ne(salesOrders.status, "cancelled"), eq(salesOrders.paymentStatus, "unpaid"))
+          : view === "email"
+            ? finalToEmail()
             : view === "overdue"
               ? overdueOrders(today)
               : view === "cancelled"
@@ -62,11 +49,9 @@ export function salesWhere({ view, q, from, to }: SalesFilters, today: string) {
   );
 }
 
-/** By delivery day for work still to do, newest first otherwise. The number settles ties, so pages don't overlap. */
-export function salesOrder(view: SalesFilters["view"]) {
-  return view === "open" || view === "missed" || view === "invoice" || view === "delivered" || view === "email" || view === "overdue"
-    ? [sql`${salesOrders.deliveryDate} asc`, sql`${salesOrders.createdAt} asc`, sql`${salesOrders.number} asc`]
-    : [desc(salesOrders.createdAt), desc(salesOrders.number)];
+/** Newest orders first in every view; the number settles ties, so pages don't overlap. */
+export function salesOrder() {
+  return [desc(salesOrders.createdAt), desc(salesOrders.number)];
 }
 
 /** Totals over everything the list matches, not just the page shown. */

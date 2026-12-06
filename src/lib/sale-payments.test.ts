@@ -7,7 +7,7 @@ import type { DB } from "./db";
 import { schema } from "./db";
 import { applyCreditToOrder, postCredit } from "./credit";
 import { customers, products, salesOrders, settings, users } from "./db/schema";
-import { accountStatement, finaliseInvoice } from "./invoices";
+import { accountStatement } from "./invoices";
 import { amountDue } from "./money";
 import { openBalance, cancelOrder } from "./shop";
 import { paymentsFor, recordPayment, voidPayment } from "./sale-payments";
@@ -110,7 +110,6 @@ describe("what a part-paid customer owes", () => {
   it("counts only the rest, on the statement and against the credit limit", async () => {
     await customer();
     const so = await place();
-    await finaliseInvoice(db, so.id);
     await pay(so.id, 4000);
     expect(await openBalance(db, cust)).toBe(7000);
     expect(await accountStatement(db, cust, today)).toMatchObject({ owingCents: 7000, invoices: [{ totalCents: 7000 }] });

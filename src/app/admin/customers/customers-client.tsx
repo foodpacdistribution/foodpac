@@ -29,6 +29,8 @@ export type Customer = {
   active: boolean;
   approved: boolean;
   paymentTerms: PaymentTerms;
+  /** Must pay before their order goes ahead (no invoice terms; bank transfers wait for the money). */
+  mustPayFirst?: boolean;
   creditLimitCents: number | null;
   /** Fixed delivery days (ISO weekdays); empty = the shop's next delivery day. */
   deliveryDays: number[];
@@ -479,6 +481,16 @@ export function CustomerForm({
           <input name="creditLimit" inputMode="decimal" defaultValue={customer?.creditLimitCents != null ? (customer.creditLimitCents / 100).toFixed(0) : ""} className={inputCls} />
         </Field>
       </div>
+      <label className="flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+        <input type="hidden" name="mustPayFirstSet" value="1" />
+        <input type="checkbox" name="mustPayFirst" defaultChecked={customer?.mustPayFirst ?? false} className="mt-0.5" />
+        <span>
+          <span className="font-medium text-slate-900">{tr("Must pay before ordering")}</span>
+          <span className="block text-xs text-slate-500">
+            {tr("No “Pay by invoice”, whatever the payment terms. In the shop they pay by card, or by bank transfer: then the order waits as “Pending payment” and goes ahead once you record the payment.")}
+          </span>
+        </span>
+      </label>
       <fieldset>
         <legend className="mb-1 text-xs font-medium text-slate-600">{tr("Fixed delivery days")}</legend>
         <input type="hidden" name="deliveryDaysSet" value="1" />

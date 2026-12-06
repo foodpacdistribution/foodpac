@@ -49,7 +49,7 @@ export default async function PrintInvoicesPage({ searchParams }: { searchParams
             <T vars={{ n: invoices.length }}>{invoices.length === 1 ? "{n} invoice" : "{n} invoices"}</T>
             {proforma > 0 && (
               <span className="font-normal text-amber-700">
-                {" "}· <T vars={{ n: proforma }}>{"{n} still proforma (not a tax invoice)"}</T>
+                {" "}· <T vars={{ n: proforma }}>{"{n} not confirmed yet (no tax invoice)"}</T>
               </span>
             )}
             {cancelled > 0 && (

@@ -359,6 +359,8 @@ export async function checkout(_prev: unknown, form: FormData) {
     }
     // Card orders are confirmed (and emailed) once the payment comes through.
     if (so.status === "confirmed" && !earlier) after(() => orderConfirmed(so.id, { office: true }));
+    // A customer who must pay first, paying by bank transfer: told how to pay; the office is told too.
+    else if (so.status === "pending" && so.paymentMethod === "bank_transfer" && !earlier) after(() => orderConfirmed(so.id, { office: true, awaitingPayment: true }));
     if (session && so.paymentMethod === "card") {
       if (session.status === "complete") return { data: { orderId: so.id, number: so.number, paid: true } };
       if (so.status === "cancelled") throw new UserError("This order timed out and was cancelled. Please order again.");
