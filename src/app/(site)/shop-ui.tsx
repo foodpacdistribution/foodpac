@@ -10,7 +10,7 @@ import { FavouriteButton } from "./favourite-button";
 import { categoryInfo } from "./content";
 import { PhotoMotion } from "./page-motion";
 import { ProductLink } from "./product-link";
-import { T } from "@/components/i18n";
+import { Pack, T } from "@/components/i18n";
 
 /** How wide a product card's photo shows: two across on phones, and the shop's column never gets wider than this. */
 export const CARD_SIZES = "(min-width: 1280px) 280px, (min-width: 1024px) 480px, 50vw";
@@ -146,7 +146,7 @@ export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; sig
           {p.name}
         </ProductLink>
         <p className="mt-1 line-clamp-1 text-xs text-leaf-900/55">
-          {p.packSize}
+          {p.packSize && <Pack>{p.packSize}</Pack>}
           {p.minQty > 1 && (
             <>
               {p.packSize && " · "}

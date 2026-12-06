@@ -1,5 +1,5 @@
 import { Download, Heart } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
@@ -7,7 +7,7 @@ import { canSeePrices, listFavourites } from "@/lib/shop";
 import { T } from "@/components/i18n";
 import { MyList } from "./my-list";
 
-export const metadata: Metadata = { title: "My list" };
+export const generateMetadata = translatedTitle("My list");
 
 export default async function MyListPage() {
   const viewer = await getCurrentCustomer();

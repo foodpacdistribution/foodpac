@@ -1,5 +1,4 @@
 import { and, desc, eq, ne } from "drizzle-orm";
-import type { Metadata } from "next";
 import Link from "@/components/link";
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { prettyDate } from "@/lib/dates";
@@ -13,11 +12,11 @@ import { CreditHistory } from "@/components/credit-history";
 import { creditAccount, creditHistory } from "@/lib/credit";
 import { money } from "@/lib/purchasing/labels";
 import { T, Tx } from "@/components/i18n";
-import { dateFormat } from "@/lib/i18n/server";
+import { dateFormat, translatedTitle } from "@/lib/i18n/server";
 import { invoiceNo } from "@/lib/doc-numbers";
 import { invoiceDay } from "@/lib/invoices";
 
-export const metadata: Metadata = { title: "Invoices" };
+export const generateMetadata = translatedTitle("Invoices");
 
 export default async function InvoicesPage() {
   const viewer = await getCurrentCustomer();

@@ -1,5 +1,5 @@
 import { ArrowLeft, Camera, CheckCircle2, Clock, MapPin, PenLine, ShieldCheck, Truck } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { cx } from "@/components/ui";
@@ -18,7 +18,7 @@ import { formatClock, formatMinutesClock } from "@/lib/time";
 import { StageBadge, StageSteps } from "../../stage";
 import { T, Tx } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Order tracking" };
+export const generateMetadata = translatedTitle("Order tracking");
 
 export default async function PortalOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireShopper();

@@ -1,5 +1,5 @@
 import { Receipt } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { requireShopper } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
@@ -7,7 +7,7 @@ import { listSalesOrders } from "./data";
 import { SalesOrderList } from "./list";
 import { T } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "My orders" };
+export const generateMetadata = translatedTitle("My orders");
 
 export default async function OrdersPage() {
   const user = await requireShopper();

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, use, useCallback, useMemo } from "react";
-import { type Dictionary, type Locale, loadZh, translate } from "@/lib/i18n";
+import { type Dictionary, type Locale, loadZh, translate, translatePack } from "@/lib/i18n";
 
 const LocaleContext = createContext<{ locale: Locale; dict: Dictionary | null }>({ locale: "en", dict: null });
 
@@ -26,6 +26,17 @@ export function useT() {
 /** `<T>Save</T>`: translated text that works inside server and client components alike. */
 export function T({ children, vars }: { children: string; vars?: Record<string, string | number> }) {
   return translate(use(LocaleContext).dict, children, vars);
+}
+
+/** `const pack = usePack(); pack(p.packSize)`: a product's pack size in the visitor's language. */
+export function usePack() {
+  const { dict } = use(LocaleContext);
+  return useCallback((text: string) => translatePack(dict, text), [dict]);
+}
+
+/** `<Pack>{p.packSize}</Pack>`: a pack size in server and client components alike. */
+export function Pack({ children }: { children: string }) {
+  return translatePack(use(LocaleContext).dict, children);
 }
 
 /** Translates its content when it's plain text (a label from a list, a formatted date…), else shows it as is. */

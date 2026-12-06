@@ -1,5 +1,5 @@
 import { Gift, ShoppingCart, TriangleAlert, Truck } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth/dal";
@@ -17,9 +17,9 @@ import { PageBar } from "../page-bar";
 import { ProductCard, ProductImage } from "../shop-ui";
 import { CartLineRow, CartQty } from "./cart-line";
 import { RollingAmount } from "../cart-badge";
-import { T, Tx } from "@/components/i18n";
+import { Pack, T, Tx } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Cart" };
+export const generateMetadata = translatedTitle("Cart");
 
 export default async function CartPage() {
   const viewer = await getCurrentCustomer();
@@ -90,7 +90,7 @@ export default async function CartPage() {
                     {l.name}
                   </Link>
                   <p className="mt-0.5 text-xs text-leaf-900/55">
-                    {[l.sku, l.packSize].filter(Boolean).join(" · ")} · {aud(l.priceCents)} / <T>{l.unit}</T>
+                    {l.sku}{l.packSize && <> · <Pack>{l.packSize}</Pack></>} · {aud(l.priceCents)} / <T>{l.unit}</T>
                   </p>
                   {l.byCarton && l.per && (
                     <p className="mt-0.5 text-xs text-leaf-900/70">

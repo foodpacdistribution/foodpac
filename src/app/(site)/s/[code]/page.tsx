@@ -1,10 +1,9 @@
-import type { Metadata } from "next";
 import { getDb } from "@/lib/db";
-import { getT } from "@/lib/i18n/server";
+import { getT, translatedTitle } from "@/lib/i18n/server";
 import { optOutByCode } from "@/lib/sms-campaigns";
 import { OptOutButton } from "./opt-out-button";
 
-export const metadata: Metadata = { title: "Text messages", robots: { index: false } };
+export const generateMetadata = translatedTitle("Text messages", { robots: { index: false } });
 
 /** Where the opt-out link in a text lands. Stopping takes a tap, since phones open links on their own to preview them. */
 export default async function OptOutPage({ params }: { params: Promise<{ code: string }> }) {

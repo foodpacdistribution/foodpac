@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { ChevronRight, Clock, PackageSearch } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "@/components/link";
 import { requireShopper } from "@/lib/auth/dal";
 import { linkOrdersToCustomer } from "@/lib/customers";
@@ -12,9 +11,9 @@ import { listPortalOrders } from "@/lib/portal";
 import { formatClock, todayIn } from "@/lib/time";
 import { StageBadge, StageSteps } from "../stage";
 import { T, Tx } from "@/components/i18n";
-import { dateFormat } from "@/lib/i18n/server";
+import { dateFormat, translatedTitle } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Deliveries" };
+export const generateMetadata = translatedTitle("Deliveries");
 
 export default async function PortalDeliveries() {
   const user = await requireShopper();

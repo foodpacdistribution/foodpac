@@ -1,6 +1,6 @@
 import { ChevronRight, ShoppingCart, Store } from "lucide-react";
 import { inArray, sql } from "drizzle-orm";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
 import { chooseShop, logout } from "@/app/actions/auth";
 import { Logo } from "@/components/brand";
@@ -13,7 +13,7 @@ import { getDb } from "@/lib/db";
 import { cartItems, customers } from "@/lib/db/schema";
 import { ShopButton } from "./shop-button";
 
-export const metadata: Metadata = { title: "Choose a shop", robots: { index: false } };
+export const generateMetadata = translatedTitle("Choose a shop", { robots: { index: false } });
 
 /** An owner of several shops says which one they're ordering for: after signing in with their email, and whenever they switch. */
 export default async function ChooseShopPage({ searchParams }: { searchParams: Promise<{ next?: string; shop?: string }> }) {

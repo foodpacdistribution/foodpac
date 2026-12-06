@@ -62,5 +62,25 @@ export function translate(dict: Dictionary | null, text: string, vars?: Record<s
   return out;
 }
 
+// Short forms typed into pack sizes, as the word the dictionary knows.
+const PACK_WORDS: Record<string, string> = { pkt: "packet", pkts: "packet", pc: "each", pcs: "each", piece: "each", pieces: "each" };
+
+/**
+ * A product's pack size ("12 packets / carton", "4 bottles/ctn", "6 per carton") in the visitor's
+ * language: "12 包/箱". Pack sizes are typed by hand, so anything else stays exactly as typed
+ * (it never goes through translate(), whose date pass would read "100m" as minutes).
+ */
+export function translatePack(dict: Dictionary | null, text: string): string {
+  if (!dict) return text;
+  const t = text.trim();
+  const per = /^(\d+(?:\.\d+)?) ?per ?(?:carton|ctn)$/i.exec(t);
+  if (per) return `每箱 ${per[1]}`;
+  const m = /^(\d+(?:\.\d+)?) ?([a-z]+) ?\/ ?(?:cartons?|ctns?)$/i.exec(t);
+  if (!m) return text;
+  const word = m[2].toLowerCase();
+  const unit = dict.ZH[PACK_WORDS[word] ?? word] ?? dict.ZH[word.replace(/e?s$/, "")] ?? dict.ZH[word.replace(/s$/, "")];
+  return unit ? `${m[1]} ${unit}/箱` : text;
+}
+
 /** BCP 47 tag for dates and numbers. */
 export const intlLocale = (l: Locale) => (l === "zh" ? "zh-CN" : "en-AU");

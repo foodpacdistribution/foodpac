@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { Logo } from "@/components/brand";
 import { T } from "@/components/i18n";
 
 // One clear title (the default 404 page added a second <title> after the home page's), and a way
 // back into the shop. Next.js marks 404 responses noindex by itself.
-export const metadata: Metadata = { title: "Page not found" };
+export const generateMetadata = translatedTitle("Page not found");
 
 export default function NotFound() {
   return (

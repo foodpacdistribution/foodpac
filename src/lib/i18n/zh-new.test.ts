@@ -104,3 +104,20 @@ describe("batch download in Chinese", () => {
     expect(translate(zh, "Partly delivered")).toBe("部分配送");
   });
 });
+
+describe("pack sizes in Chinese", () => {
+  it("translates the usual carton wording and leaves anything else as typed", async () => {
+    const { translatePack } = await import(".");
+    expect(translatePack(zh, "12 packets / carton")).toBe("12 包/箱");
+    expect(translatePack(zh, "6 sleeves / carton")).toBe("6 条/箱");
+    expect(translatePack(zh, "4 bottles / carton")).toBe("4 瓶/箱");
+    expect(translatePack(zh, "10pkt/ctn")).toBe("10 包/箱");
+    expect(translatePack(zh, "20sleeves/ctn")).toBe("20 条/箱");
+    expect(translatePack(zh, "6 rolls/ carton")).toBe("6 卷/箱");
+    expect(translatePack(zh, "500 pcs / carton")).toBe("500 个/箱");
+    expect(translatePack(zh, "8 per carton")).toBe("每箱 8");
+    expect(translatePack(zh, "1roll*10 packets / carton")).toBe("1roll*10 packets / carton");
+    expect(translatePack(zh, "30cm x 100m")).toBe("30cm x 100m");
+    expect(translatePack(null, "12 packets / carton")).toBe("12 packets / carton");
+  });
+});

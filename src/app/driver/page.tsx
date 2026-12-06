@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { deliveryEvents, deliveryProofs, orders, plans, products, routes, routeStops, salesOrderItems, salesOrders } from "@/lib/db/schema";
@@ -12,7 +12,7 @@ import { depotFor, getDepots, getPlanView, getSettings } from "@/lib/planning";
 import { nowSecondsIn, todayIn } from "@/lib/time";
 import { DriverClient, type StopItem } from "./driver-client";
 
-export const metadata: Metadata = { title: "My deliveries" };
+export const generateMetadata = translatedTitle("My deliveries");
 
 export default async function DriverPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const user = await requireUser(["driver"]);

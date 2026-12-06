@@ -16,8 +16,8 @@ import { BarCart } from "../../cart-count";
 import { FavouriteButton } from "../../favourite-button";
 import { CartonPriceLine, Price, PRODUCT_PHOTO, ProductCard, ProductImage, SHELF, StockLabel } from "../../shop-ui";
 import { cx } from "@/components/ui";
-import { T, Tx } from "@/components/i18n";
-import { getT, languageAlternates, pageUrl } from "@/lib/i18n/server";
+import { Pack, T, Tx } from "@/components/i18n";
+import { getPack, getT, languageAlternates, pageUrl } from "@/lib/i18n/server";
 import { getShopper } from "../../shopper";
 import { shareCard } from "../../share-card";
 
@@ -25,8 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ sku: stri
   const { sku } = await params;
   const p = await getProductBySku(await getDb(), null, decodeURIComponent(sku));
   if (!p) return { title: "Product" };
-  const tr = await getT();
-  const pack = p.packSize.trim();
+  const [tr, packT] = await Promise.all([getT(), getPack()]);
+  const pack = packT(p.packSize.trim());
   // Many imported products have no pack size: leave it out rather than show "()" or "· ·".
   const description =
     p.description?.trim() ||
@@ -181,7 +181,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
 
           {/* The facts, label over value, only those that are known. */}
           <dl className="stagger mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-leaf-950/10 pt-6 text-sm sm:mt-10 sm:grid-cols-3" style={{ "--i": 2 } as React.CSSProperties}>
-            {p.packSize && <Spec label={<T>{"Pack size"}</T>} value={p.packSize} />}
+            {p.packSize && <Spec label={<T>{"Pack size"}</T>} value={<Pack>{p.packSize}</Pack>} />}
             <Spec label={<T>{"Sold by"}</T>} value={<T>{p.unit}</T>} />
             {p.minQty > 1 && <Spec label={<T>{"Minimum order"}</T>} value={`${p.minQty}`} />}
             <Spec label={<T>{"GST"}</T>} value={p.gst ? "10%" : <T>{"GST free"}</T>} />

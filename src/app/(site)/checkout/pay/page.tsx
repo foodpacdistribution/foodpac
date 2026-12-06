@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { ArrowLeft, Clock, LockKeyhole } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
 import Link from "@/components/link";
 import { T, Tx } from "@/components/i18n";
@@ -13,7 +13,7 @@ import { stripeEmbedded } from "@/lib/stripe";
 import { ProductImage } from "../../shop-ui";
 import { EmbeddedPayment } from "./embedded-payment";
 
-export const metadata: Metadata = { title: "Payment", robots: { index: false } };
+export const generateMetadata = translatedTitle("Payment", { robots: { index: false } });
 
 /** Paying a card order by card, on our own page (Stripe's embedded Checkout), with the order beside it. */
 export default async function PayPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {

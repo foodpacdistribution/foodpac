@@ -1,13 +1,13 @@
 import { asc, eq } from "drizzle-orm";
 import { MapPin } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { customerAddresses } from "@/lib/db/schema";
 import { DeleteAddress } from "./delete-address";
 import { T } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Addresses" };
+export const generateMetadata = translatedTitle("Addresses");
 
 export default async function AddressesPage() {
   const viewer = await getCurrentCustomer();

@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth/dal";
@@ -14,7 +14,7 @@ import { T, Tx } from "@/components/i18n";
 import { reportError } from "@/lib/report-error";
 import { stripeEmbedded } from "@/lib/stripe";
 
-export const metadata: Metadata = { title: "Order placed" };
+export const generateMetadata = translatedTitle("Order placed");
 
 export default async function DonePage({ searchParams }: { searchParams: Promise<{ order?: string; session_id?: string; cancelled?: string }> }) {
   const sp = await searchParams;

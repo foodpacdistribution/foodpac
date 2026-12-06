@@ -1,6 +1,5 @@
 import { desc, eq } from "drizzle-orm";
 import { RotateCcw, ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { requireShopper } from "@/lib/auth/dal";
@@ -19,11 +18,11 @@ import { returnOptions } from "@/lib/return-requests";
 import { toCents } from "@/lib/purchasing/labels";
 import { OrderActions } from "./order-actions";
 import { ReturnForm } from "./return-form";
-import { T, Tx } from "@/components/i18n";
+import { Pack, T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
-import { dateFormat, getT } from "@/lib/i18n/server";
+import { dateFormat, getT, translatedTitle } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Order" };
+export const generateMetadata = translatedTitle("Order");
 
 /** Where a return stands, in the customer's words. */
 const PORTAL_RETURN = { asked: "Waiting for our answer", requested: "Approved: send it back", received: "Goods checked in", completed: "Paid back", cancelled: "Not accepted" } as const;
@@ -113,7 +112,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
                     <td className="px-4 py-3">
                       <p className="font-medium">{it.name}</p>
                       <p className="text-xs text-leaf-900/50">
-                        {[it.sku, it.packSize].filter(Boolean).join(" · ")}
+                        {it.sku}{it.sku && it.packSize && " · "}{it.packSize && <Pack>{it.packSize}</Pack>}
                       </p>
                     </td>
                     <td className="px-2 py-3 text-right tabular-nums">

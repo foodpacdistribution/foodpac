@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { canSeePrices, listCatalog, usualItems } from "@/lib/shop";
@@ -6,7 +6,7 @@ import { OrderSheet } from "./order-sheet";
 import { QuickOrderForm } from "./quick-order-form";
 import { T } from "@/components/i18n";
 
-export const metadata: Metadata = { title: "Quick order" };
+export const generateMetadata = translatedTitle("Quick order");
 
 export default async function QuickOrderPage() {
   const viewer = await getCurrentCustomer();

@@ -1,5 +1,5 @@
 import { ArrowLeft, Building2, ShieldCheck, Truck } from "lucide-react";
-import type { Metadata } from "next";
+import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/brand";
@@ -9,7 +9,7 @@ import { LoginBody, LoginBodyFromUrl } from "./login-body";
 import { T, Tx } from "@/components/i18n";
 
 // A sign-in form has nothing to show in search results.
-export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: true } };
+export const generateMetadata = translatedTitle("Sign in", { robots: { index: false, follow: true } });
 
 // Static: nothing here depends on the request, so the page is served straight from the edge.
 export default function LoginPage() {

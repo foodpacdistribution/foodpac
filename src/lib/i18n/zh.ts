@@ -1,6 +1,12 @@
 // English → 中文 for the language switch. Keys are the exact English text shown in the app.
 // Missing keys simply show in English. Generated from the translation sheets; edit freely.
 export const ZH: Record<string, string> = {
+  "Page not found": "页面不存在",
+  "Order tracking": "订单跟踪",
+  "Order placed": "下单成功",
+  "My profile": "我的资料",
+  "Email reminders": "邮件提醒",
+  "Reset your password": "重置密码",
   "Not shipped": "待发货",
   "Mark shipped": "标记已发货",
   "Mark delivered": "标记已送达",
