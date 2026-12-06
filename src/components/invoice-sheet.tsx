@@ -4,7 +4,7 @@ import { prettyDate } from "@/lib/dates";
 import type { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { invoiceFigures } from "@/lib/invoice-figures";
 import type { Shipping } from "@/lib/delivery-state";
-import { aud, DELIVERY_STATE, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
+import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { asSold } from "@/lib/stock-units";
 import { Logo } from "./brand";
 import { T } from "./i18n";
@@ -89,9 +89,8 @@ export function InvoicePaper({
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
     ["Delivery method", "Delivery"],
   ];
-  // Only a tax invoice says how far its goods have got.
+  // Only a tax invoice lists what's still to send (no delivery line in the facts: the office asked for none).
   const ship = !proforma && !cancelled ? shipping : null;
-  if (ship) facts.splice(3, 0, ["Delivery", <span key="d" className={ship.state === "delivered" ? "" : "font-semibold"}>{DELIVERY_STATE[ship.state].label}</span>]);
   const label = "text-[10.5px] font-semibold tracking-wide text-neutral-500 uppercase";
   const th = "py-2 px-1.5 text-[10.5px] font-semibold tracking-wide text-neutral-600 uppercase";
 
