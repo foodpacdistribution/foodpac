@@ -97,4 +97,10 @@ describe("batch download in Chinese", () => {
     expect(translate(zh, "Batch download ({n} PDFs)", { n: 27 })).toBe("批量下载（27 个 PDF）");
     expect(translate(zh, "Tick the invoices to download first.")).toBe("请先勾选要下载的发票。");
   });
+  it("translates the SO / INV, invoice date and split messages", () => {
+    expect(translate(zh, "Invoice INV-10034 emailed to a@b.test")).toBe("发票 INV-10034 已发送至 a@b.test");
+    expect(translate(zh, "Invoice date set to 5 Dec 2026")).toBe("发票日期已改为 2026年12月5日");
+    expect(translate(zh, "Split off to back order SO-10057 with $14.00 of what was paid. It's invoiced when it's sent.")).toBe("已拆到欠货单 SO-10057，已付款中的 $14.00 随货转过去。发货时再开发票。");
+    expect(translate(zh, "Partly delivered")).toBe("部分配送");
+  });
 });

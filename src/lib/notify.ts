@@ -6,10 +6,12 @@ import { prettyDate } from "./dates";
 import { asSold } from "./stock-units";
 import { esc, itemTable, layout, mailto, note, officeEmail, rows, sendEmail, sendEmailBatch, sendEmailResult, statementTable } from "./email";
 import { loginOf, shopsOf } from "./customer-account";
-import { accountStatement } from "./invoices";
+import { accountStatement, dayAt, invoiceDay } from "./invoices";
+import { invoiceNo } from "./doc-numbers";
 import { invoicePdf } from "./invoice-pdf";
 import { reportError } from "./report-error";
-import { amountDue, aud, PAYMENT_METHOD_LABEL } from "./money";
+import { amountDue, aud, DELIVERY_STATE, PAYMENT_METHOD_LABEL } from "./money";
+import { shippingOf } from "./delivery-state";
 import { getSettings } from "./planning";
 import { SITE, siteInfo } from "@/app/(site)/site-info";
 import { emailSiteUrl } from "./site-url";
@@ -336,7 +338,7 @@ export async function overdueReminder(db: DB, customerId: string, today: string)
   ]);
   if (!c) return { sent: false, reason: "Customer not found." };
   if (!to) return { sent: false, reason: "no email address" };
-  const st = await accountStatement(db, customerId, today);
+  const st = await accountStatement(db, customerId, today, s.timezone);
   if (!st.overdueCents) return { sent: false, reason: "nothing overdue" };
   const site = siteInfo(s);
   const replyTo = site.email || officeEmail();
@@ -345,7 +347,7 @@ export async function overdueReminder(db: DB, customerId: string, today: string)
   const overdue = st.invoices.filter((r) => r.overdue);
   const refs = overdue.map((r) => r.number).join(", ");
   const table = statementTable(
-    st.invoices.map((r) => ({ number: esc(r.number), issued: esc(r.invoicedAt ? day(r.invoicedAt) : "—"), due: esc(due(r.dueDate)), amount: aud(r.totalCents), overdue: r.overdue, current: false })),
+    st.invoices.map((r) => ({ number: esc(r.number), issued: esc(day(dayAt(r.issued))), due: esc(due(r.dueDate)), amount: aud(r.totalCents), overdue: r.overdue, current: false })),
     aud(st.owingCents),
   );
   const bank = s.bankDetails ? note(`<strong>How to pay</strong><br>${esc(s.bankDetails).replace(/\n/g, "<br>")}<br>Please use the invoice number${overdue.length > 1 ? "s" : ""} (<strong>${esc(refs)}</strong>) as the reference.`) : "";
@@ -496,7 +498,13 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
   ]);
   if (!to) return { sent: false, reason: "This customer has no email address. Add an accounts email on their customer page." };
   const today = todayIn(s.timezone);
-  const statement = await accountStatement(db, so.customerId, today);
+  const statement = await accountStatement(db, so.customerId, today, s.timezone);
+  // Goods split off onto back orders: still to come, not charged on this invoice.
+  const shipping = await shippingOf(db, so);
+  const stillText = shipping.still.map((b) => `${b.id === so.id ? "Waiting for stock" : `Back order ${b.number}`}: ${b.items.map((i) => `${i.name} × ${i.qty} ${i.unit}`).join(", ")}`);
+  // The tax invoice's own number and date (INV-…, the order day unless staff changed it).
+  const inv = invoiceNo(so.number);
+  const issuedOn = dayAt(invoiceDay(so, s.timezone));
   const day = (d: Date) => new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, day: "numeric", month: "short", year: "numeric" }).format(d);
   const due = (d: string | null) => (d ? prettyDate(d, { day: "numeric", month: "short", year: "numeric" }) : "On receipt");
   const base = emailSiteUrl();
@@ -507,8 +515,8 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
   const replyTo = site.email || officeEmail();
 
   const summary = rows([
-    ["Invoice", `<strong>${esc(so.number)}</strong>`],
-    ["Issued", esc(day(so.invoicedAt))],
+    ["Invoice", `<strong>${esc(inv)}</strong>`],
+    ["Issued", esc(day(issuedOn))],
     ...(paid ? ([["Status", "Paid, thank you"]] as [string, string][]) : ([["Due", esc(due(so.dueDate))]] as [string, string][])),
     ["Deliver to", esc(so.address)],
   ]);
@@ -531,7 +539,7 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
 ${statementTable(
   statement.invoices.map((r) => ({
     number: esc(r.number),
-    issued: esc(r.invoicedAt ? day(r.invoicedAt) : "—"),
+    issued: esc(day(dayAt(r.issued))),
     due: esc(due(r.dueDate)),
     amount: aud(r.totalCents),
     overdue: r.overdue,
@@ -540,20 +548,24 @@ ${statementTable(
   aud(statement.owingCents),
 )}`
     : `<p style="margin:24px 0 0;font-size:14px">Your account is all paid up. Thank you.</p>`;
+  const still = stillText.length
+    ? note(`<strong>Still to send</strong> (${esc(DELIVERY_STATE[shipping.state].label.toLowerCase())})<br>${stillText.map(esc).join("<br>")}<br>These come separately, with their own invoice, once they're in stock.`)
+    : "";
   const bank =
     !paid && so.paymentMethod !== "card" && s.bankDetails
-      ? note(`<strong>How to pay</strong><br>${esc(s.bankDetails).replace(/\n/g, "<br>")}<br>Please use <strong>${esc(so.number)}</strong> as the reference.`)
+      ? note(`<strong>How to pay</strong><br>${esc(s.bankDetails).replace(/\n/g, "<br>")}<br>Please use <strong>${esc(inv)}</strong> as the reference.`)
       : "";
 
   const text = [
-    `Tax invoice ${so.number} from ${site.legalName}${site.abn ? ` (ABN ${site.abn})` : ""}`,
-    `Issued ${day(so.invoicedAt)}${paid ? " · Paid" : ` · Due ${due(so.dueDate)}`}`,
+    `Tax invoice ${inv} from ${site.legalName}${site.abn ? ` (ABN ${site.abn})` : ""}`,
+    `Issued ${day(issuedOn)}${paid ? " · Paid" : ` · Due ${due(so.dueDate)}`}`,
     "",
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`),
     ...(so.deliveryFeeCents ? [`Delivery ${aud(so.deliveryFeeCents)}`] : []),
     `GST ${aud(so.gstCents)}`,
     `Total ${aud(so.totalCents)} incl. GST`,
     ...(!paid && (so.creditAppliedCents || so.paidCents) ? [`Amount due ${aud(amountDue(so))}`] : []),
+    ...(stillText.length ? ["", "Still to send (comes separately, with its own invoice):", ...stillText] : []),
     "",
     ...(statement.invoices.length
       ? [
@@ -562,7 +574,7 @@ ${statementTable(
           `Total owing ${aud(statement.owingCents)}`,
         ]
       : ["Your account is all paid up. Thank you."]),
-    ...(!paid && s.bankDetails && so.paymentMethod !== "card" ? ["", "How to pay:", s.bankDetails, `Reference: ${so.number}`] : []),
+    ...(!paid && s.bankDetails && so.paymentMethod !== "card" ? ["", "How to pay:", s.bankDetails, `Reference: ${inv}`] : []),
     "",
     `View or print the invoice: ${link}`,
   ].join("\n");
@@ -570,22 +582,22 @@ ${statementTable(
   // The email says everything the PDF does, so it still goes (without the file) if the PDF can't be made.
   let pdf: Buffer | null = null;
   try {
-    const issued = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "long" }).format(so.invoicedAt);
-    pdf = await invoicePdf({ so, customer: buyer, items, issued, bankDetails: s.bankDetails, site });
+    const issued = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "long" }).format(issuedOn);
+    pdf = await invoicePdf({ so, customer: buyer, items, issued, bankDetails: s.bankDetails, site, shipping });
   } catch (err) {
     console.error("[email] couldn't make the invoice PDF:", err);
-    await reportError(err, { area: "Invoice PDF", detail: `Invoice ${so.number} was emailed without its PDF.` });
+    await reportError(err, { area: "Invoice PDF", detail: `Invoice ${inv} was emailed without its PDF.` });
   }
 
   const result = await sendEmailResult({
     to,
-    ...(pdf ? { attachments: [{ filename: `Invoice ${so.number.replace(/[^\w.-]+/g, "-")}.pdf`, content: pdf }] } : {}),
-    subject: `Tax invoice ${so.number} · ${aud(so.totalCents)}${paid ? " · paid" : ` · due ${due(so.dueDate)}`}${await shopTag(db, so.customerId)}`,
+    ...(pdf ? { attachments: [{ filename: `Invoice ${inv.replace(/[^\w.-]+/g, "-")}.pdf`, content: pdf }] } : {}),
+    subject: `Tax invoice ${inv} · ${aud(so.totalCents)}${paid ? " · paid" : ` · due ${due(so.dueDate)}`}${await shopTag(db, so.customerId)}`,
     html: layout({
       site,
-      preview: `${so.number} · ${aud(so.totalCents)}${statement.owingCents ? ` · ${aud(statement.owingCents)} owing on your account` : ""}`,
-      heading: `Tax invoice ${so.number}`,
-      body: `<p style="margin:0">Hi ${esc(customer)}, here is your invoice${pdf ? " (attached as a PDF)" : ""}${statement.invoices.length > 1 ? " and a statement of your account" : ""}.</p>${summary}${lines}${statementHtml}${bank}`,
+      preview: `${inv} · ${aud(so.totalCents)}${statement.owingCents ? ` · ${aud(statement.owingCents)} owing on your account` : ""}`,
+      heading: `Tax invoice ${inv}`,
+      body: `<p style="margin:0">Hi ${esc(customer)}, here is your invoice${pdf ? " (attached as a PDF)" : ""}${statement.invoices.length > 1 ? " and a statement of your account" : ""}.</p>${summary}${lines}${still}${statementHtml}${bank}`,
       button: { label: "View or print the invoice", url: link },
       footer: "Questions about this invoice? Reply to this email.",
     }),

@@ -6,8 +6,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { deliverBackOrder, splitBackOrder, splitBlocker, splitWaiting } from "./back-orders";
 import type { DB } from "./db";
 import { schema } from "./db";
-import { customers, orders, products, salesOrderItems, salesOrders, settings, users } from "./db/schema";
+import { customers, inventoryMovements, orders, products, salesOrderItems, salesOrders, salesPayments, settings, users } from "./db/schema";
 import { recordPayment } from "./sale-payments";
+import { shippingFor, shippingOf } from "./delivery-state";
 import { createStaffOrder, type StaffLine } from "./staff-orders";
 import { fillWaiting } from "./stock-allocation";
 
@@ -160,21 +161,75 @@ describe("splitting off a back order", () => {
   });
 
   it("says why when there's nothing to split", async () => {
-    expect(splitBlocker({ status: "confirmed", paymentMethod: "invoice" }, [{ qty: 3, backorderQty: 0 }])).toMatch(/Nothing on this order is waiting/);
-    expect(splitBlocker({ status: "confirmed", paymentMethod: "invoice" }, [{ qty: 3, backorderQty: 3 }])).toMatch(/still waiting for stock/);
-    expect(splitBlocker({ status: "pending", paymentMethod: "invoice" }, [{ qty: 3, backorderQty: 1 }])).toMatch(/confirmed/);
-    expect(splitBlocker({ status: "confirmed", paymentMethod: "card" }, [{ qty: 3, backorderQty: 1 }])).toMatch(/Card/);
-    expect(splitBlocker({ status: "confirmed", paymentMethod: "invoice" }, [{ qty: 3, backorderQty: 1 }])).toBeNull();
+    const line = (qty: number, backorderQty: number) => [{ id: "a", qty, backorderQty }];
+    expect(splitBlocker({ status: "confirmed" }, line(3, 0))).toMatch(/Nothing on this order is waiting/);
+    expect(splitBlocker({ status: "confirmed" }, line(3, 3))).toMatch(/still waiting for stock/);
+    expect(splitBlocker({ status: "pending" }, line(3, 1))).toMatch(/confirmed/);
+    expect(splitBlocker({ status: "confirmed" }, line(3, 1))).toBeNull();
+    // By hand: something ticked, and not all of it.
+    expect(splitBlocker({ status: "confirmed" }, line(3, 0), [])).toMatch(/Tick/);
+    expect(splitBlocker({ status: "confirmed" }, line(3, 0), [{ itemId: "a", qty: 3 }])).toMatch(/everything/);
+    expect(splitBlocker({ status: "confirmed" }, line(3, 0), [{ itemId: "a", qty: 2 }])).toBeNull();
     const so = await order((await customer()).id, [{ productId: await product("C1", 5), qty: 2, unitPriceCents: 500 }]);
     await expect(splitBackOrder(db, so.id, userId)).rejects.toThrow(/Nothing on this order is waiting/);
   });
 
-  it("won't leave an order with more paid on it than it costs", async () => {
+  it("moves money received beyond what's left onto the back order", async () => {
     const p = await product("D1", 1);
     const so = await order((await customer()).id, [{ productId: p, qty: 3, unitPriceCents: 1000 }], 0, "bank_transfer");
-    await recordPayment(db, so.id, { amountCents: 2500, method: "bank_transfer", paidOn: today }, today, userId);
-    await expect(splitBackOrder(db, so.id, userId)).rejects.toThrow(/already been received/);
-    expect(await lines(so.id)).toEqual([{ sku: "D1", qty: 3, waiting: 2, lineCents: 3000 }]);
+    // $33.00 due; $25.00 received in two payments.
+    await recordPayment(db, so.id, { amountCents: 1000, method: "bank_transfer", paidOn: "2026-12-01" }, today, userId);
+    await recordPayment(db, so.id, { amountCents: 1500, method: "bank_transfer", paidOn: today, reference: "r2" }, today, userId);
+    const back = await splitBackOrder(db, so.id, userId);
+    // What's left is $11.00, now paid; the other $14.00 goes with the goods ($22.00 back order).
+    expect(await get(so.id)).toMatchObject({ totalCents: 1100, paidCents: 1100, paymentStatus: "paid" });
+    expect(await get(back.id)).toMatchObject({ totalCents: 2200, paidCents: 1400, paymentStatus: "unpaid" });
+    const pays = await db.select().from(salesPayments).orderBy(asc(salesPayments.createdAt));
+    const sums = (id: string) => pays.filter((x) => x.salesOrderId === id && !x.voidedAt).reduce((t, x) => t + x.amountCents, 0);
+    expect([sums(so.id), sums(back.id)]).toEqual([1100, 1400]);
+    // The newest payment moved first: part of it stays, the rest is a copy on the back order.
+    expect(pays.find((x) => x.salesOrderId === back.id)).toMatchObject({ reference: "r2", paidOn: today, notes: expect.stringMatching(/Part of a payment for SO-/) });
+  });
+
+  it("splits ticked goods off by hand, paid or not, writing off what wasn't on the shelf", async () => {
+    const p = await product("T1", 5);
+    const q = await product("T2", 5);
+    const so = await order((await customer()).id, [
+      { productId: p, qty: 3, unitPriceCents: 1000 },
+      { productId: q, qty: 2, unitPriceCents: 500 },
+    ], 0, "bank_transfer");
+    await recordPayment(db, so.id, { method: "bank_transfer", paidOn: today }, today, userId);
+    expect((await get(so.id)).paymentStatus).toBe("paid");
+    const stock = async () => (await db.select({ stock: products.stock }).from(products).where(eq(products.id, p)))[0].stock;
+    expect(await stock()).toBe(2);
+    const back = await splitBackOrder(db, so.id, userId, [{ itemId: (await db.select().from(salesOrderItems).where(eq(salesOrderItems.productId, p)))[0].id, qty: 2 }]);
+    expect(await lines(so.id)).toEqual([
+      { sku: "T1", qty: 1, waiting: 0, lineCents: 1000 },
+      { sku: "T2", qty: 2, waiting: 0, lineCents: 1000 },
+    ]);
+    // The two that weren't there wait for new stock on the back order, already paid for.
+    expect(await lines(back.id)).toEqual([{ sku: "T1", qty: 2, waiting: 2, lineCents: 2000 }]);
+    expect(await get(so.id)).toMatchObject({ totalCents: 2200, paidCents: 2200, paymentStatus: "paid" });
+    expect(await get(back.id)).toMatchObject({ status: "back_order", totalCents: 2200, paidCents: 2200, paymentStatus: "paid" });
+    // Stock doesn't change (they were never on the shelf), and the history says so.
+    expect(await stock()).toBe(2);
+    const moves = await db.select().from(inventoryMovements).where(eq(inventoryMovements.productId, p)).orderBy(asc(inventoryMovements.createdAt));
+    expect(moves.slice(-2).map((m) => [m.movementType, m.qty])).toEqual([["sale_released", 2], ["adjustment", -2]]);
+    // Stock that comes in goes to the back order.
+    await receive(p, 2);
+    expect(await lines(back.id)).toEqual([{ sku: "T1", qty: 2, waiting: 0, lineCents: 2000 }]);
+    // And a paid back order goes out even for a customer who must pay first.
+    await db.update(customers).set({ mustPayFirst: true }).where(eq(customers.id, so.customerId));
+    expect((await deliverBackOrder(db, back.id, "2026-12-09", today, userId)).so.status).toBe("confirmed");
+  });
+
+  it("splits a card order: both halves stay paid", async () => {
+    const p = await product("V1", 1);
+    const so = await order((await customer()).id, [{ productId: p, qty: 3, unitPriceCents: 1000 }]);
+    await db.update(salesOrders).set({ paymentMethod: "card", paymentStatus: "paid", paidAt: new Date("2026-12-05T01:00:00Z"), stripeSessionId: "cs_test_1" }).where(eq(salesOrders.id, so.id));
+    const back = await splitBackOrder(db, so.id, userId);
+    expect(await get(so.id)).toMatchObject({ totalCents: 1100, paymentStatus: "paid" });
+    expect(await get(back.id)).toMatchObject({ totalCents: 2200, paymentStatus: "paid", paymentMethod: "card", stripeSessionId: "cs_test_1", paidAt: new Date("2026-12-05T01:00:00Z") });
   });
 
   it("prices a carton line by the unit when the waiting part isn't whole cartons", async () => {
@@ -278,8 +333,37 @@ describe("splitting when orders are shipped", () => {
     const allIn = await order((await customer()).id, [{ productId: await product("M1", 9), qty: 2, unitPriceCents: 1000 }]);
     const none = await order((await customer()).id, [{ productId: p, qty: 3, unitPriceCents: 1000 }]);
     const r = await splitWaiting(db, [waiting.id, allIn.id, none.id], userId);
-    expect(r.made).toEqual([{ from: waiting.number, number: expect.stringMatching(/^FP-/) }]);
+    expect(r.made).toEqual([{ from: waiting.number, number: expect.stringMatching(/^SO-/) }]);
     expect(r.kept).toEqual([{ number: none.number, reason: expect.stringMatching(/still waiting/) }]);
     expect(await lines(waiting.id)).toEqual([{ sku: "L1", qty: 1, waiting: 0, lineCents: 1000 }]);
+  });
+});
+
+describe("delivery state on the invoice", () => {
+  const deliver = async (id: string) => {
+    const so = await get(id);
+    await db.update(orders).set({ status: "delivered" }).where(eq(orders.id, so.deliveryOrderId!));
+  };
+  it("is not delivered, then partly (naming what's still to come), then delivered in full", async () => {
+    const a = await product("W1", 0);
+    const so = await order((await customer()).id, [
+      { productId: a, qty: 2, unitPriceCents: 1000 },
+      { productId: await product("W2", 5), qty: 1, unitPriceCents: 1000 },
+    ]);
+    expect((await shippingOf(db, await get(so.id))).state).toBe("not_delivered");
+    const back = await splitBackOrder(db, so.id, userId);
+    await deliver(so.id);
+    expect(await shippingOf(db, await get(so.id))).toEqual({
+      state: "partly",
+      still: [{ id: back.id, number: back.number, items: [{ name: "Product W1", qty: 2, unit: "carton" }] }],
+    });
+    // The back order goes out and arrives: nothing more to come.
+    await receive(a, 2);
+    const sent = await deliverBackOrder(db, back.id, "2026-12-09", today, userId);
+    expect((await shippingOf(db, await get(so.id))).state).toBe("partly");
+    await deliver(sent.so.id);
+    expect(await shippingOf(db, await get(so.id))).toEqual({ state: "delivered", still: [] });
+    const many = await shippingFor(db, [await get(so.id), await get(back.id)]);
+    expect([...many.values()].map((x) => x.state)).toEqual(["delivered", "delivered"]);
   });
 });

@@ -62,6 +62,14 @@ export function shipStage(fulfilment: string, delivery: string | null | undefine
   return "to_ship";
 }
 
+/** How much of an invoice's goods have reached the customer (lib/delivery-state.ts). */
+export type DeliveryState = "delivered" | "partly" | "not_delivered";
+export const DELIVERY_STATE = {
+  delivered: { label: "Delivered in full", tone: "green" },
+  partly: { label: "Partly delivered", tone: "amber" },
+  not_delivered: { label: "Nothing delivered yet", tone: "slate" },
+} as const;
+
 export const FULFILMENT = {
   new: { label: "To pick", tone: "slate" },
   picking: { label: "Picking", tone: "amber" },

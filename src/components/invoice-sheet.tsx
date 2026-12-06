@@ -1,8 +1,10 @@
 import type { SiteInfo } from "@/app/(site)/site-info";
+import { invoiceNo } from "@/lib/doc-numbers";
 import { prettyDate } from "@/lib/dates";
 import type { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { invoiceFigures } from "@/lib/invoice-figures";
-import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
+import type { Shipping } from "@/lib/delivery-state";
+import { aud, DELIVERY_STATE, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { asSold } from "@/lib/stock-units";
 import { Logo } from "./brand";
 import { T } from "./i18n";
@@ -45,6 +47,8 @@ type InvoiceProps = {
   site: SiteInfo;
   /** Once delivered: when, who received it, and their signature (already formatted for display). */
   delivery?: { at: string; recipient: string | null; signatureUrl: string | null } | null;
+  /** How much of it has reached the customer, and what's still to come (tax invoices only). */
+  shipping?: Shipping | null;
 };
 
 /**
@@ -64,6 +68,7 @@ export function InvoicePaper({
   bankDetails,
   site,
   delivery = null,
+  shipping = null,
 }: InvoiceProps) {
   // Not confirmed yet (awaiting payment or the office): no tax invoice yet.
   const proforma = so.invoiceStatus === "proforma";
@@ -77,13 +82,16 @@ export function InvoicePaper({
   const totalQty = lines.reduce((t, l) => t + l.sold.qty, 0);
 
   const facts: [string, React.ReactNode][] = [
-    ["Invoice #", <span key="n" className="font-semibold">{so.number}</span>],
+    ["Invoice #", <span key="n" className="font-semibold">{invoiceNo(so.number)}</span>],
     ["Date", issued],
     ["Date due", due],
     ["Sales order type", "Standard"],
     ["Credit term", PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? "—"],
     ["Delivery method", "Delivery"],
   ];
+  // Only a tax invoice says how far its goods have got.
+  const ship = !proforma && !cancelled ? shipping : null;
+  if (ship) facts.splice(3, 0, ["Delivery", <span key="d" className={ship.state === "delivered" ? "" : "font-semibold"}>{DELIVERY_STATE[ship.state].label}</span>]);
   const label = "text-[10.5px] font-semibold tracking-wide text-neutral-500 uppercase";
   const th = "py-2 px-1.5 text-[10.5px] font-semibold tracking-wide text-neutral-600 uppercase";
 
@@ -219,6 +227,21 @@ export function InvoicePaper({
           </dl>
         </div>
 
+        {ship && ship.still.length > 0 && (
+          <section className="keep mt-6 rounded-lg border border-amber-300 bg-amber-50/60 px-3 py-2.5 text-[11.5px] print:bg-transparent">
+            <p className={label}>Still to send</p>
+            <ul className="mt-1 space-y-1">
+              {ship.still.map((b) => (
+                <li key={b.id}>
+                  <span className="font-semibold">{b.id === so.id ? "Waiting for stock" : `Back order ${b.number}`}:</span>{" "}
+                  {b.items.map((i) => `${i.name} × ${i.qty} ${i.unit}`).join(" · ")}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-[10.5px] text-neutral-500">Sent and invoiced separately once in stock; not charged on this invoice.</p>
+          </section>
+        )}
+
         {delivery && (
           <section className="keep mt-8 flex justify-end">
             <div className="w-[88mm] max-w-full px-2">
@@ -257,7 +280,7 @@ export function InvoicePaper({
                 <>
                   <p className="whitespace-pre-wrap uppercase">{bankDetails}</p>
                   <p className="mt-1 uppercase">
-                    Reference: <span className="font-semibold text-neutral-900">{so.number}</span>
+                    Reference: <span className="font-semibold text-neutral-900">{invoiceNo(so.number)}</span>
                   </p>
                 </>
               )}
@@ -272,7 +295,7 @@ export function InvoicePaper({
             </div>
             <p className="text-[10.5px] text-neutral-400 print:hidden">Thank you for your business</p>
           </div>
-          <p className="mt-6 border-t border-neutral-200 pt-2 text-[10.5px] text-neutral-500 print:hidden">{so.number}</p>
+          <p className="mt-6 border-t border-neutral-200 pt-2 text-[10.5px] text-neutral-500 print:hidden">{invoiceNo(so.number)}</p>
         </footer>
         </div>
       </div>

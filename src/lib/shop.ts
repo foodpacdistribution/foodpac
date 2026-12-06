@@ -542,7 +542,7 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
     const [placed] = await tx
       .insert(salesOrders)
       .values({
-        number: sql`'FP-' || nextval('${sql.raw(salesOrderNo.seqName!)}')`,
+        number: sql`'SO-' || nextval('${sql.raw(salesOrderNo.seqName!)}')`,
         customerId: customer.id,
         userId,
         status: confirmed ? "confirmed" : "pending",

@@ -65,8 +65,8 @@ export default async function PrintInvoicesPage({ searchParams }: { searchParams
         <PrintAllButton auto={sp.print === "1"} />
       </div>
       <div className="space-y-6">
-        {invoices.map(({ so, customer, items, issued, delivery }) => (
-          <InvoicePaper key={so.id} so={so} customer={customer} items={items} issued={issued} bankDetails={s.bankDetails} site={site} delivery={delivery} />
+        {invoices.map(({ so, customer, items, issued, delivery, shipping }) => (
+          <InvoicePaper key={so.id} so={so} customer={customer} items={items} issued={issued} bankDetails={s.bankDetails} site={site} delivery={delivery} shipping={shipping} />
         ))}
       </div>
     </div>

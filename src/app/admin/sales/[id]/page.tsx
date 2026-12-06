@@ -13,7 +13,7 @@ import { customerEmail } from "@/lib/notify";
 import { customerReturns, customers, orderRefunds, orders, quotes, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { creditBalance } from "@/lib/credit";
 import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
-import { amountDue, aud, isPartPaid, SHIPPING, shipStage, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
+import { amountDue, aud, DELIVERY_STATE, isPartPaid, SHIPPING, shipStage, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { mayServeId } from "@/lib/rep-scope";
 import { editBlocker } from "@/lib/staff-orders";
@@ -21,9 +21,12 @@ import { formatMinutesClock, todayIn } from "@/lib/time";
 import { isTestPayment } from "@/lib/stripe";
 import { RefundRow } from "./refund-row";
 import { InvoiceActions } from "./invoice-actions";
+import { invoiceNo } from "@/lib/doc-numbers";
+import { invoiceDay } from "@/lib/invoices";
+import { shippingOf } from "@/lib/delivery-state";
 import { Payments } from "./payments";
 import { paymentsFor } from "@/lib/sale-payments";
-import { ApplyCredit, MoveDay, SaleActions, SendBackOrder, SplitWaiting } from "./sale-actions";
+import { ApplyCredit, MoveDay, SaleActions, SendBackOrder, SplitInvoice, SplitWaiting } from "./sale-actions";
 import { splitBlocker } from "@/lib/back-orders";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
@@ -74,6 +77,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const canSplit = office && so.status === "confirmed" && !splitBlocker(so, items);
   const backOrder = so.status === "back_order";
   const allWaiting = items.every((it) => it.backorderQty === it.qty);
+  // Goods can be split off by hand until it's delivered, as long as something stays on it.
+  const canSplitByHand = office && so.status === "confirmed" && d?.status !== "delivered" && items.reduce((n, it) => n + it.qty, 0) > 1;
 
   return (
     <>
@@ -354,10 +359,12 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <CardHeader title={<T>{"Invoice"}</T>} />
             <InvoiceActions
               id={so.id}
-              number={so.number}
+              number={invoiceNo(so.number)}
               confirmed={so.status === "confirmed" && so.invoiceStatus === "final"}
               backOrder={backOrder}
-              issued={so.invoicedAt ? day.format(so.invoicedAt) : null}
+              invoiceDate={so.invoiceStatus === "final" ? invoiceDay(so, s.timezone) : null}
+              dateSet={!!so.invoiceDate}
+              delivery={so.invoiceStatus === "final" && so.status === "confirmed" ? DELIVERY_STATE[(await shippingOf(db, so)).state] : null}
               sentAt={so.invoiceSentAt ? fmt.format(so.invoiceSentAt) : null}
               sentTo={so.invoiceSentTo}
               changed={so.invoiceChangedAt ? fmt.format(so.invoiceChangedAt) : null}
@@ -365,6 +372,18 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               emailTo={emailTo}
               emailEnabled={emailEnabled()}
             />
+            {canSplitByHand && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-xs text-slate-500">
+                <SplitInvoice
+                  id={so.id}
+                  paid={so.paymentStatus === "paid" || so.paidCents + so.creditAppliedCents > 0}
+                  lines={items.map((it) => ({ id: it.id, name: it.name, sku: it.sku, qty: it.qty, unit: it.unit, waiting: it.backorderQty, unitPriceCents: it.unitPriceCents }))}
+                />
+                <span className="min-w-0 flex-1">
+                  <T>{"Something can't go now? Split it onto a back order with its own invoice."}</T>
+                </span>
+              </div>
+            )}
           </Card>}
         </div>
       </div>

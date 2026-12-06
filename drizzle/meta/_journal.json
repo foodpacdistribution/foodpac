@@ -421,6 +421,13 @@
       "when": 1796531461168,
       "tag": "0059_back_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796533686268,
+      "tag": "0060_so_inv_numbers",
+      "breakpoints": true
     }
   ]
 }

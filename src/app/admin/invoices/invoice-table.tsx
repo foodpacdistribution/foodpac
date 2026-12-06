@@ -1,8 +1,10 @@
 "use client";
 
-import { Download, FileText, Printer, X } from "lucide-react";
-import { createContext, useContext, useState } from "react";
-import { Toast, type ToastMessage } from "@/components/client-ui";
+import { BadgeDollarSign, CircleCheck, Download, FileText, Printer, X } from "lucide-react";
+import { createContext, useContext, useState, useTransition } from "react";
+import { markManyPaid, addSalePayment } from "@/app/actions/sales";
+import { PaymentForm } from "@/app/admin/sales/[id]/payments";
+import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
 import { Badge, btn, Card, cx } from "@/components/ui";
@@ -20,12 +22,18 @@ export type InvoiceRow = {
   due: string;
   overdue: boolean;
   payment: { label: string; tone: "slate" | "green" | "amber" | "red" | "blue" | "violet" };
+  /** How much has reached the customer; `still` names the back orders still to come. */
+  delivery: { label: string; tone: "slate" | "green" | "amber"; still: string };
   totalCents: number;
-  /** Still to pay, when it's less than the total (part paid or credit used). */
-  toPayCents: number | null;
+  /** Received so far: payments and store credit (all of it once paid). */
+  paidCents: number;
+  /** Still to pay; 0 once paid. */
+  dueCents: number;
+  /** Money can be recorded against it here (not a card order, something still due). */
+  canPay: boolean;
 };
 
-type Picked = Map<string, { number: string; totalCents: number }>;
+type Picked = Map<string, { number: string; totalCents: number; canPay: boolean }>;
 const Pick = createContext<{ picked: Picked; setPicked: (f: (m: Picked) => Picked) => void; max: number } | null>(null);
 const usePick = () => useContext(Pick)!;
 
@@ -64,14 +72,24 @@ export function BatchDownload() {
 }
 
 /** The Invoices list with tick boxes; inside InvoicePick. */
-export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
+export function InvoiceTable({ rows, today }: { rows: InvoiceRow[]; today: string }) {
   const tr = useT();
   const { picked, setPicked, max } = usePick();
+  const [pending, start] = useTransition();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  const run = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, then: () => void) =>
+    start(async () => {
+      const r = await fn();
+      setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Done") : r.error, tone: r.ok ? "ok" : "warn" });
+      if (r.ok) then();
+    });
+  const pick = (r: InvoiceRow) => ({ number: r.number, totalCents: r.totalCents, canPay: r.canPay });
   const toggle = (r: InvoiceRow) =>
     setPicked((m) => {
       const next = new Map(m);
       if (next.has(r.id)) next.delete(r.id);
-      else next.set(r.id, { number: r.number, totalCents: r.totalCents });
+      else next.set(r.id, pick(r));
       return next;
     });
   const allHere = rows.length > 0 && rows.every((r) => picked.has(r.id));
@@ -79,7 +97,7 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
     setPicked((m) => {
       const next = new Map(m);
       for (const r of rows) {
-        if (on) next.set(r.id, { number: r.number, totalCents: r.totalCents });
+        if (on) next.set(r.id, pick(r));
         else next.delete(r.id);
       }
       return next;
@@ -88,6 +106,14 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
   const elsewhere = ids.filter((id) => !rows.some((r) => r.id === id)).length;
   const total = [...picked.values()].reduce((t, p) => t + p.totalCents, 0);
   const tooMany = ids.length > max;
+  const payable = ids.filter((id) => picked.get(id)?.canPay);
+  const markPaid = () => {
+    if (!confirm(tr("Mark {n} invoices as paid in full? Each gets a bank transfer payment of what's due, dated today.", { n: payable.length }))) return;
+    run(
+      () => markManyPaid(payable),
+      () => setPicked(() => new Map()),
+    );
+  };
 
   return (
     <>
@@ -105,6 +131,11 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
               <Printer className="size-3.5" /> {tr("Print selected ({n})", { n: ids.length })}
             </a>
           )}
+          {payable.length > 0 && (
+            <button type="button" disabled={pending} onClick={markPaid} className={btn("success", "sm")}>
+              <CircleCheck className="size-3.5" /> {tr("Mark paid ({n})", { n: payable.length })}
+            </button>
+          )}
           <button type="button" onClick={() => setPicked(() => new Map())} className={cx(btn("ghost", "sm"), "ml-auto")}>
             <X className="size-3.5" /> {tr("Clear")}
           </button>
@@ -112,7 +143,7 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
       )}
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[800px] text-sm">
+        <table className="w-full min-w-[1000px] text-sm">
           <thead className="border-b border-line bg-slate-50 text-left text-xs text-slate-500">
             <tr>
               <th className="w-10 px-3 py-2.5">
@@ -123,7 +154,9 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
               <th className="px-2 py-2.5 font-medium">{tr("Issued")}</th>
               <th className="px-2 py-2.5 font-medium">{tr("Due")}</th>
               <th className="px-2 py-2.5 font-medium">{tr("Payment")}</th>
+              <th className="px-2 py-2.5 font-medium">{tr("Delivery")}</th>
               <th className="px-2 py-2.5 text-right font-medium">{tr("Total")}</th>
+              <th className="px-2 py-2.5 text-right font-medium">{tr("Paid")}</th>
               <th className="px-4 py-2.5" />
             </tr>
           </thead>
@@ -153,11 +186,23 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
                 <td className="px-2 py-2.5">
                   <Badge tone={r.overdue ? "red" : r.payment.tone}>{tr(r.overdue ? "Overdue" : r.payment.label)}</Badge>
                 </td>
+                <td className="px-2 py-2.5">
+                  <Badge tone={r.delivery.tone}>{tr(r.delivery.label)}</Badge>
+                  {r.delivery.still && <span className="block text-[11px] whitespace-nowrap text-slate-500">{tr("Still to send: {numbers}", { numbers: r.delivery.still })}</span>}
+                </td>
                 <td className="px-2 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">
                   {aud(r.totalCents)}
-                  {r.toPayCents !== null && <span className="block text-[11px] font-normal text-slate-500">{tr("{amount} to pay", { amount: aud(r.toPayCents) })}</span>}
+                </td>
+                <td className="px-2 py-2.5 text-right whitespace-nowrap tabular-nums">
+                  <span className={cx("font-medium", r.dueCents === 0 ? "text-emerald-700" : r.paidCents > 0 ? "text-slate-900" : "text-slate-400")}>{aud(r.paidCents)}</span>
+                  {r.dueCents > 0 && r.paidCents > 0 && <span className="block text-[11px] text-slate-500">{tr("{amount} to pay", { amount: aud(r.dueCents) })}</span>}
                 </td>
                 <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                  {r.canPay && (
+                    <button type="button" onClick={() => setPaying(r)} className={cx(btn("ghost", "sm"), "text-emerald-700")}>
+                      <BadgeDollarSign className="size-3.5" /> {tr("Record payment")}
+                    </button>
+                  )}
                   <Link href={`/admin/sales/${r.id}/invoice`} className={btn("ghost", "sm")}>
                     <FileText className="size-3.5" /> {tr("View")}
                   </Link>
@@ -170,6 +215,30 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
           </tbody>
         </table>
       </Card>
+
+      <Modal open={!!paying} onClose={() => !pending && setPaying(null)} title={paying ? tr("Record payment · {number}", { number: paying.number }) : ""} stayOpen={pending}>
+        {paying && (
+          <>
+            <p className="mb-3 text-sm text-slate-600">
+              {paying.customer} · {tr("Total")} {aud(paying.totalCents)}
+              {paying.paidCents > 0 && <> · {tr("Paid")} {aud(paying.paidCents)}</>}
+            </p>
+            <PaymentForm
+              bare
+              dueCents={paying.dueCents}
+              today={today}
+              pending={pending}
+              onSave={(p) =>
+                run(
+                  () => addSalePayment(paying.id, p),
+                  () => setPaying(null),
+                )
+              }
+            />
+          </>
+        )}
+      </Modal>
+      <Toast toast={toast} onDone={() => setToast(null)} />
     </>
   );
 }

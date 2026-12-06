@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { siteInfo } from "@/app/(site)/site-info";
 import { postCredit } from "./credit";
 import { type DB, getDb } from "./db";
@@ -54,7 +54,12 @@ export async function cancelAndRefund(db: DB, so: Order, opts: { to: "original" 
     }
     paid = await left(session);
   }
-  const cents = paid?.leftCents ?? 0;
+  // One card payment for an order split into a back order: each gives back only its own share.
+  const shared =
+    paid && so.stripeSessionId
+      ? (await db.select({ id: salesOrders.id }).from(salesOrders).where(and(eq(salesOrders.stripeSessionId, so.stripeSessionId), ne(salesOrders.id, so.id), ne(salesOrders.status, "cancelled"))).limit(1)).length > 0
+      : false;
+  const cents = Math.min(paid?.leftCents ?? 0, shared ? so.totalCents : Infinity);
   const refund = await db.transaction(async (t) => {
     const tx = t as unknown as DB;
     const before = (await tx.select({ status: salesOrders.status }).from(salesOrders).where(eq(salesOrders.id, so.id)).for("update"))[0];

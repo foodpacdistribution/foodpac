@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
@@ -26,7 +26,7 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
     const [by] = await db
       .select({ id: salesOrders.id })
       .from(salesOrders)
-      .where(and(eq(salesOrders.stripeSessionId, sp.session_id), eq(salesOrders.customerId, viewer.customer.id)))
+      .where(and(eq(salesOrders.stripeSessionId, sp.session_id), eq(salesOrders.customerId, viewer.customer.id), isNull(salesOrders.backOrderOf)))
       .limit(1);
     sp.order = by?.id;
   }

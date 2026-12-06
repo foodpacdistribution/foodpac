@@ -2,6 +2,7 @@ import { desc, eq, ilike, or } from "drizzle-orm";
 import { getCurrentUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { customers, orders, products, purchaseOrders, quotes, salesOrders, suppliers } from "@/lib/db/schema";
+import { orderNoSearch } from "@/lib/doc-numbers";
 
 export type SearchHit = { kind: "sale" | "quote" | "delivery" | "customer" | "product" | "purchase"; title: string; detail: string; href: string };
 
@@ -18,6 +19,8 @@ export async function GET(req: Request) {
   if (raw.length < 2) return Response.json({ hits: [] });
   // Typed text, not a pattern: % and _ match themselves.
   const like = `%${raw.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  // INV-10034 (or the old FP-10034) finds order SO-10034.
+  const numberLike = `%${orderNoSearch(raw).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const db = await getDb();
 
   const [sales, deliveries, people, items, purchases, quoted] = await Promise.all([
@@ -25,13 +28,13 @@ export async function GET(req: Request) {
       .select({ id: salesOrders.id, number: salesOrders.number, customer: customers.name, date: salesOrders.deliveryDate, status: salesOrders.status })
       .from(salesOrders)
       .innerJoin(customers, eq(customers.id, salesOrders.customerId))
-      .where(or(ilike(salesOrders.number, like), ilike(customers.name, like), ilike(salesOrders.phone, like)))
+      .where(or(ilike(salesOrders.number, like), ilike(salesOrders.number, numberLike), ilike(customers.name, like), ilike(salesOrders.phone, like)))
       .orderBy(desc(salesOrders.createdAt))
       .limit(PER_KIND),
     db
       .select({ number: orders.orderNumber, customer: orders.customerName, address: orders.address, date: orders.deliveryDate })
       .from(orders)
-      .where(or(ilike(orders.orderNumber, like), ilike(orders.customerName, like), ilike(orders.address, like)))
+      .where(or(ilike(orders.orderNumber, like), ilike(orders.orderNumber, numberLike), ilike(orders.customerName, like), ilike(orders.address, like)))
       .orderBy(desc(orders.deliveryDate))
       .limit(PER_KIND),
     db

@@ -18,6 +18,7 @@ import { startOfDayIn, todayIn } from "@/lib/time";
 import { DailyChart } from "./daily-chart";
 import { RANGES, reportPeriod, type ReportSearch } from "@/lib/report-period";
 import { dueSql } from "@/lib/sale-payments";
+import { invoiceDaySql } from "@/lib/invoices";
 
 export const metadata: Metadata = { title: "Sales Report" };
 
@@ -33,12 +34,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const q = (sp.q ?? "").trim().slice(0, 100);
   const productId = /^[0-9a-f-]{36}$/i.test(sp.product ?? "") ? sp.product! : null;
 
-  // A sale counts when its tax invoice is issued (not when it's ordered or delivered), by the
-  // invoice day in the company's timezone. Orders not confirmed yet and back orders have none.
-  const day = sql<string>`to_char(${salesOrders.invoicedAt} at time zone ${tz}, 'YYYY-MM-DD')`;
-  const at = (d: string) => sql`(${d}::timestamp at time zone ${tz})`;
+  // A sale counts on its tax invoice's date (not when it's delivered): the invoice date staff can
+  // set, else the order day. Orders not confirmed yet and back orders have no tax invoice.
+  const day = invoiceDaySql(tz);
   const live = and(ne(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "final"));
-  const between = (a: string, b: string) => and(live, gte(salesOrders.invoicedAt, at(a)), lt(salesOrders.invoicedAt, at(shiftDate(b, 1))));
+  const between = (a: string, b: string) => and(live, sql`${day} >= ${a}`, sql`${day} <= ${b}`);
   const inPeriod = between(from, to);
   // Product search: every word in the line's name or code.
   const words = q.split(/\s+/).filter(Boolean).slice(0, 6);

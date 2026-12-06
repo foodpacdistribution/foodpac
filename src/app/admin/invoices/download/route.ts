@@ -1,3 +1,4 @@
+import { invoiceNo } from "@/lib/doc-numbers";
 import { Zip, ZipPassThrough } from "fflate";
 import { siteInfo } from "@/app/(site)/site-info";
 import { getCurrentUser, STAFF } from "@/lib/auth/dal";
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
   if (!invoices.length) return new Response("No tax invoices to download.", { status: 404 });
   const site = siteInfo(s);
   const pdf = async (i: (typeof invoices)[number]) => new Uint8Array(await invoicePdf({ ...i, bankDetails: s.bankDetails, site }));
-  const name = (i: (typeof invoices)[number]) => `Invoice ${fileName(i.so.number)}.pdf`;
+  const name = (i: (typeof invoices)[number]) => `Invoice ${fileName(invoiceNo(i.so.number))}.pdf`;
 
   const headers = { "Cache-Control": "private, no-store" };
   if (invoices.length === 1)

@@ -3,6 +3,7 @@ import { and, desc, eq, gte, ilike, isNull, lt, lte, ne, or, sql } from "drizzle
 import { shiftDate } from "./dates";
 import type { DB } from "./db";
 import { customers, salesOrders } from "./db/schema";
+import { orderNoSearch } from "./doc-numbers";
 import { missedDelivery } from "./staff-orders";
 
 // The Sales list: its views and search, shared by the page and its spreadsheet export.
@@ -47,7 +48,7 @@ export function salesWhere({ view, q, from, to }: SalesFilters, today: string) {
               : view === "cancelled"
                 ? eq(salesOrders.status, "cancelled")
                 : undefined,
-    q ? or(ilike(salesOrders.number, `%${q}%`), ilike(customers.name, `%${q}%`)) : undefined,
+    q ? or(ilike(salesOrders.number, `%${orderNoSearch(q)}%`), ilike(customers.name, `%${q}%`)) : undefined,
     from ? gte(salesOrders.deliveryDate, from) : undefined,
     to ? lte(salesOrders.deliveryDate, to) : undefined,
   );

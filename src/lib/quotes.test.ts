@@ -171,7 +171,7 @@ describe("quotes", () => {
     expect(quoteEditBlocker(q)).toMatch(/sales order/);
     // A retry of the same order is fine; a second, different order isn't.
     await expect(quoteForOrder(db, quoteId, cust, "k1")).resolves.toBeTruthy();
-    await expect(quoteForOrder(db, quoteId, cust, "k2")).rejects.toThrow(/already become order FP-/);
+    await expect(quoteForOrder(db, quoteId, cust, "k2")).rejects.toThrow(/already become order SO-/);
     await expect(saveQuote(db, staff, quoteId, { customerId: cust, validUntil: "2026-12-10", deliveryFeeCents: 0, notes: null, internalNote: null, lines: [{ productId: cups, qty: 1, unitPriceCents: 1 }] }, today)).rejects.toThrow(/sales order/);
   });
 });

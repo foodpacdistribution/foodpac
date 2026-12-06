@@ -61,7 +61,8 @@ export function Payments({ orderId, payments, dueCents, today, canRemove }: { or
   );
 }
 
-function PaymentForm({ dueCents, today, pending, onSave }: { dueCents: number; today: string; pending: boolean; onSave: (p: Parameters<typeof addSalePayment>[1]) => void }) {
+/** Money received for one order; also used on its own (in a window) by the Invoices list. */
+export function PaymentForm({ dueCents, today, pending, onSave, bare }: { dueCents: number; today: string; pending: boolean; onSave: (p: Parameters<typeof addSalePayment>[1]) => void; bare?: boolean }) {
   const tr = useT();
   const [amount, setAmount] = useState((dueCents / 100).toFixed(2));
   const [method, setMethod] = useState<SalePaymentMethod>("bank_transfer");
@@ -71,13 +72,13 @@ function PaymentForm({ dueCents, today, pending, onSave }: { dueCents: number; t
   const field = "block text-xs text-slate-500";
   return (
     <form
-      className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3"
+      className={cx("grid grid-cols-2 gap-2", !bare && "mt-3 border-t border-line pt-3")}
       onSubmit={(e) => {
         e.preventDefault();
         onSave({ amount, method, paidOn, reference, notes });
       }}
     >
-      <p className="col-span-2 text-xs font-semibold text-slate-500">{tr("Record payment")}</p>
+      {!bare && <p className="col-span-2 text-xs font-semibold text-slate-500">{tr("Record payment")}</p>}
       <label className={field}>
         {tr("Amount ({amount} due)", { amount: aud(dueCents) })}
         <input required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={cx(inputCls, "mt-0.5")} />

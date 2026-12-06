@@ -114,7 +114,7 @@ export async function createStaffOrder(db: DB, staffId: string, input: StaffOrde
     const [so] = await tx
       .insert(salesOrders)
       .values({
-        number: sql`'FP-' || nextval('${sql.raw(salesOrderNo.seqName!)}')`,
+        number: sql`'SO-' || nextval('${sql.raw(salesOrderNo.seqName!)}')`,
         customerId: customer.id,
         userId: staffId,
         status: customer.mustPayFirst ? "pending" : "confirmed",
