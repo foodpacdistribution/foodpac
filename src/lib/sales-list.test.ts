@@ -46,7 +46,7 @@ describe("the sales orders list", () => {
     const numbers: string[] = [];
     for (const offset of [0, 200, 400])
       numbers.push(
-        ...(await db.select({ n: salesOrders.number }).from(salesOrders).innerJoin(customers, eq(customers.id, salesOrders.customerId)).where(salesWhere(f, today)).orderBy(...salesOrder(f.view)).limit(200).offset(offset)).map((r) => r.n),
+        ...(await db.select({ n: salesOrders.number }).from(salesOrders).innerJoin(customers, eq(customers.id, salesOrders.customerId)).where(salesWhere(f, today)).orderBy(...salesOrder()).limit(200).offset(offset)).map((r) => r.n),
       );
     expect(new Set(numbers).size).toBe(450);
   });

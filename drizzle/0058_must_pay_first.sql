@@ -1,0 +1,1 @@
+ALTER TABLE "customers" ADD COLUMN "must_pay_first" boolean DEFAULT false NOT NULL;

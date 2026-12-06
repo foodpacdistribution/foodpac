@@ -8,7 +8,7 @@ import { Card } from "@/components/ui";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { orders, salesOrders } from "@/lib/db/schema";
-import { editBlocker } from "@/lib/staff-orders";
+import { deliveryLocked, editBlocker } from "@/lib/staff-orders";
 import { asEntered } from "@/lib/stock-units";
 import { orderFormData, reservedBy } from "../../form-data";
 import { OrderForm } from "../../order-form";
@@ -23,7 +23,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
   if (!so) notFound();
   const [d] = so.deliveryOrderId ? await db.select({ status: orders.status }).from(orders).where(eq(orders.id, so.deliveryOrderId)).limit(1) : [];
-  const blocked = editBlocker(so, d?.status ?? null);
+  const blocked = editBlocker(so);
   if (blocked) {
     return (
       <>
@@ -59,6 +59,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         deliveryFeeCents: so.deliveryFeeCents,
         lines: items.filter((it) => it.productId).map((it) => ({ productId: it.productId!, ...asEntered(it) })),
         reserved,
+        deliveryLocked: deliveryLocked(so, d?.status ?? null),
       }}
     />
   );

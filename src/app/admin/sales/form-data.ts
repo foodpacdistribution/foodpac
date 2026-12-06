@@ -29,6 +29,7 @@ export async function orderFormData(db: DB, opts: { customerId?: string; user?: 
         email: customers.email,
         address: customers.address,
         paymentTerms: customers.paymentTerms,
+        mustPayFirst: customers.mustPayFirst,
         deliveryDays: customers.deliveryDays,
         approved: customers.approved,
         active: customers.active,

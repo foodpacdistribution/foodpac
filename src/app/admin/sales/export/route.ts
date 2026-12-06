@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { getCurrentUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
-import { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { amountDue, FULFILMENT, isPartPaid, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } from "@/lib/money";
+import { customers, orders, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { amountDue, isPartPaid, SHIPPING, shipStage, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { toCsv } from "@/lib/product-import";
 import { salesFilters, salesOrder, salesWhere } from "@/lib/sales-list";
@@ -19,24 +19,26 @@ export async function GET(req: Request) {
     .select({
       so: salesOrders,
       customer: customers.name,
+      delivery: orders.status,
       items: sql<number>`(select coalesce(sum(soi.qty), 0)::int from ${salesOrderItems} soi where soi.sales_order_id = ${salesOrders}.id)`,
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
+    .leftJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
     .where(salesWhere(filters, today))
-    .orderBy(...salesOrder(filters.view));
+    .orderBy(...salesOrder());
   const csv = toCsv([
-    ["Order", "Customer", "Delivery date", "Status", "Invoice", "Payment", "Payment method", "Due", "Warehouse", "Items", "Total (AUD)", "Store credit (AUD)", "Received (AUD)", "Due (AUD)"],
-    ...rows.map(({ so, customer, items }) => [
+    ["Order", "Customer", "Delivery date", "Status", "Invoice", "Payment", "Payment method", "Due", "Shipping", "Items", "Total (AUD)", "Store credit (AUD)", "Received (AUD)", "Due (AUD)"],
+    ...rows.map(({ so, customer, delivery, items }) => [
       so.number,
       customer,
       so.deliveryDate,
       SALES_STATUS[so.status].label,
-      so.invoiceStatus === "final" ? "Final" : "Proforma",
+      so.status === "confirmed" && so.invoiceStatus === "final" ? "Tax invoice" : "",
       isPartPaid(so) ? "Part paid" : PAYMENT_STATUS[so.paymentStatus].label,
       PAYMENT_METHOD_LABEL[so.paymentMethod],
       so.dueDate ?? "",
-      FULFILMENT[so.fulfilment].label,
+      so.status === "confirmed" ? SHIPPING[shipStage(so.fulfilment, delivery)].label : "",
       items,
       ...[so.totalCents, so.creditAppliedCents, so.paidCents, so.status === "cancelled" || so.paymentStatus !== "unpaid" ? 0 : amountDue(so)].map((c) => (c / 100).toFixed(2)),
     ]),

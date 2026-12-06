@@ -25,6 +25,7 @@ import {
   History,
   Scale,
   UserPlus,
+  Receipt,
   Tags,
   Truck,
   UserRound,
@@ -44,7 +45,7 @@ import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
 import { type CustomerProfile, customerProfile, type TimelineEvent } from "@/lib/customer-profile";
 import { getDb } from "@/lib/db";
 import { customerPrices, products } from "@/lib/db/schema";
-import { aud, FULFILMENT, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
+import { aud, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS, SHIPPING, shipStage } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { mayServe } from "@/lib/rep-scope";
 import { worthOffering } from "@/lib/recommend";
@@ -192,6 +193,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               active: c.active,
               approved: c.approved,
               paymentTerms: c.paymentTerms,
+              mustPayFirst: c.mustPayFirst,
               creditLimitCents: c.creditLimitCents,
               deliveryDays: c.deliveryDays,
               salesStage: c.salesStage,
@@ -205,6 +207,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {office && (
             <Link href={`/admin/customers/${c.id}/prices`} className={btn("secondary")}>
               <Tags className="size-4" /> <T>{"Price list"}</T>
+            </Link>
+          )}
+          {office && (
+            <Link href={`/admin/invoices?customer=${c.id}`} className={btn("secondary")}>
+              <Receipt className="size-4" /> <T>{"All invoices"}</T>
             </Link>
           )}
           {/* At the store: what they pay now against our price, and the list they'll order from. */}
@@ -306,6 +313,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <dl className="divide-y divide-line text-sm">
               <Row icon={Wallet} label="Payment terms">
                 <T>{PAYMENT_TERMS_LABEL[c.paymentTerms]}</T>
+                {c.mustPayFirst && (
+                  <Badge tone="amber" className="ml-1.5">
+                    <T>{"Must pay before ordering"}</T>
+                  </Badge>
+                )}
               </Row>
               <Row icon={CalendarDays} label="Fixed delivery days">
                 {c.deliveryDays.length ? (
@@ -539,7 +551,7 @@ type Fmt = { p: CustomerProfile; day: (d: Date | string | null) => string; offic
 function OrdersTable({ p, day, at, office, serve }: Fmt & { at: (d: Date | null) => string }) {
   if (!p.sales.length) return <Empty icon={ShoppingCart}>{"No orders yet"}</Empty>;
   return (
-    <Table head={["Order", "Placed", "Delivery", "Status", "Payment", "Warehouse", "Total"]}>
+    <Table head={["Order", "Placed", "Delivery", "Status", "Payment", "Shipping", "Total"]}>
       {p.sales.map((o) => (
         <tr key={o.id} className="hover:bg-slate-50/70">
           <td className="px-4 py-2.5 font-medium whitespace-nowrap">
@@ -570,7 +582,7 @@ function OrdersTable({ p, day, at, office, serve }: Fmt & { at: (d: Date | null)
             )}
           </td>
           <td className="px-4 py-2.5">
-            {o.status !== "cancelled" && <Badge tone={FULFILMENT[o.fulfilment].tone}>{FULFILMENT[o.fulfilment].label}</Badge>}
+            {o.status === "confirmed" && <Badge tone={SHIPPING[shipStage(o.fulfilment, o.delivery)].tone}>{SHIPPING[shipStage(o.fulfilment, o.delivery)].label}</Badge>}
           </td>
           <td className="px-4 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">
             {aud(o.totalCents)}

@@ -3,61 +3,15 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { customers, deliveryEvents, deliveryProofs, products, salesOrderItems, salesOrders } from "./db/schema";
 import { productImageUrl } from "./product-image";
-import { UserError } from "./planning";
 import { dueSql } from "./sale-payments";
 
-// An order's invoice starts as a proforma: staff can still change lines, prices and delivery.
-// Finalising it makes it the tax invoice (issued that day) and locks the order. Only a final
-// invoice is emailed to the customer, together with a statement of what else they owe.
+// A confirmed order's invoice is the tax invoice, issued the day it was confirmed. Staff can still
+// change the order afterwards (stock follows); nothing goes to the customer until staff email it.
 
 type SO = typeof salesOrders.$inferSelect;
 
-/** Why this order's invoice can't be made final yet, or null if it can. */
-export function finaliseBlocker(so: Pick<SO, "status" | "invoiceStatus">) {
-  if (so.invoiceStatus === "final") return "The invoice is already final.";
-  if (so.status === "cancelled") return "This order is cancelled.";
-  if (so.status === "pending") return "Confirm the order before finalising its invoice.";
-  return null;
-}
-
-/** Why a final invoice can't go back to proforma, or null if it can. */
-export function reopenBlocker(so: Pick<SO, "status" | "invoiceStatus" | "paymentMethod" | "paymentStatus">) {
-  if (so.invoiceStatus !== "final") return "The invoice is still a proforma.";
-  if (so.status === "cancelled") return "This order is cancelled.";
-  if (so.paymentMethod === "card") return "Card orders are paid up front, so their invoice stays final.";
-  if (so.paymentStatus !== "unpaid") return "The invoice has been paid. Mark it unpaid first if it needs correcting.";
-  return null;
-}
-
-/** Makes the invoice final: it becomes the tax invoice, issued now, and the order can't be changed. */
-export async function finaliseInvoice(db: DB, salesOrderId: string, now = new Date()) {
-  const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
-  if (!so) throw new UserError("Order not found.");
-  const blocked = finaliseBlocker(so);
-  if (blocked) throw new UserError(blocked);
-  const [updated] = await db
-    .update(salesOrders)
-    .set({ invoiceStatus: "final", invoicedAt: now })
-    .where(and(eq(salesOrders.id, so.id), eq(salesOrders.invoiceStatus, "proforma"), eq(salesOrders.status, "confirmed")))
-    .returning();
-  if (!updated) throw new UserError("The order changed while finalising. Reload and try again.");
-  return updated;
-}
-
-/** Turns a final invoice back into a proforma so the order can be corrected. It gets a new issue date when finalised again. */
-export async function reopenInvoice(db: DB, salesOrderId: string) {
-  const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
-  if (!so) throw new UserError("Order not found.");
-  const blocked = reopenBlocker(so);
-  if (blocked) throw new UserError(blocked);
-  const [updated] = await db
-    .update(salesOrders)
-    .set({ invoiceStatus: "proforma", invoicedAt: null, invoiceSentAt: null, invoiceSentTo: null })
-    .where(and(eq(salesOrders.id, so.id), eq(salesOrders.invoiceStatus, "final"), eq(salesOrders.paymentStatus, "unpaid")))
-    .returning();
-  if (!updated) throw new UserError("The order changed while reopening. Reload and try again.");
-  return updated;
-}
+/** What a newly confirmed order sets: its tax invoice is issued now. */
+export const issueInvoice = (now = new Date()) => ({ invoiceStatus: "final" as const, invoicedAt: now });
 
 /** A customer's open (final, unpaid) invoices, oldest first, with what's owing and overdue. */
 export async function accountStatement(db: DB, customerId: string, today: string) {
@@ -164,7 +118,7 @@ export async function invoicesToPrint(db: DB, pick: { ids: string[] } | { delive
         so,
         customer,
         items: items.filter((it) => it.salesOrderId === so.id),
-        // A final invoice shows its issue date; a proforma is dated the day it's printed.
+        // A tax invoice shows its issue date; an order not confirmed yet is dated the day it's printed.
         issued: date.format(so.invoicedAt ?? now),
         delivery: proof ? shownDelivery(proof, timeZone) : null,
       };

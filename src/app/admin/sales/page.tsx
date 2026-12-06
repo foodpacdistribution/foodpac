@@ -41,7 +41,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(salesWhere(filters, today))
-    .orderBy(...salesOrder(filters.view))
+    .orderBy(...salesOrder())
     .limit(SALES_PAGE)
     .offset((page - 1) * SALES_PAGE);
   const [delivery, [{ todaySales }], [{ missedCount }], totals, driverRows] = await Promise.all([

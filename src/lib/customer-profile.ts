@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { creditAccount, creditHistory } from "./credit";
 import { loginOf, loginsByShop } from "./customer-account";
 import type { DB } from "./db";
@@ -65,6 +65,8 @@ export async function customerProfile(db: DB, id: string, today: string) {
         paidAt: salesOrders.paidAt,
         cancelledAt: salesOrders.cancelledAt,
         deliveryOrderId: salesOrders.deliveryOrderId,
+        /** Its delivery's status, for the shipping column. */
+        delivery: sql<string | null>`(select d.status from ${orders} d where d.id = ${salesOrders.deliveryOrderId})`,
       })
       .from(salesOrders)
       .where(eq(salesOrders.customerId, id))

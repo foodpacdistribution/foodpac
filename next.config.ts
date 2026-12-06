@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
   // invoice (staff orders and invoices; the shop's checkout and card payments send the confirmation
   // with the invoice attached).
   outputFileTracingIncludes: Object.fromEntries(
-    ["/admin/sales/**", "/checkout/**", "/api/stripe/webhook"].map((r) => [r, ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"]]),
+    ["/admin/sales/**", "/admin/invoices/**", "/checkout/**", "/api/stripe/webhook"].map((r) => [r, ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"]]),
   ),
   // Pictures are served as they are, not through Vercel's image service: that has a monthly limit,
   // and once it was reached every product photo came back "402 Payment required" (Dec 2026). Photos

@@ -58,6 +58,7 @@ export default async function CheckoutPage() {
         cardKey={stripeEmbedded() ? process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY! : null}
         methods={allowedMethods(c, stripeEnabled())}
         terms={c.paymentTerms}
+        mustPayFirst={c.mustPayFirst}
         creditLeftCents={c.creditLimitCents === null ? null : c.creditLimitCents - balance}
         storeCreditCents={Math.round(storeCredit * 100)}
         offerCents={offerCents}

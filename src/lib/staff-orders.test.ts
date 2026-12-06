@@ -7,7 +7,7 @@ import type { DB } from "./db";
 import { schema } from "./db";
 import { customers, orders, products, salesOrderItems, salesOrders, users } from "./db/schema";
 import { cancelOrder } from "./shop";
-import { createStaffOrder, editBlocker, followDeliveryDate, missedDelivery, moveSalesToDay, updateStaffOrder } from "./staff-orders";
+import { createStaffOrder, deliveryLocked, editBlocker, followDeliveryDate, missedDelivery, moveSalesToDay, updateStaffOrder } from "./staff-orders";
 import { fillWaiting, listWaiting } from "./stock-allocation";
 
 let db: DB;
@@ -96,14 +96,17 @@ describe("orders staff enter", () => {
   });
 
   it("won't change card, cancelled or dispatched orders", () => {
-    expect(editBlocker({ status: "confirmed", paymentMethod: "card", fulfilment: "new", invoiceStatus: "proforma" }, null)).toMatch(/Card/);
-    expect(editBlocker({ status: "cancelled", paymentMethod: "invoice", fulfilment: "new", invoiceStatus: "proforma" }, null)).toMatch(/cancelled/);
-    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice", fulfilment: "new", invoiceStatus: "proforma" }, "dispatched")).toMatch(/out for delivery/);
-    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice", fulfilment: "packed", invoiceStatus: "proforma" }, "planned")).toBeNull();
-    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice", fulfilment: "new", invoiceStatus: "final" }, null)).toMatch(/final/);
-    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice", fulfilment: "loaded", invoiceStatus: "proforma" }, "dispatched")).toMatch(/loaded|out for delivery/);
+    expect(editBlocker({ status: "confirmed", paymentMethod: "card" })).toMatch(/Card/);
+    expect(editBlocker({ status: "cancelled", paymentMethod: "invoice" })).toMatch(/cancelled/);
+    // A tax invoice can still be changed, after delivery too.
+    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice" })).toBeNull();
+    // Once the goods have gone, the delivery day and address stay; lines and prices don't.
+    expect(deliveryLocked({ fulfilment: "packed" }, "planned")).toBeNull();
+    expect(deliveryLocked({ fulfilment: "new" }, "dispatched")).toMatch(/shipped/);
+    expect(deliveryLocked({ fulfilment: "loaded" }, "planned")).toMatch(/shipped/);
+    expect(deliveryLocked({ fulfilment: "loaded" }, "delivered")).toMatch(/delivered/);
     // A failed drop came back on the van: it can be changed and sent again.
-    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice", fulfilment: "loaded", invoiceStatus: "proforma" }, "failed")).toBeNull();
+    expect(deliveryLocked({ fulfilment: "loaded" }, "failed")).toBeNull();
   });
 });
 

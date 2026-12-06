@@ -77,7 +77,6 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
             <tr>
               <th className="w-8 py-2 pr-1 pl-3 sm:w-10 sm:px-4" />
               <th className="w-14 px-2 py-2" />
-              <th className="px-2 py-2 font-medium max-sm:hidden print:table-cell"><T>{"SKU"}</T></th>
               <th className="px-2 py-2 font-medium"><T>{"Product"}</T></th>
               <th className="py-2 pr-3 pl-1 text-right sm:px-4 font-medium whitespace-nowrap"><T>{"Total to pick"}</T></th>
             </tr>
@@ -97,11 +96,8 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
                       <img src={img} alt="" width={48} height={48} loading="eager" className="size-12 max-w-none rounded bg-white object-contain ring-1 ring-slate-200 print:size-10" />
                     )}
                   </td>
-                  <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap max-sm:hidden print:table-cell">{r.sku}</td>
                   <td className="px-2 py-1.5">
                     {r.name}
-                    {/* No room for a column of its own on a phone. */}
-                    <span className="block font-mono text-xs break-all text-slate-500 sm:hidden print:hidden">{r.sku}</span>
                   </td>
                   <td className="py-1.5 pr-3 pl-1 text-right sm:px-4 text-base font-semibold whitespace-nowrap tabular-nums">
                     {r.qty > 0 && (

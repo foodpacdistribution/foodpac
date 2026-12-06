@@ -29,7 +29,7 @@ export default async function AdminInvoicePage({ params }: { params: Promise<{ i
     db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)),
     getSettings(db),
   ]);
-  // A final invoice shows its issue date; a proforma is dated the day it's looked at.
+  // A tax invoice shows its issue date; an order not confirmed yet is dated the day it's looked at.
   const issued = new Intl.DateTimeFormat("en-AU", { timeZone: s.timezone, dateStyle: "long" }).format(so.invoicedAt ?? new Date());
   return (
     <div className="text-leaf-950">

@@ -14,6 +14,7 @@ import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { defaultDeliveryFee, orderTotals, waitingFor } from "@/lib/order-totals";
 import { cartonPrice, cartonSize, formatCartons } from "@/lib/stock-units";
 import { minutesToInput } from "@/lib/time";
+import { matchProducts } from "@/lib/search-match";
 
 export type FormCustomer = {
   id: string;
@@ -28,6 +29,8 @@ export type FormCustomer = {
   firstOrderOffer?: { minCents: number; offCents: number } | null;
   /** Fixed delivery days: the next of them, for a new order's day. Null = the usual next day. */
   nextDay?: string | null;
+  /** Must pay before ordering: no invoice, and the order waits until the payment is recorded. */
+  mustPayFirst?: boolean;
 };
 export type FormProduct = { id: string; sku: string; name: string; packSize: string; unit: string; priceCents: number; cartonPriceCents: number | null; gst: boolean; stock: number; minQty: number; active: boolean; waiting: number };
 
@@ -101,6 +104,8 @@ export type OrderFormProps = {
     deliveryFeeCents: number;
     lines: { productId: string; qty: number; unitPriceCents: number; by?: SellBy }[];
     reserved: Record<string, number>;
+    /** Why the delivery day, time and address can't change (the goods have gone), or null. */
+    deliveryLocked?: string | null;
   };
   defaultDate: string;
   /** Where "back" goes, when not the sales orders list (sales staff don't have it). */
@@ -153,7 +158,7 @@ export function OrderForm(p: OrderFormProps) {
     windowEnd: minutesToInput(o?.windowEndMin ?? null),
     notes: o?.notes ?? (fromQuote ? `From quote ${fromQuote.number}` : ""),
   });
-  const [method, setMethod] = useState<PaymentMethod>(start0?.paymentTerms === "prepay" ? "bank_transfer" : "invoice");
+  const [method, setMethod] = useState<PaymentMethod>(start0?.paymentTerms === "prepay" || start0?.mustPayFirst ? "bank_transfer" : "invoice");
   const [fee, setFee] = useState<string | null>(o ? dollars(o.deliveryFeeCents) : fromQuote ? dollars(fromQuote.deliveryFeeCents) : null);
   const [emailCustomer, setEmailCustomer] = useState(true);
   // Store credit towards a new order: on by default for an exchange.
@@ -188,16 +193,17 @@ export function OrderForm(p: OrderFormProps) {
     setCreditInput(null);
     // A new order goes on the customer's fixed day when they have one; an edited one keeps its day.
     setDelivery((d) => ({ ...d, recipient: c.name, phone: c.phone ?? "", address: c.address ?? "", ...(!o && { deliveryDate: c.nextDay ?? p.defaultDate }) }));
-    setMethod(c.paymentTerms === "prepay" ? "bank_transfer" : "invoice");
+    setMethod(c.paymentTerms === "prepay" || c.mustPayFirst ? "bank_transfer" : "invoice");
     setEmailCustomer(!!c.email);
     // Lines not priced by hand follow the new customer's prices.
     setLines((ls) => ls.map((l) => (l.priceTouched ? l : { ...l, price: dollars(linePrice(c.id, l.productId, l.by)) })));
   };
   const addProduct = (fp: FormProduct) => {
     setLines((ls) => {
+      // The product entered last goes to the top, so it's in view (one already on the order moves up, one more of it).
       const have = ls.find((l) => l.productId === fp.id);
-      if (have) return ls.map((l) => (l === have ? { ...l, qty: String((Number(l.qty) || 0) + Math.max(1, fp.minQty)) } : l));
-      return [...ls, { key: nextKey(), productId: fp.id, qty: String(Math.max(1, fp.minQty)), price: dollars(priceFor(customerId, fp.id)), priceTouched: false, by: "unit" }];
+      if (have) return [{ ...have, qty: String((Number(have.qty) || 0) + Math.max(1, fp.minQty)) }, ...ls.filter((l) => l !== have)];
+      return [{ key: nextKey(), productId: fp.id, qty: String(Math.max(1, fp.minQty)), price: dollars(priceFor(customerId, fp.id)), priceTouched: false, by: "unit" }, ...ls];
     });
   };
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -290,7 +296,7 @@ export function OrderForm(p: OrderFormProps) {
                   return (
                     <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_7.5rem_5.5rem_2rem]">
                       <div className="col-span-2 min-w-0 sm:col-span-1">
-                        <p className="truncate text-sm font-medium text-slate-900">
+                        <p title={l.p.name} className="line-clamp-2 text-sm font-medium break-words text-slate-900">
                           {l.p.name}
                           {!l.p.active && <Badge className="ml-1.5">{tr("Hidden in shop")}</Badge>}
                         </p>
@@ -350,6 +356,8 @@ export function OrderForm(p: OrderFormProps) {
           <Card>
             <CardHeader title={tr("Delivery")} />
             <div className="space-y-3 p-4">
+              {o?.deliveryLocked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">{tr(o.deliveryLocked)} {tr("Products and prices can still change: stock follows.")}</p>}
+              <fieldset disabled={!!o?.deliveryLocked} className="min-w-0 space-y-3 disabled:opacity-60">
               <div className="grid grid-cols-3 gap-2">
                 <Field label={tr("Delivery date")} className="col-span-3 sm:col-span-1 lg:col-span-3">
                   <input type="date" min={o && o.deliveryDate < p.today ? o.deliveryDate : p.today} value={delivery.deliveryDate} onChange={(e) => setDelivery({ ...delivery, deliveryDate: e.target.value })} className={inputCls} />
@@ -372,6 +380,7 @@ export function OrderForm(p: OrderFormProps) {
               <Field label={tr("Delivery address")}>
                 <AddressInput value={delivery.address} onChange={(address) => setDelivery((d) => ({ ...d, address }))} inputClassName={inputCls} />
               </Field>
+              </fieldset>
               <Field label={tr("Delivery instructions (optional)")}>
                 <input value={delivery.instructions} onChange={(e) => setDelivery({ ...delivery, instructions: e.target.value })} placeholder={tr("e.g. Back door, before 10am")} className={inputCls} />
               </Field>
@@ -384,9 +393,14 @@ export function OrderForm(p: OrderFormProps) {
           <Card>
             <CardHeader title={tr("Payment & total")} />
             <div className="space-y-3 p-4">
+              {p.mode === "new" && customer?.mustPayFirst && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                  {tr("This customer must pay before ordering: the order waits as “Pending payment” (no delivery) until you record the payment.")}
+                </p>
+              )}
               {p.mode === "new" && (
                 <div className="grid grid-cols-2 gap-2">
-                  {(["invoice", "bank_transfer"] as const).map((m) => (
+                  {(customer?.mustPayFirst ? (["bank_transfer"] as const) : (["invoice", "bank_transfer"] as const)).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -529,11 +543,8 @@ export function ProductPicker({ products, onPick }: { products: FormProduct[]; o
   const tr = useT();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return products.filter((p) => [p.name, p.sku].some((v) => v.toLowerCase().includes(s))).slice(0, 10);
-  }, [products, q]);
+  // Every word counts, in any order; whole words first ("50ml" before "1050ml", "pac" before "pack").
+  const shown = useMemo(() => matchProducts(products, q, 30), [products, q]);
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
@@ -569,7 +580,7 @@ export function ProductPicker({ products, onPick }: { products: FormProduct[]; o
                 className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-50"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-slate-900">{p.name}</span>
+                  <span title={p.name} className="line-clamp-2 block text-sm font-medium break-words text-slate-900">{p.name}</span>
                   <span className="block truncate text-xs text-slate-500">
                     {p.sku} · {p.packSize || p.unit} · {aud(p.priceCents)}
                   </span>

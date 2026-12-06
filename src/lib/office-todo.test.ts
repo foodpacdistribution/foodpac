@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 describe("what's waiting on the office", () => {
   it("is nothing on an empty system", async () => {
-    expect(await officeTodo(db, today)).toEqual({ approvals: 0, enquiries: 0, priceMatches: 0, toConfirm: 0, toInvoice: 0, toEmail: 0, overdue: 0, overdueCents: 0, toXero: 0 });
+    expect(await officeTodo(db, today)).toEqual({ approvals: 0, enquiries: 0, priceMatches: 0, toConfirm: 0, toEmail: 0, overdue: 0, overdueCents: 0, toXero: 0 });
   });
 
   it("counts each kind, the same as the list it links to", async () => {
@@ -30,17 +30,17 @@ describe("what's waiting on the office", () => {
     let n = 0;
     const order = (over: Partial<typeof salesOrders.$inferInsert>) =>
       db.insert(salesOrders).values({ number: `SO-${++n}`, customerId: c.id, status: "confirmed", paymentMethod: "invoice", subtotalCents: 1000, deliveryFeeCents: 0, gstCents: 100, totalCents: 1100, deliveryDate: today, recipient: "M", address: "1 Main St", idempotencyKey: `k${n}`, ...over });
-    await order({ deliveryOrderId: await delivery("delivered") }); // to invoice
-    await order({ deliveryOrderId: await delivery("pending") }); // not delivered yet
+    await order({ invoiceStatus: "final", invoicedAt: new Date(), invoiceSentAt: new Date(), deliveryOrderId: await delivery("delivered") }); // delivered, emailed
+    await order({ invoiceStatus: "final", invoicedAt: new Date(), invoiceSentAt: new Date(), xeroExportedAt: new Date(), deliveryOrderId: await delivery("pending") }); // not delivered yet
     await order({ invoiceStatus: "final", invoicedAt: new Date(), dueDate: "2026-11-29", paidCents: 400 }); // to email, overdue by $7, to Xero
     await order({ invoiceStatus: "final", invoicedAt: new Date(), invoiceSentAt: new Date(), dueDate: today, xeroExportedAt: new Date() }); // due today: not overdue
     await order({ invoiceStatus: "final", invoicedAt: new Date(), paymentStatus: "paid", dueDate: "2026-11-01", xeroExportedAt: new Date() });
     await order({ invoiceStatus: "final", invoicedAt: new Date(), status: "cancelled", dueDate: "2026-11-01" });
     await order({ status: "pending", paymentMethod: "card" });
     const todo = await officeTodo(db, today);
-    expect(todo).toEqual({ approvals: 1, enquiries: 1, priceMatches: 0, toConfirm: 1, toInvoice: 1, toEmail: 1, overdue: 1, overdueCents: 700, toXero: 1 });
+    expect(todo).toEqual({ approvals: 1, enquiries: 1, priceMatches: 0, toConfirm: 1, toEmail: 1, overdue: 1, overdueCents: 700, toXero: 2 });
     const listed = async (view: SalesFilters["view"]) => (await salesTotals(db, salesFilters({ view }), today)).orders;
-    expect([await listed("delivered"), await listed("email"), await listed("overdue")]).toEqual([todo.toInvoice, todo.toEmail, todo.overdue]);
+    expect([await listed("email"), await listed("overdue")]).toEqual([todo.toEmail, todo.overdue]);
     expect(await db.select().from(orders).where(eq(orders.status, "delivered"))).toHaveLength(1);
   });
 });

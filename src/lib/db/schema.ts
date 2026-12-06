@@ -145,6 +145,11 @@ export const customers = pgTable("customers", {
   registeredOnline: boolean("registered_online").notNull().default(false),
   /** prepay = card or bank transfer up front; netN = invoice due N days after delivery. */
   paymentTerms: text("payment_terms").$type<PaymentTerms>().notNull().default("prepay"),
+  /**
+   * Must pay before the order goes ahead: no invoice terms, and a shop order paid by bank transfer
+   * waits (pending payment, no delivery) until staff record the money; card orders are paid at checkout.
+   */
+  mustPayFirst: boolean("must_pay_first").notNull().default(false),
   /** Max unpaid invoice balance for account customers. null = no limit. */
   creditLimitCents: integer("credit_limit_cents"),
   /**
@@ -830,7 +835,10 @@ export type SalesStatus = "pending" | "confirmed" | "cancelled";
 export type PaymentStatus = "unpaid" | "paid" | "failed" | "refunded";
 export type PaymentMethod = "card" | "bank_transfer" | "invoice";
 export type FulfilmentStatus = "new" | "picking" | "packed" | "loaded";
-/** proforma = lines and prices can still change; final = the tax invoice, locked. */
+/**
+ * proforma = the order isn't confirmed yet (awaiting payment or the office); final = the tax
+ * invoice, issued when the order is confirmed. Staff can still change a final invoice's order.
+ */
 export type InvoiceStatus = "proforma" | "final";
 
 export const salesOrderNo = pgSequence("sales_order_no", { startWith: 10001 });
@@ -867,8 +875,10 @@ export const salesOrders = pgTable(
     /** Invoice due date for account customers. */
     dueDate: date("due_date", { mode: "string" }),
     invoiceStatus: text("invoice_status").$type<InvoiceStatus>().notNull().default("proforma"),
-    /** When the invoice was made final: the tax invoice's issue date. */
+    /** When the invoice was made final (the order was confirmed): the tax invoice's issue date. */
     invoicedAt: timestamp("invoiced_at", { withTimezone: true }),
+    /** Last time staff changed the order after its tax invoice was issued (Xero needs changing by hand if it went there before). */
+    invoiceChangedAt: timestamp("invoice_changed_at", { withTimezone: true }),
     /** Last time the final invoice was emailed to the customer, and to which address. */
     invoiceSentAt: timestamp("invoice_sent_at", { withTimezone: true }),
     invoiceSentTo: text("invoice_sent_to"),

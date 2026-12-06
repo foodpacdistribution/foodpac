@@ -57,3 +57,14 @@ describe("the on-site card payment page in Chinese", () => {
     expect(translate(zh, "{n} × carton ({units} {unit})", { n: 2, units: 40, unit: "packet" })).toBe("2 箱（40 packet）");
   });
 });
+
+describe("shipping, invoices and paying first in Chinese", () => {
+  it("translates the new labels and messages", () => {
+    expect(translate(zh, "Shipped")).toBe("已发货");
+    expect(translate(zh, "Not shipped")).toBe("待发货");
+    expect(translate(zh, "3 orders marked shipped")).toBe("已将 3 个订单标记为已发货");
+    expect(translate(zh, "1 order marked delivered")).toBe("已将 1 个订单标记为已送达");
+    expect(translate(zh, "Must pay before ordering")).toBe("必须先付款才能下单");
+    expect(translate(zh, "Download all ({n} PDFs)", { n: 12 })).toBe("全部下载 (12 个 PDF)");
+  });
+});

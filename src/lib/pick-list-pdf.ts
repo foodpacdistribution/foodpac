@@ -24,7 +24,7 @@ const GREY = "#6b6b6b";
 const RULE = "#d4d4d4";
 const PHOTO = 32;
 /** x of each column; the quantity is right-aligned at the end. */
-const X = { box: 4, photo: 24, sku: 64, name: 166, qty: W - 92 };
+const X = { box: 4, photo: 24, name: 64, qty: W - 92 };
 
 /**
  * Writes the PDF as it goes. `tr` puts the headings, units and dates in the reader's language.
@@ -73,7 +73,6 @@ export async function pickListPdf(db: DB, orders: PickListOrder[], tr: (text: st
     const head = () => {
       doc.rect(M, y, W, 17).fill("#f5f5f5");
       set("b", 8, GREY);
-      put(tr("SKU"), X.sku, y + 3, 90);
       put(tr("Product"), X.name, y + 3, 120);
       put(tr("Total to pick"), X.qty, y + 3, W - X.qty - 4, "right");
       y += 17;
@@ -91,15 +90,12 @@ export async function pickListPdf(db: DB, orders: PickListOrder[], tr: (text: st
     }
     for (const r of rows) {
       const nameW = X.qty - X.name - 8;
-      const skuW = X.name - X.sku - 6;
       const waiting = r.waiting > 0 ? `${r.waiting} ${tr(r.unit)} ${tr("waiting for stock")}` : "";
       set("r", 10);
       const nameH = doc.heightOfString(r.name, { width: nameW });
-      set("r", 8);
-      const skuH = doc.heightOfString(r.sku, { width: skuW });
       const waitH = waiting ? doc.heightOfString(waiting, { width: W - X.qty - 4 }) : 0;
       const qtyH = (r.qty > 0 ? 17 : 0) + waitH;
-      const h = Math.max(PHOTO + 4, nameH + 6, skuH + 6, qtyH + 6);
+      const h = Math.max(PHOTO + 4, nameH + 6, qtyH + 6);
       if (y + h > BOTTOM) {
         doc.addPage();
         y = M;
@@ -112,8 +108,6 @@ export async function pickListPdf(db: DB, orders: PickListOrder[], tr: (text: st
       doc.roundedRect(M + X.box, mid - 6, 12, 12, 2).lineWidth(0.8).strokeColor("#8a8a8a").stroke();
       const img = r.productId ? images.get(r.productId) : undefined;
       if (img) doc.image(img, M + X.photo, mid - PHOTO / 2, { fit: [PHOTO, PHOTO], align: "center", valign: "center" });
-      set("r", 8);
-      put(r.sku, X.sku, mid - skuH / 2, skuW);
       set("r", 10);
       put(r.name, X.name, mid - nameH / 2, nameW);
       let at = mid - qtyH / 2;

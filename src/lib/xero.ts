@@ -11,6 +11,9 @@ import { type XeroInvoice, xeroBlocker, xeroCsv } from "./xero-csv";
 // can't go over twice; a file that wasn't imported after all can be undone. Payments aren't
 // exported: Xero matches those from the bank feed.
 
+/** Exported before the invoice was last issued or changed: Xero has an old copy. */
+const outOfDate = () => sql`${salesOrders.xeroExportedAt} < greatest(${salesOrders.invoicedAt}, ${salesOrders.invoiceChangedAt})`;
+
 /** Invoices in one file: at most two lines each, so 400 lines. (Guides put Xero's limit at about 500; unconfirmed.) */
 export const XERO_BATCH = 200;
 
@@ -106,7 +109,7 @@ export async function markInXero(db: DB, ids: string[], now = new Date()) {
         inArray(salesOrders.id, ids),
         eq(salesOrders.invoiceStatus, "final"),
         ne(salesOrders.status, "cancelled"),
-        or(isNull(salesOrders.xeroExportedAt), lt(salesOrders.xeroExportedAt, salesOrders.invoicedAt)),
+        or(isNull(salesOrders.xeroExportedAt), outOfDate()),
       ),
     )
     .returning({ id: salesOrders.id });
@@ -144,7 +147,7 @@ export async function xeroToFix(db: DB) {
     .select({ id: salesOrders.id, number: salesOrders.number, customer: customers.name, status: salesOrders.status, invoiceStatus: salesOrders.invoiceStatus, totalCents: salesOrders.totalCents })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
-    .where(and(isNotNull(salesOrders.xeroExportedAt), or(eq(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "proforma"), lt(salesOrders.xeroExportedAt, salesOrders.invoicedAt))))
+    .where(and(isNotNull(salesOrders.xeroExportedAt), or(eq(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "proforma"), outOfDate())))
     .orderBy(asc(salesOrders.number));
   return rows.map((r) => ({
     id: r.id,
@@ -160,6 +163,6 @@ export async function xeroFixed(db: DB, id: string, now = new Date()) {
   const [so] = await db.select({ status: salesOrders.status, invoiceStatus: salesOrders.invoiceStatus }).from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
   if (!so) throw new UserError("Order not found.");
   if (so.status === "cancelled") await db.update(salesOrders).set({ xeroExportedAt: null }).where(eq(salesOrders.id, id));
-  else if (so.invoiceStatus === "proforma") throw new UserError("Finalise the invoice again first.");
+  else if (so.invoiceStatus === "proforma") throw new UserError("This order isn't confirmed, so it has no tax invoice.");
   else await markInXero(db, [id], now);
 }

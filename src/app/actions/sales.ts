@@ -9,7 +9,6 @@ import { getDb } from "@/lib/db";
 import { applyCreditToOrder, releaseOrderCredit } from "@/lib/credit";
 import { assertMayServe, takeOn } from "@/lib/rep-scope";
 import { linkExchangeOrder } from "@/lib/customer-returns";
-import { finaliseInvoice, reopenInvoice } from "@/lib/invoices";
 import { orderConfirmed, sendInvoice } from "@/lib/notify";
 import { customers, orderRefunds, type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { amountDue, aud, parseDollars } from "@/lib/money";
@@ -26,6 +25,7 @@ import { pruneEmptyRoutes } from "@/lib/shipments";
 import { fillWaiting, returnStock } from "@/lib/stock-allocation";
 import type { DB } from "@/lib/db";
 import { geocodeOrderIds } from "@/lib/sync";
+import { markDeliveredByOffice } from "@/lib/office-delivery";
 
 function revalidate(id?: string) {
   revalidatePath("/admin/sales");
@@ -59,22 +59,24 @@ export async function confirmSale(id: string) {
   });
 }
 
-/** Makes the proforma the final tax invoice (locks the order), and with `email` sends it to the customer straight away. */
-export async function finaliseSaleInvoice(id: string, opts: { email: boolean }) {
-  return attempt(async () => {
-    const { db } = await load(id);
-    const so = await finaliseInvoice(db, id);
-    revalidate(id);
-    revalidatePath(`/portal/orders/${id}`);
-    if (!opts.email) return { message: `Invoice ${so.number} is final` };
-    const r = await sendInvoice(db, id);
-    revalidate(id);
-    if (!r.sent) throw new UserError(`Invoice ${so.number} is final, but it wasn't emailed: ${r.reason}`);
-    return { message: `Invoice ${so.number} is final and emailed to ${r.to}` };
-  });
+/**
+ * A pending order now paid in full by bank transfer (a customer who must pay first): it goes ahead
+ * as if confirmed by hand, delivery and confirmation email included. Says whether it did.
+ */
+async function confirmIfPaid(db: DB, id: string) {
+  const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
+  if (!so || so.status !== "pending" || so.paymentMethod === "card" || so.paymentStatus !== "paid") return false;
+  await confirmOrder(db, id);
+  after(() => orderConfirmed(id, { office: false }));
+  const [now] = await db.select({ d: salesOrders.deliveryOrderId }).from(salesOrders).where(eq(salesOrders.id, id));
+  if (now?.d) {
+    const deliveryId = now.d;
+    after(async () => geocodeOrderIds(await getDb(), [deliveryId]));
+  }
+  return true;
 }
 
-/** Emails (or re-emails) the final invoice with the customer's statement of account. */
+/** Emails (or re-emails) the tax invoice with the customer's statement of account. */
 export async function emailSaleInvoice(id: string) {
   return attempt(async () => {
     const { db, so } = await load(id);
@@ -112,19 +114,11 @@ async function each(ids: string[], step: (db: DB, so: typeof salesOrders.$inferS
   return result;
 }
 
-/** Makes several proformas final at once. Ones that can't be (not confirmed yet, cancelled) are reported. */
-export async function finaliseMany(ids: string[]) {
-  return attempt<BatchResult>(async () => {
-    await assertUser(STAFF);
-    return { data: await each(ids.slice(0, 200), async (db, so) => void (await finaliseInvoice(db, so.id))) };
-  });
-}
-
 /** How many invoices emailMany takes: the list sends a few at a time, so it can show progress. */
 const EMAILS_PER_CALL = 5;
 
 /**
- * Emails several final invoices, never one that has already been emailed (the order's own page
+ * Emails several tax invoices, never one that has already been emailed (the order's own page
  * sends those again), so a batch that's retried doesn't write to a customer twice.
  */
 export async function emailMany(ids: string[]) {
@@ -141,17 +135,6 @@ export async function emailMany(ids: string[]) {
         if (!r.sent) throw new UserError(r.reason);
       }),
     };
-  });
-}
-
-/** Turns a final invoice back into a proforma so the order can be corrected. */
-export async function reopenSaleInvoice(id: string) {
-  return attempt(async () => {
-    const { db, so } = await load(id);
-    await reopenInvoice(db, id);
-    revalidate(id);
-    revalidatePath(`/portal/orders/${id}`);
-    return { message: `Invoice ${so.number} is a proforma again` };
   });
 }
 
@@ -178,8 +161,10 @@ export async function addSalePayment(id: string, p: { amount: string; method: Sa
     if (!cents) throw new UserError("Enter the amount received.");
     const today = todayIn((await getSettings(db)).timezone);
     const so = await recordPayment(db, id, { amountCents: cents, method: p.method, paidOn: String(p.paidOn ?? ""), reference: String(p.reference ?? ""), notes: String(p.notes ?? "") }, today, user.id);
+    const confirmed = await confirmIfPaid(db, id);
     revalidate(id);
     revalidatePath("/portal", "layout");
+    if (confirmed) return { message: "Payment recorded. The order is paid in full, confirmed and sent for delivery." };
     return { message: so.paymentStatus === "paid" ? "Payment recorded. The order is paid in full." : `Payment recorded. ${aud(amountDue(so))} still to pay.` };
   });
 }
@@ -206,6 +191,10 @@ export async function markPaid(id: string, paid: boolean) {
     if (paid && so.paymentMethod !== "card") {
       const today = todayIn((await getSettings(db)).timezone);
       await recordPayment(db, id, { method: "bank_transfer", paidOn: today }, today, user.id);
+      if (await confirmIfPaid(db, id)) {
+        revalidate(id);
+        return { message: "Marked as paid, confirmed and sent for delivery" };
+      }
     } else {
       await db
         .update(salesOrders)
@@ -231,6 +220,7 @@ export async function markManyPaid(ids: string[]) {
     for (const r of rows) {
       try {
         await recordPayment(db, r.id, { method: "bank_transfer", paidOn: today }, today, user.id);
+        await confirmIfPaid(db, r.id);
         done++;
       } catch (err) {
         // Paid or cancelled by someone else in the meantime: nothing to do for it.
@@ -242,7 +232,7 @@ export async function markManyPaid(ids: string[]) {
   });
 }
 
-/** Warehouse progress: picking → packed → loaded. Applies to several orders at once from the list. */
+/** Shipping: "loaded" = shipped (on its way), "new" = not shipped yet (undo). Several orders at once from the list. */
 export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
   return attempt(async () => {
     await assertUser(STAFF);
@@ -254,7 +244,22 @@ export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
       .where(and(inArray(salesOrders.id, ids.slice(0, 500)), eq(salesOrders.status, "confirmed")))
       .returning({ id: salesOrders.id });
     revalidate(ids.length === 1 ? ids[0] : undefined);
-    return { message: `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
+    return { message: status === "loaded" ? `${rows.length} order${rows.length === 1 ? "" : "s"} marked shipped` : `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
+  });
+}
+
+/** The office marks orders delivered (no signature; the customer isn't emailed). */
+export async function markSalesDelivered(ids: string[]) {
+  return attempt(async () => {
+    const user = await assertUser(STAFF);
+    const r = await markDeliveredByOffice(await getDb(), ids, user.id);
+    for (const id of ids.slice(0, 50)) revalidatePath(`/portal/orders/${id}`);
+    revalidate(ids.length === 1 ? ids[0] : undefined);
+    revalidatePath("/admin/shipments");
+    revalidatePath("/driver", "layout");
+    if (!r.done) throw new UserError(r.skipped.length === 1 ? r.skipped[0].reason : `None marked delivered: ${r.skipped.map((x) => `${x.number} (${x.reason})`).join(", ")}`);
+    const rest = r.skipped.length ? ` · not marked: ${r.skipped.map((x) => `${x.number} (${x.reason})`).join(", ")}` : "";
+    return { message: `${r.done} order${r.done === 1 ? "" : "s"} marked delivered${rest}` };
   });
 }
 
@@ -441,11 +446,13 @@ export async function createOrderForCustomer(p: StaffOrderPayload) {
       const id = so.deliveryOrderId;
       after(async () => geocodeOrderIds(await getDb(), [id]));
     }
-    if (p.emailCustomer) after(() => orderConfirmed(so.id, { office: false }));
+    // A customer who must pay first: the order waits for the money, and the email says how to pay.
+    if (p.emailCustomer) after(() => orderConfirmed(so.id, { office: false, awaitingPayment: so.status === "pending" }));
     revalidate(so.id);
     revalidatePath("/admin/products");
     revalidatePath(`/admin/customers/${customerId}`);
     revalidatePath("/", "layout");
+    if (so.status === "pending") return { message: `Order ${so.number} placed. It goes ahead once the payment is recorded.`, data: { id: so.id } };
     return { message: `Order ${so.number} placed`, data: { id: so.id } };
   });
 }

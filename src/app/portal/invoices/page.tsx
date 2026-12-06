@@ -79,7 +79,7 @@ export default async function InvoicesPage() {
                 <span className="block font-semibold text-leaf-700">{r.number}</span>
                 <span className="block text-xs text-leaf-900/55">
                   <Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt), { day: "numeric", month: "short", year: "numeric" })}</Tx>
-                  {r.invoiceStatus === "proforma" && <> · <T>{"Proforma"}</T></>}
+                  {r.invoiceStatus === "proforma" && <> · <T>{"Not confirmed yet"}</T></>}
                 </span>
                 {r.dueDate && r.paymentStatus === "unpaid" && (
                   <span className="block text-xs text-leaf-900/55">
@@ -121,7 +121,7 @@ export default async function InvoicesPage() {
                   </Link>
                   <span className="block text-xs text-leaf-900/50">
                     {<Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt))}</Tx>}
-                    {r.invoiceStatus === "proforma" && <>{" · "}<T>{"Proforma"}</T></>}
+                    {r.invoiceStatus === "proforma" && <>{" · "}<T>{"Not confirmed yet"}</T></>}
                   </span>
                 </td>
                 <td className="px-2 py-3 text-leaf-900/70"><Tx>{PAYMENT_METHOD_LABEL[r.paymentMethod]}</Tx></td>

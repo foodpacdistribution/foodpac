@@ -6,9 +6,8 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DB } from "./db";
 import { schema } from "./db";
 import { customers, products, salesOrders, settings, users } from "./db/schema";
-import { finaliseInvoice, reopenInvoice } from "./invoices";
 import { cancelOrder } from "./shop";
-import { createStaffOrder } from "./staff-orders";
+import { createStaffOrder, updateStaffOrder } from "./staff-orders";
 import { exportToXero, markInXero, undoXeroBatch, xeroBatchCsv, xeroBatches, xeroFixed, xeroToFix, xeroWaiting } from "./xero";
 import { XERO_HEADERS, xeroBlocker, xeroCsv } from "./xero-csv";
 
@@ -39,9 +38,16 @@ beforeEach(async () => {
 const base = { deliveryDate: "2026-11-12", recipient: "Mei", phone: null, address: "1 Main St", instructions: null, windowStartMin: null, windowEndMin: null, notes: null, deliveryFeeCents: 0 };
 const place = async (lines = [{ productId: cups, qty: 1, unitPriceCents: 1000 }], deliveryFeeCents = 0) =>
   (await createStaffOrder(db, staff, { ...base, deliveryFeeCents, customerId: cust, lines, method: "invoice", idempotencyKey: `k${++key}` }, "2026-11-10")).id;
+/** A confirmed order: its tax invoice issued at `at`. */
 const final = async (at = "2026-11-10T03:00:00Z", ...a: Parameters<typeof place>) => {
   const id = await place(...a);
-  await finaliseInvoice(db, id, new Date(at));
+  await db.update(salesOrders).set({ invoicedAt: new Date(at) }).where(eq(salesOrders.id, id));
+  return id;
+};
+/** An order not confirmed yet (awaiting payment): no tax invoice. */
+const unconfirmed = async () => {
+  const id = await place();
+  await db.update(salesOrders).set({ status: "pending", invoiceStatus: "proforma", invoicedAt: null }).where(eq(salesOrders.id, id));
   return id;
 };
 const ids = async (range = {}) => (await xeroWaiting(db, range, TZ)).ready.map((r) => r.id);
@@ -78,8 +84,8 @@ describe("the Xero file", () => {
 });
 
 describe("what goes to Xero", () => {
-  it("only final invoices, by issue day in the business's timezone", async () => {
-    await place(); // proforma
+  it("only tax invoices, by issue day in the business's timezone", async () => {
+    await unconfirmed();
     const gone = await place();
     await cancelOrder(db, gone);
     const late = await final("2026-11-10T13:59:00Z"); // 11:59 pm on the 10th in Brisbane
@@ -122,25 +128,22 @@ describe("what goes to Xero", () => {
 
   it("marks the ones entered before the export existed", async () => {
     const id = await final();
-    const draft = await place();
+    const draft = await unconfirmed();
     expect(await markInXero(db, [id, draft])).toBe(1);
     expect(await ids()).toEqual([]);
   });
 });
 
 describe("changes after the export", () => {
-  it("asks for Xero to be corrected when an invoice is reopened and finalised again", async () => {
+  it("asks for Xero to be corrected when a tax invoice is changed after it went there", async () => {
     const id = await final();
     await exportToXero(db, [id], "200", TZ, new Date("2026-11-15T00:00:00Z"));
     expect(await xeroToFix(db)).toEqual([]);
-    await reopenInvoice(db, id);
-    expect((await xeroToFix(db)).map((r) => r.what)).toEqual(["reopened"]);
-    await expect(xeroFixed(db, id)).rejects.toThrow(/Finalise/);
-    await finaliseInvoice(db, id, new Date("2026-11-16T00:00:00Z"));
+    await updateStaffOrder(db, id, { ...base, lines: [{ productId: cups, qty: 2, unitPriceCents: 1000 }] }, "2026-11-10");
     expect((await xeroToFix(db)).map((r) => r.what)).toEqual(["changed"]);
     // Xero already has this number, so it doesn't go into another file.
     expect(await ids()).toEqual([]);
-    await xeroFixed(db, id, new Date("2026-11-17T00:00:00Z"));
+    await xeroFixed(db, id);
     expect(await xeroToFix(db)).toEqual([]);
   });
 
