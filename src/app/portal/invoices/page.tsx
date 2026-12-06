@@ -32,7 +32,8 @@ export default async function InvoicesPage() {
     .limit(200);
   const [credit, creditRows] = await Promise.all([creditAccount(db, c.id), creditHistory(db, c.id, 100)]);
   const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
-  const unpaid = rows.filter((r) => r.paymentStatus === "unpaid");
+  // A back order isn't invoiced yet: nothing is owed on it until it's sent.
+  const unpaid = rows.filter((r) => r.paymentStatus === "unpaid" && r.status !== "back_order");
   // Store credit used and payments received come off what's owed.
   const due = amountDue;
   const owing = unpaid.reduce((t, r) => t + due(r), 0);
@@ -79,7 +80,7 @@ export default async function InvoicesPage() {
                 <span className="block font-semibold text-leaf-700">{r.number}</span>
                 <span className="block text-xs text-leaf-900/55">
                   <Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt), { day: "numeric", month: "short", year: "numeric" })}</Tx>
-                  {r.invoiceStatus === "proforma" && <> · <T>{"Not confirmed yet"}</T></>}
+                  {r.invoiceStatus === "proforma" && <> · <T>{r.status === "back_order" ? "Waiting for delivery" : "Not confirmed yet"}</T></>}
                 </span>
                 {r.dueDate && r.paymentStatus === "unpaid" && (
                   <span className="block text-xs text-leaf-900/55">
@@ -121,7 +122,7 @@ export default async function InvoicesPage() {
                   </Link>
                   <span className="block text-xs text-leaf-900/50">
                     {<Tx>{prettyDate(todayIn(s.timezone, r.invoicedAt ?? r.createdAt))}</Tx>}
-                    {r.invoiceStatus === "proforma" && <>{" · "}<T>{"Not confirmed yet"}</T></>}
+                    {r.invoiceStatus === "proforma" && <>{" · "}<T>{r.status === "back_order" ? "Waiting for delivery" : "Not confirmed yet"}</T></>}
                   </span>
                 </td>
                 <td className="px-2 py-3 text-leaf-900/70"><Tx>{PAYMENT_METHOD_LABEL[r.paymentMethod]}</Tx></td>

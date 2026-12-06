@@ -54,6 +54,7 @@ export function SalesClient({
   totals,
   emailEnabled,
   missedCount,
+  backCount,
   isAdmin,
   drivers,
 }: {
@@ -68,6 +69,7 @@ export function SalesClient({
   totals: { orders: number; totalCents: number; toPick: number; unpaid: number };
   emailEnabled: boolean;
   missedCount: number;
+  backCount: number;
   isAdmin: boolean;
   /** Active drivers, to put ticked orders on their shipment. */
   drivers: { id: string; name: string }[];
@@ -146,7 +148,7 @@ export function SalesClient({
   return (
     <>
       <PageHeader
-        title={tr("Sales Orders")}
+        title={tr("Sales")}
         subtitle={tr("Orders from the online shop and orders entered here by staff. Confirmed orders go to the route planner automatically on their delivery day.")}
         actions={
           <>
@@ -228,6 +230,7 @@ export function SalesClient({
         {[
           ["open", "Open"],
           ["missed", missedCount ? `Missed day (${missedCount})` : "Missed day"],
+          ["back", backCount ? `Back orders (${backCount})` : "Back orders"],
           ["email", "To email"],
           ["unpaid", "Unpaid"],
           ["overdue", "Overdue"],
@@ -312,7 +315,7 @@ export function SalesClient({
       {rows.length === 0 ? (
         <Card>
           <EmptyState icon={ShoppingBag} title={tr("No orders here")}>
-            {filtered ? tr("Try another search or date range.") : view === "missed" ? tr("Every order whose day has passed was delivered.") : tr("Orders placed in the online shop appear here.")}</EmptyState>
+            {filtered ? tr("Try another search or date range.") : view === "missed" ? tr("Every order whose day has passed was delivered.") : view === "back" ? tr("No back orders. Goods still waiting for stock can be split off an order into one.") : tr("Orders placed in the online shop appear here.")}</EmptyState>
         </Card>
       ) : (
         <>
@@ -342,6 +345,7 @@ export function SalesClient({
                       {r.status === "confirmed" && shippingBadge(r)}
                       {missedBadge(r)}
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
+                      {r.status === "back_order" && r.waiting === 0 && <Badge tone="green">{tr("Goods in: ready to send")}</Badge>}
                     </span>
                   </Link>
                 </div>
@@ -378,6 +382,7 @@ export function SalesClient({
                         {r.customer} · {tr(r.items === 1 ? "{n} item" : "{n} items", { n: r.items })}
                       </p>
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red" className="mt-1">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
+                      {r.status === "back_order" && r.waiting === 0 && <Badge tone="green" className="mt-1">{tr("Goods in: ready to send")}</Badge>}
                     </td>
                     <td className={cx("px-2 py-2.5", r.deliveryDate === today && "font-semibold", r.missed && "text-red-700")}>
                       {/* Click the day to see only that day's orders. */}

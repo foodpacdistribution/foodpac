@@ -17,6 +17,8 @@ export function InvoiceActions(p: {
   number: string;
   /** The order is confirmed, so its tax invoice has been issued. */
   confirmed: boolean;
+  /** A back order: its tax invoice is issued when it's sent. */
+  backOrder?: boolean;
   issued: string | null;
   /** Last changed after it was issued, if it has been. */
   changed: string | null;
@@ -33,7 +35,9 @@ export function InvoiceActions(p: {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const canEmail = p.confirmed && p.emailEnabled && !!p.emailTo;
   const emailHint = !p.confirmed
-    ? tr("The tax invoice is issued once the order is confirmed.")
+    ? p.backOrder
+      ? tr("A back order's tax invoice is issued when it's sent out.")
+      : tr("The tax invoice is issued once the order is confirmed.")
     : !p.emailEnabled
       ? tr("Email isn't set up yet, so invoices can't be emailed. Print it or save it as a PDF instead.")
       : !p.emailTo
@@ -57,7 +61,7 @@ export function InvoiceActions(p: {
 
       <div className="flex flex-wrap gap-2 pt-1">
         <Link href={`/admin/sales/${p.id}/invoice`} className={btn("secondary", "sm")}>
-          <FileText className="size-3.5" /> {tr("Tax invoice")}
+          <FileText className="size-3.5" /> {p.confirmed ? tr("Tax invoice") : p.backOrder ? tr("View back order") : tr("View order")}
         </Link>
         {canEmail && (
           <button

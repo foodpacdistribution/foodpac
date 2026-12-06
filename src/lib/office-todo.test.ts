@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 describe("what's waiting on the office", () => {
   it("is nothing on an empty system", async () => {
-    expect(await officeTodo(db, today)).toEqual({ approvals: 0, enquiries: 0, priceMatches: 0, toConfirm: 0, toEmail: 0, overdue: 0, overdueCents: 0, toXero: 0 });
+    expect(await officeTodo(db, today)).toEqual({ approvals: 0, enquiries: 0, priceMatches: 0, toConfirm: 0, backReady: 0, toEmail: 0, overdue: 0, overdueCents: 0, toXero: 0 });
   });
 
   it("counts each kind, the same as the list it links to", async () => {
@@ -38,7 +38,7 @@ describe("what's waiting on the office", () => {
     await order({ invoiceStatus: "final", invoicedAt: new Date(), status: "cancelled", dueDate: "2026-11-01" });
     await order({ status: "pending", paymentMethod: "card" });
     const todo = await officeTodo(db, today);
-    expect(todo).toEqual({ approvals: 1, enquiries: 1, priceMatches: 0, toConfirm: 1, toEmail: 1, overdue: 1, overdueCents: 700, toXero: 2 });
+    expect(todo).toEqual({ approvals: 1, enquiries: 1, priceMatches: 0, toConfirm: 1, backReady: 0, toEmail: 1, overdue: 1, overdueCents: 700, toXero: 2 });
     const listed = async (view: SalesFilters["view"]) => (await salesTotals(db, salesFilters({ view }), today)).orders;
     expect([await listed("email"), await listed("overdue")]).toEqual([todo.toEmail, todo.overdue]);
     expect(await db.select().from(orders).where(eq(orders.status, "delivered"))).toHaveLength(1);

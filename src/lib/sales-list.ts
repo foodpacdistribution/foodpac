@@ -5,9 +5,9 @@ import type { DB } from "./db";
 import { customers, salesOrders } from "./db/schema";
 import { missedDelivery } from "./staff-orders";
 
-// The Sales Orders list: its views and search, shared by the page and its spreadsheet export.
+// The Sales list: its views and search, shared by the page and its spreadsheet export.
 
-export const SALES_VIEWS = ["open", "missed", "email", "unpaid", "overdue", "all", "cancelled"] as const;
+export const SALES_VIEWS = ["open", "missed", "back", "email", "unpaid", "overdue", "all", "cancelled"] as const;
 /** Orders on one page of the list. */
 export const SALES_PAGE = 20;
 
@@ -31,11 +31,15 @@ export const finalToEmail = () =>
 export function salesWhere({ view, q, from, to }: SalesFilters, today: string) {
   return and(
     view === "open"
-      ? and(ne(salesOrders.status, "cancelled"), from ? undefined : or(gte(salesOrders.deliveryDate, shiftDate(today, -1)), missedDelivery(today)))
+      ? // Back orders stay open whatever their day, until they're sent or cancelled.
+        and(ne(salesOrders.status, "cancelled"), from ? undefined : or(gte(salesOrders.deliveryDate, shiftDate(today, -1)), missedDelivery(today), eq(salesOrders.status, "back_order")))
       : view === "missed"
         ? missedDelivery(today)
+        : view === "back"
+          ? eq(salesOrders.status, "back_order")
         : view === "unpaid"
-          ? and(ne(salesOrders.status, "cancelled"), eq(salesOrders.paymentStatus, "unpaid"))
+          ? // A back order isn't invoiced yet, so nothing is owed on it.
+            and(ne(salesOrders.status, "cancelled"), ne(salesOrders.status, "back_order"), eq(salesOrders.paymentStatus, "unpaid"))
           : view === "email"
             ? finalToEmail()
             : view === "overdue"
@@ -62,7 +66,7 @@ export async function salesTotals(db: DB, filters: SalesFilters, today: string) 
       orders: sql<number>`count(*)::int`,
       totalCents: sql<number>`coalesce(sum(${salesOrders.totalCents}) filter (where ${live}), 0)::bigint`,
       toPick: sql<number>`(count(*) filter (where ${salesOrders.status} = 'confirmed' and ${salesOrders.fulfilment} = 'new'))::int`,
-      unpaid: sql<number>`(count(*) filter (where ${salesOrders.paymentStatus} = 'unpaid' and ${live}))::int`,
+      unpaid: sql<number>`(count(*) filter (where ${salesOrders.paymentStatus} = 'unpaid' and ${live} and ${salesOrders.status} <> 'back_order'))::int`,
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))

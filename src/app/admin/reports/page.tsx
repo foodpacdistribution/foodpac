@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, gte, lt, lte, ne, sql } from "drizzle-orm";
-import { AlertTriangle, BadgeDollarSign, Clock, Hourglass, Receipt, ShoppingBag, TrendingUp, UserPlus } from "lucide-react";
+import { AlertTriangle, BadgeDollarSign, Clock, Hourglass, Receipt, Search, ShoppingBag, TrendingUp, UserPlus, X } from "lucide-react";
 import type { Metadata } from "next";
 import { LOW_STOCK } from "@/lib/stock";
 import Link from "@/components/link";
-import { btn, Card, CardHeader, cx, EmptyState, PageHeader, Stat } from "@/components/ui";
+import { btn, Card, CardHeader, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
 import { T, Tx } from "@/components/i18n";
 import { requireUser, STAFF } from "@/lib/auth/dal";
+import { getT } from "@/lib/i18n/server";
 import { productCosts, profitOf } from "@/lib/costs";
 import { prettyDate, shiftDate } from "@/lib/dates";
 import { getDb } from "@/lib/db";
@@ -15,30 +16,42 @@ import { newCustomerFunnel } from "@/lib/new-customers";
 import { getSettings } from "@/lib/planning";
 import { startOfDayIn, todayIn } from "@/lib/time";
 import { DailyChart } from "./daily-chart";
+import { RANGES, reportPeriod, type ReportSearch } from "@/lib/report-period";
 import { dueSql } from "@/lib/sale-payments";
 
 export const metadata: Metadata = { title: "Sales Report" };
 
-const RANGES = [7, 30, 90] as const;
-
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<ReportSearch> }) {
   await requireUser(STAFF);
   const sp = await searchParams;
-  const days = RANGES.find((d) => String(d) === sp.days) ?? 30;
   const db = await getDb();
   const s = await getSettings(db);
   const today = todayIn(s.timezone);
-  const from = shiftDate(today, -(days - 1));
+  const { from, to, days, preset } = reportPeriod(sp, today);
   const prevFrom = shiftDate(from, -days);
   const tz = s.timezone;
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const productId = /^[0-9a-f-]{36}$/i.test(sp.product ?? "") ? sp.product! : null;
 
-  // Order day in the company's timezone, and the period boundaries as instants.
-  const day = sql<string>`to_char(${salesOrders.createdAt} at time zone ${tz}, 'YYYY-MM-DD')`;
+  // A sale counts when its tax invoice is issued (not when it's ordered or delivered), by the
+  // invoice day in the company's timezone. Orders not confirmed yet and back orders have none.
+  const day = sql<string>`to_char(${salesOrders.invoicedAt} at time zone ${tz}, 'YYYY-MM-DD')`;
   const at = (d: string) => sql`(${d}::timestamp at time zone ${tz})`;
-  const live = ne(salesOrders.status, "cancelled");
-  const inPeriod = and(live, gte(salesOrders.createdAt, at(from)), lt(salesOrders.createdAt, at(shiftDate(today, 1))));
+  const live = and(ne(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "final"));
+  const between = (a: string, b: string) => and(live, gte(salesOrders.invoicedAt, at(a)), lt(salesOrders.invoicedAt, at(shiftDate(b, 1))));
+  const inPeriod = between(from, to);
+  // Product search: every word in the line's name or code.
+  const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
+  const matches = and(...words.map((w) => sql`(${salesOrderItems.name} || ' ' || ${salesOrderItems.sku}) ilike ${`%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`));
+  // Links keep the period and the search.
+  const link = (over: Partial<ReportSearch>) => {
+    const p = new URLSearchParams();
+    const all: ReportSearch = { ...(preset ? { days: String(preset) } : { from, to }), q: q || undefined, product: productId ?? undefined, ...over };
+    for (const [k, v] of Object.entries(all)) if (v) p.set(k, v);
+    return `/admin/reports?${p}`;
+  };
 
-  const [daily, [prev], topProducts, topCustomers, [money], lowStock, sold] = await Promise.all([
+  const [daily, [prev], topProducts, topCustomers, [money], lowStock, sold, found, buyers] = await Promise.all([
     db
       .select({ day, cents: sql<number>`sum(${salesOrders.totalCents})::int`, orders: sql<number>`count(*)::int` })
       .from(salesOrders)
@@ -48,7 +61,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     db
       .select({ cents: sql<number>`coalesce(sum(${salesOrders.totalCents}), 0)::int`, orders: sql<number>`count(*)::int` })
       .from(salesOrders)
-      .where(and(live, gte(salesOrders.createdAt, at(prevFrom)), lt(salesOrders.createdAt, at(from)))),
+      .where(between(prevFrom, shiftDate(from, -1))),
     db
       .select({
         productId: sql<string | null>`(array_agg(${salesOrderItems.productId}))[1]`,
@@ -79,6 +92,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         overdueCount: sql<number>`(count(*) filter (where ${salesOrders.paymentStatus} = 'unpaid' and ${salesOrders.dueDate} < ${today}))::int`,
       })
       .from(salesOrders)
+      // Owed on tax invoices: an order still waiting for payment isn't owed yet.
       .where(live),
     db
       .select({ id: products.id, sku: products.sku, name: products.name, stock: products.stock })
@@ -102,11 +116,50 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       .innerJoin(customers, eq(customers.id, salesOrders.customerId))
       .where(inPeriod)
       .groupBy(salesOrders.customerId, customers.name, salesOrderItems.productId, salesOrderItems.name, salesOrderItems.unitPriceCents),
+    // Products matching the search: what each sold in the period.
+    words.length
+      ? db
+          .select({
+            productId: sql<string | null>`(array_agg(${salesOrderItems.productId}))[1]`,
+            sku: salesOrderItems.sku,
+            name: salesOrderItems.name,
+            qty: sql<number>`sum(${salesOrderItems.qty})::int`,
+            cents: sql<number>`sum(${salesOrderItems.lineCents})::int`,
+            invoices: sql<number>`count(distinct ${salesOrders.id})::int`,
+            customers: sql<number>`count(distinct ${salesOrders.customerId})::int`,
+          })
+          .from(salesOrderItems)
+          .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
+          .where(and(inPeriod, matches))
+          .groupBy(salesOrderItems.sku, salesOrderItems.name)
+          .orderBy(desc(sql`sum(${salesOrderItems.lineCents})`))
+          .limit(50)
+      : Promise.resolve([]),
+    // One product: who bought it in the period.
+    productId
+      ? db
+          .select({
+            id: customers.id,
+            name: customers.name,
+            product: sql<string>`max(${salesOrderItems.name})`,
+            qty: sql<number>`sum(${salesOrderItems.qty})::int`,
+            cents: sql<number>`sum(${salesOrderItems.lineCents})::int`,
+            invoices: sql<number>`count(distinct ${salesOrders.id})::int`,
+            last: sql<string>`max(${day})`,
+          })
+          .from(salesOrderItems)
+          .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
+          .innerJoin(customers, eq(customers.id, salesOrders.customerId))
+          .where(and(inPeriod, eq(salesOrderItems.productId, productId)))
+          .groupBy(customers.id, customers.name)
+          .orderBy(desc(sql`sum(${salesOrderItems.lineCents})`))
+      : Promise.resolve([]),
   ]);
   const [costs, funnel] = await Promise.all([
     productCosts(db, today, [...new Set(sold.map((l) => l.productId).filter((id): id is string => !!id))]),
-    newCustomerFunnel(db, startOfDayIn(tz, from), startOfDayIn(tz, shiftDate(today, 1))),
+    newCustomerFunnel(db, startOfDayIn(tz, from), startOfDayIn(tz, shiftDate(to, 1))),
   ]);
+  const tr = await getT();
   const profit = profitOf(sold, costs);
   const profitBy = (key: (l: (typeof sold)[number]) => string) => {
     const groups = new Map<string, typeof sold>();
@@ -141,28 +194,48 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title={<T>{"Sales Report"}</T>}
-        subtitle={<T>{"Shop sales, best sellers, top customers and money owed. Cancelled orders are left out."}</T>}
-        actions={
-          <div className="flex gap-1">
-            {RANGES.map((d) => (
-              <Link key={d} href={`/admin/reports?days=${d}`} className={btn(d === days ? "primary" : "secondary", "sm")}>
-                <T vars={{ n: d }}>{"{n} days"}</T>
-              </Link>
-            ))}
-          </div>
-        }
+        subtitle={<T>{"Sales by tax invoice: an order counts on the day its invoice is issued. Best sellers, top customers and money owed. Cancelled orders are left out."}</T>}
       />
+
+      <div className="mb-4 flex flex-wrap items-end gap-2">
+        <div className="flex gap-1">
+          {RANGES.map((d) => (
+            <Link key={d} href={link({ days: String(d), from: undefined, to: undefined })} className={btn(d === preset ? "primary" : "secondary", "sm")}>
+              <T vars={{ n: d }}>{"{n} days"}</T>
+            </Link>
+          ))}
+        </div>
+        {/* Any period, from–to. Keeps the product search. */}
+        <form action="/admin/reports" className="flex flex-wrap items-end gap-2">
+          {q && <input type="hidden" name="q" value={q} />}
+          {productId && <input type="hidden" name="product" value={productId} />}
+          <label className="text-xs text-slate-500">
+            <T>{"From"}</T>
+            <input type="date" name="from" defaultValue={from} max={today} required className={cx(inputCls, "mt-0.5 h-8 py-0 text-sm")} />
+          </label>
+          <label className="text-xs text-slate-500">
+            <T>{"to"}</T>
+            <input type="date" name="to" defaultValue={to} className={cx(inputCls, "mt-0.5 h-8 py-0 text-sm")} />
+          </label>
+          <button className={btn(preset ? "secondary" : "primary", "sm")}>
+            <T>{"Show"}</T>
+          </button>
+        </form>
+        <p className="ml-auto text-xs text-slate-500 tabular-nums">
+          <Tx>{`${prettyDate(from)} – ${prettyDate(to)}`}</Tx>
+        </p>
+      </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
-          label={<T>{"Sales"}</T>}
+          label={<T>{"Sales value"}</T>}
           value={aud(total)}
           icon={TrendingUp}
           tone="green"
           hint={change === null ? <T>{"No sales in the period before"}</T> : <T vars={{ pct: `${change > 0 ? "+" : ""}${change}%` }}>{"{pct} vs the period before"}</T>}
         />
-        <Stat label={<T>{"Orders"}</T>} value={orderCount} icon={ShoppingBag} hint={<T vars={{ n: prev.orders }}>{"{n} in the period before"}</T>} />
-        <Stat label={<T>{"Average order"}</T>} value={aud(orderCount ? Math.round(total / orderCount) : 0)} icon={Receipt} tone="violet" />
+        <Stat label={<T>{"Invoices"}</T>} value={orderCount} icon={ShoppingBag} hint={<T vars={{ n: prev.orders }}>{"{n} in the period before"}</T>} />
+        <Stat label={<T>{"Average invoice"}</T>} value={aud(orderCount ? Math.round(total / orderCount) : 0)} icon={Receipt} tone="violet" />
         <Stat
           label={<T>{"Unpaid"}</T>}
           value={aud(money.unpaid)}
@@ -173,10 +246,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <Card className="mb-4">
-        <CardHeader title={<T>{"Sales per day"}</T>} subtitle={<T>{"Including GST, by the day the order was placed. Hover a bar for the figures."}</T>} />
+        <CardHeader title={<T>{"Sales per day"}</T>} subtitle={<T>{"Including GST, by the day the tax invoice was issued. Hover a bar for the figures."}</T>} />
         {total === 0 ? (
           <EmptyState icon={BadgeDollarSign} title={<T>{"No sales in this period"}</T>}>
-            <T>{"Orders placed in the online shop show up here."}</T>
+            <T>{"An order counts here once it's confirmed and its tax invoice is issued."}</T>
           </EmptyState>
         ) : (
           <DailyChart series={series} today={today} />
@@ -235,6 +308,100 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </ul>
         </Card>
       )}
+
+      <Card className="mb-4">
+        <CardHeader title={<T>{"Product sales"}</T>} subtitle={<T>{"Look up any product: how much of it was invoiced in this period, and to whom."}</T>} />
+        <form action="/admin/reports" className="flex flex-wrap gap-2 px-4 pb-3">
+          {preset ? (
+            <input type="hidden" name="days" value={preset} />
+          ) : (
+            <>
+              <input type="hidden" name="from" value={from} />
+              <input type="hidden" name="to" value={to} />
+            </>
+          )}
+          <label className="relative min-w-0 flex-1 sm:max-w-sm">
+            <span className="sr-only"><T>{"Product name or code"}</T></span>
+            <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
+            <input type="search" name="q" defaultValue={q} placeholder={tr("Product name or code")} className={cx(inputCls, "pl-9")} />
+          </label>
+          <button className={btn("secondary")}><T>{"Search"}</T></button>
+          {(q || productId) && (
+            <Link href={link({ q: undefined, product: undefined })} className={btn("ghost")}>
+              <X className="size-4" /> <T>{"Clear"}</T>
+            </Link>
+          )}
+        </form>
+        {words.length > 0 &&
+          (found.length === 0 ? (
+            <p className="px-4 pb-4 text-sm text-slate-500"><T vars={{ q }}>{"No product matching “{q}” was invoiced in this period."}</T></p>
+          ) : (
+            <div className="overflow-x-auto border-t border-line">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2 font-medium"><T>{"Product"}</T></th>
+                    <th className="px-2 py-2 text-right font-medium"><T>{"Units"}</T></th>
+                    <th className="px-2 py-2 text-right font-medium"><T>{"Invoices"}</T></th>
+                    <th className="px-2 py-2 text-right font-medium"><T>{"Customers"}</T></th>
+                    <th className="px-2 py-2 text-right font-medium"><T>{"Margin"}</T></th>
+                    <th className="px-4 py-2 text-right font-medium"><T>{"Sales value"}</T></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {found.map((p) => {
+                    const margin = p.productId && costs.has(p.productId) ? (byProduct.get(p.productId)?.marginPct ?? null) : null;
+                    const open = !!p.productId && p.productId === productId;
+                    return (
+                      <tr key={`${p.sku}:${p.name}`} className={cx("border-t border-line", open && "bg-blue-50/50")}>
+                        <td className="px-4 py-2">
+                          {p.productId ? (
+                            <Link href={link({ product: open ? undefined : p.productId })} className="font-medium text-blue-700 hover:underline">
+                              {p.name}
+                            </Link>
+                          ) : (
+                            p.name
+                          )}
+                          <span className="block text-xs text-slate-500">{p.sku}</span>
+                        </td>
+                        <td className="px-2 py-2 text-right tabular-nums">{p.qty}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{p.invoices}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{p.customers}</td>
+                        <td className={cx("px-2 py-2 text-right tabular-nums", margin !== null && margin < 0 ? "text-red-600" : "text-slate-600")}>{margin === null ? "—" : `${margin}%`}</td>
+                        <td className="px-4 py-2 text-right font-semibold tabular-nums">{aud(p.cents)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        {productId &&
+          (buyers.length === 0 ? (
+            <p className="border-t border-line px-4 py-3 text-sm text-slate-500"><T>{"This product wasn't invoiced in this period."}</T></p>
+          ) : (
+            <div className="border-t border-line px-4 py-3">
+              <p className="mb-2 text-sm font-semibold text-slate-900"><T vars={{ name: buyers[0].product }}>{"Who bought {name}"}</T></p>
+              <ul className="divide-y divide-line text-sm">
+                {buyers.map((b) => (
+                  <li key={b.id} className="flex items-center gap-3 py-1.5">
+                    <Link href={`/admin/customers/${b.id}`} className="min-w-0 flex-1 truncate hover:text-blue-700 hover:underline">
+                      {b.name}
+                    </Link>
+                    <span className="shrink-0 text-xs text-slate-500 tabular-nums">
+                      {[
+                        tr(b.qty === 1 ? "{n} unit" : "{n} units", { n: b.qty }),
+                        tr(b.invoices === 1 ? "{n} invoice" : "{n} invoices", { n: b.invoices }),
+                        tr("last {date}", { date: tr(prettyDate(b.last, { day: "numeric", month: "short" })) }),
+                      ].join(" · ")}
+                    </span>
+                    <span className="w-24 shrink-0 text-right font-semibold tabular-nums">{aud(b.cents)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
@@ -375,9 +542,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           )}
         </Card>
       </div>
-      <p className="mt-4 text-xs text-slate-400">
-        <Tx>{`${prettyDate(from)} – ${prettyDate(today)}`}</Tx>
-      </p>
     </>
   );
 }

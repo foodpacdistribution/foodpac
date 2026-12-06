@@ -114,7 +114,7 @@ export async function removeCustomer(db: DB, id: string) {
   const count = async (table: typeof salesOrders | typeof customerReturns | typeof customerCreditTransactions | typeof customerCreditAccounts) =>
     (await db.select({ n: sql<number>`count(*)::int` }).from(table).where(eq(table.customerId, id)))[0].n;
   const shopOrders = await count(salesOrders);
-  if (shopOrders) throw new UserError(`This customer has ${shopOrders} shop order${shopOrders === 1 ? "" : "s"}. Delete those in Sales Orders first, or turn off Active to hide the customer.`);
+  if (shopOrders) throw new UserError(`This customer has ${shopOrders} shop order${shopOrders === 1 ? "" : "s"}. Delete those in Sales first, or turn off Active to hide the customer.`);
   const kept = (await count(customerReturns)) + (await count(customerCreditTransactions)) + (await count(customerCreditAccounts));
   if (kept) throw new UserError("This customer has returns or store credit history, which is kept for the books. Turn off Active to hide the customer instead.");
   return db.transaction(async (t) => {

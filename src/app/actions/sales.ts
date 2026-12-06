@@ -26,6 +26,7 @@ import { fillWaiting, returnStock } from "@/lib/stock-allocation";
 import type { DB } from "@/lib/db";
 import { geocodeOrderIds } from "@/lib/sync";
 import { markDeliveredByOffice } from "@/lib/office-delivery";
+import { deliverBackOrder, splitBackOrder, splitWaiting } from "@/lib/back-orders";
 
 function revalidate(id?: string) {
   revalidatePath("/admin/sales");
@@ -235,16 +236,18 @@ export async function markManyPaid(ids: string[]) {
 /** Shipping: "loaded" = shipped (on its way), "new" = not shipped yet (undo). Several orders at once from the list. */
 export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
   return attempt(async () => {
-    await assertUser(STAFF);
+    const user = await assertUser(STAFF);
     if (!["new", "picking", "packed", "loaded"].includes(status)) throw new UserError("Unknown status.");
     const db = await getDb();
+    // Shipped: goods still waiting for stock didn't go, so they come off onto back orders.
+    const split = status === "loaded" ? await splitWaiting(db, ids, user.id) : null;
     const rows = await db
       .update(salesOrders)
       .set({ fulfilment: status })
       .where(and(inArray(salesOrders.id, ids.slice(0, 500)), eq(salesOrders.status, "confirmed")))
       .returning({ id: salesOrders.id });
     revalidate(ids.length === 1 ? ids[0] : undefined);
-    return { message: status === "loaded" ? `${rows.length} order${rows.length === 1 ? "" : "s"} marked shipped` : `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
+    return { message: status === "loaded" ? `${rows.length} order${rows.length === 1 ? "" : "s"} marked shipped${splitNote(split)}` : `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
   });
 }
 
@@ -252,14 +255,65 @@ export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
 export async function markSalesDelivered(ids: string[]) {
   return attempt(async () => {
     const user = await assertUser(STAFF);
-    const r = await markDeliveredByOffice(await getDb(), ids, user.id);
+    const db = await getDb();
+    // Delivered: what was still waiting for stock didn't go, so it comes off onto back orders.
+    const split = await splitWaiting(db, ids, user.id);
+    const r = await markDeliveredByOffice(db, ids, user.id);
     for (const id of ids.slice(0, 50)) revalidatePath(`/portal/orders/${id}`);
     revalidate(ids.length === 1 ? ids[0] : undefined);
     revalidatePath("/admin/shipments");
     revalidatePath("/driver", "layout");
     if (!r.done) throw new UserError(r.skipped.length === 1 ? r.skipped[0].reason : `None marked delivered: ${r.skipped.map((x) => `${x.number} (${x.reason})`).join(", ")}`);
     const rest = r.skipped.length ? ` · not marked: ${r.skipped.map((x) => `${x.number} (${x.reason})`).join(", ")}` : "";
-    return { message: `${r.done} order${r.done === 1 ? "" : "s"} marked delivered${rest}` };
+    return { message: `${r.done} order${r.done === 1 ? "" : "s"} marked delivered${rest}${splitNote(split)}` };
+  });
+}
+
+/** " · waiting goods moved to back order FP-10057 (from FP-10054)", and any that stayed on. */
+function splitNote(r: Awaited<ReturnType<typeof splitWaiting>> | null) {
+  if (!r) return "";
+  const made = r.made.length ? ` · waiting goods moved to back order${r.made.length === 1 ? "" : "s"} ${r.made.map((m) => `${m.number} (from ${m.from})`).join(", ")}` : "";
+  const kept = r.kept.length ? ` · still on the order: ${r.kept.map((k) => `${k.number} (${k.reason})`).join(", ")}` : "";
+  return made + kept;
+}
+
+/** Moves the goods still waiting for stock off an order onto a new back order. */
+export async function splitSale(id: string) {
+  return attempt(async () => {
+    const user = await assertUser(STAFF);
+    const db = await getDb();
+    const back = await splitBackOrder(db, id, user.id);
+    revalidate(id);
+    revalidatePath(`/admin/sales/${back.id}`);
+    revalidatePath(`/portal/orders/${id}`);
+    return { message: `Waiting goods moved to back order ${back.number}`, data: { id: back.id } };
+  });
+}
+
+/**
+ * Sends a back order on a day ("next" = the customer's next delivery day): its tax invoice is
+ * issued and it goes to the planner. Anything still waiting for stock is split off first.
+ */
+export async function sendBackOrder(id: string, date: string) {
+  return attempt(async () => {
+    const user = await assertUser(STAFF);
+    const db = await getDb();
+    const s = await getSettings(db);
+    const today = todayIn(s.timezone);
+    let day = date;
+    if (date === "next") {
+      const [c] = await db.select({ deliveryDays: customers.deliveryDays }).from(salesOrders).innerJoin(customers, eq(customers.id, salesOrders.customerId)).where(eq(salesOrders.id, id));
+      [day] = deliveryDates(daysFor(s, c ?? null), 1);
+      if (!day) throw new UserError("No delivery days are set up. Choose them in Settings → Online shop.");
+    }
+    const r = await deliverBackOrder(db, id, day, today, user.id);
+    const deliveryId = r.so.deliveryOrderId;
+    if (deliveryId) after(async () => geocodeOrderIds(await getDb(), [deliveryId]));
+    revalidate(id);
+    revalidatePath(`/portal/orders/${id}`);
+    if (r.rest) revalidatePath(`/admin/sales/${r.rest.id}`);
+    const rest = r.rest ? ` · still waiting: back order ${r.rest.number}` : "";
+    return { message: `${r.so.number} goes out ${prettyDate(day, { weekday: "short", day: "numeric", month: "short" })} with its tax invoice${rest}` };
   });
 }
 

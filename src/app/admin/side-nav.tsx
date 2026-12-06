@@ -17,7 +17,7 @@ const SECTIONS = [
     title: "Shop",
     items: [
       { href: "/admin/quotes", label: "Quotations", icon: FileText },
-      { href: "/admin/sales", label: "Sales Orders", icon: ShoppingBag },
+      { href: "/admin/sales", label: "Sales", icon: ShoppingBag },
       { href: "/admin/invoices", label: "Invoices", icon: Receipt },
       { href: "/admin/products", label: "Products & Stock", icon: Boxes },
       { href: "/admin/customer-returns", label: "Customer Returns", icon: RotateCcw },

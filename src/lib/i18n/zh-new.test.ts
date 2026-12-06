@@ -68,3 +68,25 @@ describe("shipping, invoices and paying first in Chinese", () => {
     expect(translate(zh, "Download all ({n} PDFs)", { n: 12 })).toBe("全部下载 (12 个 PDF)");
   });
 });
+
+describe("sales and the sales report in Chinese", () => {
+  it("names the menu and translates the report's new lines", () => {
+    expect(translate(zh, "Sales")).toBe("销售");
+    expect(translate(zh, "Sales value")).toBe("销售额");
+    expect(translate(zh, "This customer has 2 shop orders. Delete those in Sales first, or turn off Active to hide the customer.")).toBe("此客户有 2 个商城订单。请先在「销售」中删除，或关闭“启用”以隐藏此客户。");
+    expect(translate(zh, "{n} invoice", { n: 1 })).toBe("1 张发票");
+    expect(translate(zh, "last {date}", { date: "5 Dec" })).toBe("最近 5 Dec");
+  });
+});
+
+describe("back orders in Chinese", () => {
+  it("translates the status, tabs and messages", () => {
+    expect(translate(zh, "Waiting for delivery")).toBe("等待发货");
+    expect(translate(zh, "Back orders (3)")).toBe("欠货单 (3)");
+    expect(translate(zh, "Waiting goods moved to back order FP-10057")).toBe("等库存的货已拆到欠货单 FP-10057");
+    expect(translate(zh, "FP-10057 goes out Tue, 8 Dec with its tax invoice")).toBe("FP-10057 将于 12月8日 周二 发货，并开出税务发票");
+    expect(translate(zh, "FP-10057 goes out Tue, 8 Dec with its tax invoice · still waiting: back order FP-10060")).toBe("FP-10057 将于 12月8日 周二 发货，并开出税务发票 · 仍在等货：欠货单 FP-10060");
+    expect(translate(zh, "2 orders marked shipped · waiting goods moved to back order FP-10057 (from FP-10054)")).toBe("已将 2 个订单标记为已发货 · 等库存的货已拆到欠货单 FP-10057 (from FP-10054)");
+    expect(translate(zh, "1 order marked shipped")).toBe("已将 1 个订单标记为已发货");
+  });
+});

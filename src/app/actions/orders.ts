@@ -177,7 +177,7 @@ export async function deleteOrders(ids: string[], opts: { includeCompleted?: boo
     const db = await getDb();
     const rows = await db.select({ id: orders.id, status: orders.status, deliveryDate: orders.deliveryDate }).from(orders).where(inArray(orders.id, ids));
     const completed = (r: { status: string }) => r.status === "delivered" || r.status === "failed";
-    // A live shop order's delivery goes with the shop order (cancel or delete it in Sales orders);
+    // A live shop order's delivery goes with the shop order (cancel or delete it in Sales);
     // deleting just the delivery would leave a confirmed order nobody delivers.
     const shop = new Set(
       (
@@ -201,7 +201,7 @@ export async function deleteOrders(ids: string[], opts: { includeCompleted?: boo
     const message = [
       t("Deleted {n} order(s)", { n: deletable.length }),
       done > 0 && t("kept {n} already delivered or failed", { n: done }),
-      shop.size > 0 && t("kept {n} shop order(s): cancel or delete those in Sales orders", { n: shop.size }),
+      shop.size > 0 && t("kept {n} shop order(s): cancel or delete those in Sales", { n: shop.size }),
     ].filter(Boolean);
     return { message: message.join(" · ") };
   });

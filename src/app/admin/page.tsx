@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, gte, lte, ne, or, sql } from "drizzle-orm";
-import { Boxes, CheckCircle2, Circle, Clock, FileSpreadsheet, Inbox, Mail, Map as MapIcon, Package, PackageCheck, PackageX, Radio, Scale, ShoppingBag, TriangleAlert, Truck, Upload, UserCheck } from "lucide-react";
+import { Boxes, CheckCircle2, Circle, Clock, FileSpreadsheet, Inbox, Mail, Map as MapIcon, Package, PackageCheck, PackageOpen, PackageX, Radio, Scale, ShoppingBag, TriangleAlert, Truck, Upload, UserCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { DeliveryMap, type MapStop } from "@/components/map";
@@ -162,6 +162,7 @@ export default async function DashboardPage() {
     { n: todo.approvals, label: "Accounts to approve", href: "/admin/customers?filter=approval", icon: UserCheck, urgent: true },
     { n: todo.enquiries, label: "New enquiries", href: "/admin/enquiries", icon: Inbox, urgent: true },
     { n: todo.priceMatches, label: "Price matches to approve", href: "/admin/price-matches", icon: Scale, urgent: true },
+    { n: todo.backReady, label: "Back orders to send", href: "/admin/sales?view=back", icon: PackageOpen, urgent: true },
     { n: todo.toEmail, label: "Invoices to email", href: "/admin/sales?view=email", icon: Mail },
     { n: todo.toXero, label: "Invoices for Xero", href: "/admin/xero", icon: FileSpreadsheet },
   ].filter((x) => x.n > 0);

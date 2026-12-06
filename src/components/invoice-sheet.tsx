@@ -68,7 +68,9 @@ export function InvoicePaper({
   // Not confirmed yet (awaiting payment or the office): no tax invoice yet.
   const proforma = so.invoiceStatus === "proforma";
   const cancelled = so.status === "cancelled";
-  const title = cancelled ? "Cancelled invoice" : proforma ? "Order" : "Invoice";
+  // Goods split off an order to wait for stock: invoiced when they're sent.
+  const backOrder = so.status === "back_order";
+  const title = cancelled ? "Cancelled invoice" : backOrder ? "Back order" : proforma ? "Order" : "Invoice";
   const due = so.dueDate ? prettyDate(so.dueDate, { day: "numeric", month: "long", year: "numeric" }) : "On receipt";
   const contact = [site.phone, site.email].filter(Boolean).join(" · ");
   const { lines, totals } = invoiceFigures(so, items);
@@ -102,7 +104,7 @@ export function InvoicePaper({
             {cancelled ? (
               <p className="mt-2 inline-block rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">Cancelled · nothing to pay</p>
             ) : proforma ? (
-              <p className="mt-1.5 text-[10.5px] text-neutral-500">Not confirmed yet · not a tax invoice</p>
+              <p className="mt-1.5 text-[10.5px] text-neutral-500">{backOrder ? "Waiting for delivery · not a tax invoice" : "Not confirmed yet · not a tax invoice"}</p>
             ) : (
               <p className="mt-1.5 text-[10.5px] text-neutral-500">Tax invoice</p>
             )}
@@ -262,7 +264,11 @@ export function InvoicePaper({
               <p className={bankDetails ? "mt-2 text-neutral-500" : "text-neutral-500"}>
                 Payment: {PAYMENT_METHOD_LABEL[so.paymentMethod]} · {PAYMENT_STATUS[so.paymentStatus].label}
               </p>
-              {proforma && !cancelled && <p className="mt-1 text-neutral-500">This order is not confirmed yet. Your tax invoice follows once it is.</p>}
+              {proforma && !cancelled && (
+                <p className="mt-1 text-neutral-500">
+                  {backOrder ? "These goods are waiting for stock. Your tax invoice follows when they are sent." : "This order is not confirmed yet. Your tax invoice follows once it is."}
+                </p>
+              )}
             </div>
             <p className="text-[10.5px] text-neutral-400 print:hidden">Thank you for your business</p>
           </div>
