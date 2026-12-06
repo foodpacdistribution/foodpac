@@ -95,7 +95,7 @@ export function SplitWaiting({ id }: { id: string }) {
 export type SplitLine = { id: string; name: string; sku: string; qty: number; unit: string; waiting: number; unitPriceCents: number };
 
 /**
- * Splits an invoice by hand: tick the goods that can't go now (and how many), and they move to a
+ * Splits an order by hand: tick the goods that can't go now (and how many), and they move to a
  * back order with their own invoice later. Money already received that this order no longer needs
  * moves with them.
  */
@@ -142,11 +142,11 @@ export function SplitInvoice({ id, lines, paid, big }: { id: string; lines: Spli
         title={tr("Something can't go now? Split it onto a back order with its own invoice.")}
         className={btn("secondary", big ? "md" : "sm")}
       >
-        <Scissors className="size-4" /> {tr("Split invoice")}
+        <Scissors className="size-4" /> {tr("Split order")}
       </button>
-      <Modal open={open} onClose={() => !pending && setOpen(false)} title={tr("Split invoice")} wide stayOpen={pending}>
+      <Modal open={open} onClose={() => !pending && setOpen(false)} title={tr("Split order")} wide stayOpen={pending}>
         <p className="text-sm text-slate-600">
-          {tr("Tick the goods that can't go now. They move to a new back order that waits for stock and gets its own invoice when it's sent; this invoice then charges only the rest.")}
+          {tr("Tick the goods that can't go now. They move to a new back order that waits for stock and gets its own invoice when it's sent; this order's invoice then charges only the rest.")}
           {paid && <> {tr("What's been paid for them moves to the back order too.")}</>}
         </p>
         <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
