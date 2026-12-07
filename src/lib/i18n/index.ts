@@ -40,6 +40,15 @@ export function loadZh(): Promise<Dictionary> {
   return zhDict;
 }
 
+/**
+ * The dictionary with words kept in the database on top (category names and descriptions typed
+ * in the back office), which win over the built-in ones.
+ */
+export function withExtra(dict: Dictionary, extra: Record<string, string> | undefined): Dictionary {
+  if (!extra || !Object.keys(extra).length) return dict;
+  return { ZH: Object.assign(Object.create(dict.ZH) as Record<string, string>, extra), ZH_PATTERNS: dict.ZH_PATTERNS };
+}
+
 /** Translates `text` with `dict` (null = English). `{name}` placeholders are filled from `vars`. */
 export function translate(dict: Dictionary | null, text: string, vars?: Record<string, string | number>): string {
   let out = text;

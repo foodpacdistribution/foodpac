@@ -1,13 +1,15 @@
 "use client";
 
 import { createContext, use, useCallback, useMemo } from "react";
-import { type Dictionary, type Locale, loadZh, translate, translatePack } from "@/lib/i18n";
+import { type Dictionary, type Locale, loadZh, translate, translatePack, withExtra } from "@/lib/i18n";
 
 const LocaleContext = createContext<{ locale: Locale; dict: Dictionary | null }>({ locale: "en", dict: null });
 
-export function I18nProvider({ locale, children }: { locale: Locale; children: React.ReactNode }) {
+export function I18nProvider({ locale, extra, children }: { locale: Locale; extra?: Record<string, string>; children: React.ReactNode }) {
   // Only 中文 pages wait for the dictionary; English ones never load it.
-  const dict = locale === "zh" ? use(loadZh()) : null;
+  const base = locale === "zh" ? use(loadZh()) : null;
+  // Category names and descriptions from the back office go on top.
+  const dict = useMemo(() => (base ? withExtra(base, extra) : null), [base, extra]);
   const value = useMemo(() => ({ locale, dict }), [locale, dict]);
   return <LocaleContext value={value}>{children}</LocaleContext>;
 }

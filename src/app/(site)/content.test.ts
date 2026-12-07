@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, categoryHref, categorySlug, linksToStock } from "./content";
+import { categoryHref, categorySlug, linksToStock, stockedCategories } from "./content";
 
 describe("category addresses", () => {
   it("reads well and keeps the meaning of &", () => {
@@ -8,9 +8,16 @@ describe("category addresses", () => {
     expect(categorySlug("  Gloves (nitrile) / vinyl ")).toBe("gloves-nitrile-vinyl");
   });
 
-  it("gives every standard category its own address", () => {
-    const slugs = CATEGORIES.map((c) => categorySlug(c.title));
-    expect(new Set(slugs).size).toBe(slugs.length);
+});
+
+describe("stockedCategories", () => {
+  const c = (name: string, n: number, showInMenu = true) => ({ name, n, text: "", showInMenu });
+  it("offers the menu's categories with something on sale, in their order", () => {
+    const counts = [c("Frozen food", 3), c("Cups & lids", 0), c("Seasonal", 2, false), c("Bags & wraps", 1)];
+    expect(stockedCategories(counts).map((x) => x.title)).toEqual(["Frozen food", "Bags & wraps"]);
+  });
+  it("offers all of the menu's categories while nothing is on sale", () => {
+    expect(stockedCategories([c("A", 0), c("B", 0, false), c("C", 0)]).map((x) => x.title)).toEqual(["A", "C"]);
   });
 });
 

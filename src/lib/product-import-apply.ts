@@ -1,6 +1,6 @@
 import "server-only";
 import { eq, inArray } from "drizzle-orm";
-import { canonicalCategory } from "./categories";
+import { ensureCategories, resolveCategory } from "./category-store";
 import type { DB } from "./db";
 import { products } from "./db/schema";
 import { fillProductPhotosFromInvoices } from "./goods-photos";
@@ -27,8 +27,7 @@ export async function applyProductImport(
   rows.forEach((r, i) => {
     if (dupes.has(i)) return errors.push({ row: i + 2, message: `Same SKU as row ${dupes.get(i)! + 2}` });
     const c = checkProductRow(r, opts);
-    // A standard range typed in Chinese (or other capitals) is saved by its standard name.
-    if (c.ok) values.push(c.value.category ? { ...c.value, category: canonicalCategory(c.value.category) } : c.value);
+    if (c.ok) values.push(c.value);
     else errors.push({ row: i + 2, message: c.error });
   });
 
@@ -43,6 +42,12 @@ export async function applyProductImport(
     if (missing.length) errors.push({ row: rows.findIndex((r) => (r.sku ?? "").trim().toUpperCase().replace(/\s+/g, "-") === v.sku) + 2, message: `New product ${v.sku} needs a ${missing.join(" and ")}` });
   });
   if (errors.length) return { created: 0, updated: 0, errors: errors.sort((a, b) => a.row - b.row) };
+
+  // A category typed in Chinese or other capitals is saved by its name in the list; new ones join the list.
+  const named = new Map<string, string>();
+  for (const raw of new Set(values.map((v) => v.category).filter((c): c is string => !!c))) named.set(raw, (await resolveCategory(db, raw)) || "Other");
+  for (const v of values) if (v.category) v.category = named.get(v.category)!;
+  await ensureCategories(db, [...named.values(), ...values.filter((v) => !existing.has(v.sku) && !v.category).map(() => "Other")]);
 
   const toCreate = values.filter((v) => !existing.has(v.sku));
   const toUpdate = values.filter((v) => existing.has(v.sku));

@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { siteUrl } from "@/lib/site-url";
-import { isLocale, loadZh, type Locale, LOCALE_COOKIE, translate, translatePack, URL_LOCALE_HEADER, zhPath } from "./index";
+import { getDb } from "@/lib/db";
+import { categoryZh } from "@/lib/category-store";
+import { isLocale, loadZh, type Locale, LOCALE_COOKIE, translate, translatePack, URL_LOCALE_HEADER, withExtra, zhPath } from "./index";
 
 /**
  * The language the address itself asks for: "zh" on /zh/… pages (the proxy rewrites them to the
@@ -40,10 +42,23 @@ export async function pageUrl() {
   return (path: string) => `${base}${zh ? zhPath(path) : path}`;
 }
 
+/**
+ * Chinese words kept in the database (category names and descriptions), read once per request and
+ * only for 中文 pages. A database that can't be reached just means the built-in words.
+ */
+export const getExtraZh = cache(async (): Promise<Record<string, string>> => {
+  if ((await getLocale()) !== "zh") return {};
+  try {
+    return await categoryZh(await getDb());
+  } catch {
+    return {};
+  }
+});
+
 /** Translator for server code that needs a plain string (metadata, emails…). */
 export async function getT() {
   const locale = await getLocale();
-  const dict = locale === "zh" ? await loadZh() : null;
+  const dict = locale === "zh" ? withExtra(await loadZh(), await getExtraZh()) : null;
   return (text: string, vars?: Record<string, string | number>) => translate(dict, text, vars);
 }
 

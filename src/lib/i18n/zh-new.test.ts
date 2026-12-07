@@ -121,3 +121,12 @@ describe("pack sizes in Chinese", () => {
     expect(translatePack(null, "12 packets / carton")).toBe("12 packets / carton");
   });
 });
+
+describe("categories in Chinese", () => {
+  it("translates the messages after saving and deleting", () => {
+    expect(translate(zh, "Category saved · 12 products moved to the new name")).toBe("分类已保存 · 12 个商品已移到新名称下");
+    expect(translate(zh, "“Bubble tea” deleted · 3 products moved")).toBe("“Bubble tea”已删除 · 已移动 3 个商品");
+    expect(translate(zh, "There's already a category called “Frozen food”.")).toBe("已经有名为“Frozen food”的分类。");
+    expect(translate(zh, "“Cups & lids” has 1 product. Choose a category to move them to.")).toBe("“Cups & lids”中有 1 个商品。请选择要移入的分类。");
+  });
+});

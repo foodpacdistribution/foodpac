@@ -1,14 +1,10 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, categoryHref, categorySlug } from "@/app/(site)/content";
-import { canonicalCategory, STANDARD_CATEGORIES } from "./categories";
+import { categoryHref, categorySlug } from "@/app/(site)/content";
+import { canonicalCategory } from "./categories";
 
 describe("product categories", () => {
-  it("match the website's menu", () => {
-    expect(CATEGORIES.map((c) => c.title)).toEqual([...STANDARD_CATEGORIES]);
-  });
-
   it("save a standard range typed in Chinese or other capitals by its standard name", () => {
     expect(canonicalCategory("外卖餐盒")).toBe("Takeaway containers");
     expect(canonicalCategory(" 杯子与杯盖 ")).toBe("Cups & lids");

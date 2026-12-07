@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Inter } from "next/font/google";
 import { I18nProvider } from "@/components/i18n";
-import { getLocale, getT } from "@/lib/i18n/server";
+import { getExtraZh, getLocale, getT } from "@/lib/i18n/server";
 import { siteUrl } from "@/lib/site-url";
 import { SITE_DESCRIPTION } from "./(site)/site-info";
 import "./globals.css";
@@ -37,11 +37,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = { themeColor: "#ffffff", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const locale = await getLocale();
+  const [locale, extra] = await Promise.all([getLocale(), getExtraZh()]);
   return (
     <html lang={locale === "zh" ? "zh-CN" : "en"} className={`${inter.variable} ${archivo.variable}`}>
       <body className="min-h-dvh font-sans antialiased">
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <I18nProvider locale={locale} extra={extra}>{children}</I18nProvider>
       </body>
     </html>
   );

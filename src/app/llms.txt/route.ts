@@ -1,4 +1,4 @@
-import { CATEGORIES, categoryHref, SITE } from "@/app/(site)/content";
+import { categoryHref, SITE, stockedCategories } from "@/app/(site)/content";
 import { siteInfo } from "@/app/(site)/site-info";
 import { getDb } from "@/lib/db";
 import { aud } from "@/lib/money";
@@ -21,8 +21,9 @@ export async function GET() {
     const db = await getDb();
     const [s, counts] = await Promise.all([getSettings(db), listCategories(db)]);
     const site = siteInfo(s);
-    const stocked = CATEGORIES.filter((c) => counts.some((x) => x.name === c.title && x.n > 0));
-    const ranges = (stocked.length ? stocked : CATEGORIES).map((c) => `- [${c.title}](${base}${categoryHref(c.title)}): ${c.text}`).join("\n");
+    const ranges = stockedCategories(counts)
+      .map((c) => `- [${c.title}](${base}${categoryHref(c.title)})${c.text ? `: ${c.text}` : ""}`)
+      .join("\n");
     const days = [...s.deliveryDays].sort().join() === "1,2,3,4,5" ? "Monday to Friday" : `days ${s.deliveryDays.join(", ")} (1 = Monday)`;
     body = `# ${SITE.name}
 

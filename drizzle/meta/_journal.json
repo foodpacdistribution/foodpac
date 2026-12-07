@@ -428,6 +428,13 @@
       "when": 1796533686268,
       "tag": "0060_so_inv_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796618608496,
+      "tag": "0061_categories",
+      "breakpoints": true
     }
   ]
 }

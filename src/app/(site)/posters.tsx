@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import Image from "next/image";
 import Link from "@/components/link";
@@ -5,7 +6,7 @@ import { cx } from "@/components/ui";
 import { T } from "@/components/i18n";
 import { posterImageUrl } from "@/lib/poster-image";
 import type { PosterRow } from "@/lib/posters";
-import { categoryHref, categoryInfo, linksToStock, type Poster, stockedCategories } from "./content";
+import { type CategoryCount, categoryHref, categoryIcon, linksToStock, type Poster, stockedCategories } from "./content";
 import { ProductCount, ProductImage } from "./shop-ui";
 
 type Photo = { id: string; sku: string; name: string; category: string; imageAt: Date; hasImage: boolean };
@@ -29,7 +30,7 @@ export function PosterSlide({
   poster: Poster;
   first: boolean;
   signedIn: boolean;
-  counts: { name: string; n: number }[];
+  counts: CategoryCount[];
   photos: Photo[];
 }) {
   const tone = TONES[poster.tone];
@@ -88,7 +89,7 @@ export function PosterSlide({
 }
 
 /** The ranges on sale with how many products each has, as a ruled list. */
-function RangeIndex({ counts }: { counts: { name: string; n: number }[] }) {
+function RangeIndex({ counts }: { counts: CategoryCount[] }) {
   return (
     <ul className="ml-auto max-w-md border-t border-white/15">
       {stockedCategories(counts).map(({ title }) => (
@@ -110,7 +111,7 @@ function RangeIndex({ counts }: { counts: { name: string; n: number }[] }) {
 
 /** Three product photos in a tidy grid: one tall on the left, two stacked on the right. */
 /** The poster's categories that have products; all of them while the shop is still empty. */
-function inStock(categories: string[], counts: { name: string; n: number }[]) {
+function inStock(categories: string[], counts: CategoryCount[]) {
   const live = categories.filter((c) => counts.some((x) => x.name === c && x.n > 0));
   return live.length ? live : categories;
 }
@@ -136,10 +137,9 @@ function PhotoGrid({ photos, categories }: { photos: Photo[]; categories: string
 }
 
 function MissingPhoto({ category }: { category: string }) {
-  const Icon = categoryInfo(category).icon;
   return (
     <>
-      <Icon className="size-7 text-white/35" strokeWidth={1.25} />
+      {createElement(categoryIcon(category), { className: "size-7 text-white/35", strokeWidth: 1.25 })}
       <span className="mt-2 text-sm font-medium text-white/85">
         <T>{category}</T>
       </span>
@@ -199,7 +199,7 @@ function DeliveryCard() {
 }
 
 /** One delivery docket with a line for every range: the point of ordering everything from one place. */
-function OneDocket({ counts }: { counts: { name: string; n: number }[] }) {
+function OneDocket({ counts }: { counts: CategoryCount[] }) {
   return (
     <div className="ml-auto w-full max-w-sm rounded-lg bg-cream p-6 text-leaf-950 shadow-xl shadow-black/25">
       <div className="flex items-baseline justify-between border-b-2 border-leaf-950 pb-2">

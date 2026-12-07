@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/planning";
 import { listCategories } from "@/lib/shop";
 import { siteUrl } from "@/lib/site-url";
 import { formatMinutesClock } from "@/lib/time";
-import { CATEGORIES, categoryHref, SITE, STEPS } from "../content";
+import { categoryHref, SITE, STEPS, stockedCategories } from "../content";
 import { siteInfo } from "../site-info";
 import { weekdays } from "../weekdays";
 import { shareCard } from "../share-card";
@@ -101,7 +101,7 @@ export default async function AboutPage() {
       <section className="mt-12">
         <h2 className={h2}>{tr("What we supply")}</h2>
         <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-          {CATEGORIES.map((c) => (
+          {stockedCategories(counts).map((c) => (
             <li key={c.title} className="rounded-lg bg-white p-4 ring-1 ring-leaf-950/10">
               {stocked(c.title) ? (
                 <Link href={categoryHref(c.title)} className="font-semibold text-leaf-950 underline decoration-leaf-800/30 underline-offset-2 hover:decoration-leaf-800">
@@ -110,7 +110,7 @@ export default async function AboutPage() {
               ) : (
                 <p className="font-semibold">{tr(c.title)}</p>
               )}
-              <p className="mt-1 text-sm text-leaf-900/70">{tr(c.text)}</p>
+              {c.text && <p className="mt-1 text-sm text-leaf-900/70">{tr(c.text)}</p>}
             </li>
           ))}
         </ul>
