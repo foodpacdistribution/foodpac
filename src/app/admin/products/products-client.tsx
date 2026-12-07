@@ -56,19 +56,22 @@ export function ProductsClient({
   categories,
   isAdmin,
   initialQuery = "",
+  initialCategory = "",
 }: {
   products: Product[];
   categories: string[];
   isAdmin: boolean;
   /** From ?q= (e.g. a back-office search result). */
   initialQuery?: string;
+  /** From ?category= (a category's product count on Products → Categories). */
+  initialCategory?: string;
 }) {
   const tr = useT();
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [q, setQ] = useState(initialQuery);
   const [filter, setFilter] = useState<"all" | "instock" | "low" | "out" | "waiting" | "inactive">("all");
   const [showWaiting, setShowWaiting] = useState<Product | null>(null);
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState(initialCategory);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [pending, start] = useTransition();
@@ -90,7 +93,8 @@ export function ProductsClient({
   const out = products.filter((p) => p.active && p.stock <= 0).length;
   const inStock = products.filter((p) => p.stock > 0).length;
   const waitingCount = products.filter((p) => p.waiting.length > 0).length;
-  const usedCategories = useMemo(() => [...new Set(products.map((p) => p.category))].sort(), [products]);
+  // In menu order (Products → Categories), only those with products.
+  const usedCategories = useMemo(() => categories.filter((c) => products.some((p) => p.category === c)), [categories, products]);
   // Only rows still on screen count as selected, so a filter change can't act on hidden rows.
   const ids = shown.filter((p) => selected.has(p.id)).map((p) => p.id);
   const allShown = shown.length > 0 && shown.every((p) => selected.has(p.id));
@@ -128,6 +132,9 @@ export function ProductsClient({
               <button className={btn("secondary")} onClick={() => exportCsv(shown)} title={tr("Exports the products shown. Edit in Excel and import again to update in bulk")}>
                 <Download className="size-4" /> {" "}{shown.length === products.length ? tr("Export CSV") : tr("Export CSV ({n})", { n: shown.length })}</button>
             )}
+            <Link href="/admin/categories" className={btn("secondary")}>
+              <Tag className="size-4" /> {tr("Categories")}
+            </Link>
             <Link href="/admin/products/import" className={btn("secondary")}>
               <FileUp className="size-4" /> {" "}{tr("Import")}</Link>
             <Link href="/admin/inventory/shipped" className={btn("secondary")} title={tr("Take the goods on the old system's invoices off stock")}>
@@ -178,16 +185,23 @@ export function ProductsClient({
           <button disabled={pending} onClick={() => bulk({ kind: "featured", value: false })} className={btn("secondary", "sm")}>
             {tr("Unfeature")}
           </button>
-          <button
-            disabled={pending}
-            className={btn("secondary", "sm")}
-            onClick={() => {
-              const c = prompt(tr("Move to which category?"), category || usedCategories[0] || "");
-              if (c?.trim()) bulk({ kind: "category", value: c });
-            }}
-          >
-            <Tag className="size-3.5" /> {tr("Category")}
-          </button>
+          <label className={cx(btn("secondary", "sm"), "relative")}>
+            <Tag className="size-3.5" /> {tr("Move to category")}
+            <select
+              disabled={pending}
+              value=""
+              onChange={(e) => e.target.value && bulk({ kind: "category", value: e.target.value })}
+              className="absolute inset-0 cursor-pointer opacity-0"
+              aria-label={tr("Move to category")}
+            >
+              <option value="">{tr("Move to category")}</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {tr(c)}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             disabled={pending}
             className={btn("secondary", "sm")}
@@ -455,12 +469,16 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
         <input name="barcode" defaultValue={p?.barcode ?? ""} className={inputCls} />
       </Field>
       <Field label={tr("Category")}>
-        <input name="category" list="categories" defaultValue={p?.category ?? categories[0]} className={inputCls} />
-        <datalist id="categories">
-          {categories.map((c) => (
-            <option key={c} value={c} />
+        <select name="category" defaultValue={p?.category ?? categories[0]} className={inputCls}>
+          {(p && !categories.includes(p.category) ? [p.category, ...categories] : categories).map((c) => (
+            <option key={c} value={c}>
+              {tr(c)}
+            </option>
           ))}
-        </datalist>
+        </select>
+        <Link href="/admin/categories" className="mt-1 inline-block text-xs text-blue-700 hover:underline">
+          {tr("Add or rename categories")}
+        </Link>
       </Field>
       <Field label={tr("Pack size")} hint={tr("e.g. 10 kg / carton, 500 pcs / carton")}>
         <input name="packSize" value={packSize} onChange={(e) => setPackSize(e.target.value)} className={inputCls} />

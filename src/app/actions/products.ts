@@ -17,7 +17,7 @@ import { fillWaiting } from "@/lib/stock-allocation";
 import { type ShippedInvoiceIn, type ShippedPicks, type ShippedResult, takeOffShipped } from "@/lib/shipped-stock";
 import { changeStock, setStock } from "@/lib/stock-ledger";
 import { stocktake, type StocktakeLine, type StocktakeRow } from "@/lib/stocktake";
-import { canonicalCategory } from "@/lib/categories";
+import { ensureCategories, resolveCategory } from "@/lib/category-store";
 
 function revalidate() {
   revalidatePath("/admin/products");
@@ -112,6 +112,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
         .where(and(eq(quoteItems.productId, id!), inArray(quotes.status, ["draft", "sent"])));
       if (q > 0) throw new FieldError(`This product is on ${q} open quote${q === 1 ? "" : "s"}, counted in ${before!.unit}. Change how it's sold once they're accepted or declined.`, "unit");
     }
+    const category = (await resolveCategory(db, get("category"))) || "Other";
     const values = {
       sku,
       name,
@@ -121,7 +122,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       cartonPriceCents: cartonOnly ? null : cartonPriceCents,
       cartonCostCents: cartonOnly ? null : cartonCostCents,
       barcode: get("barcode") || null,
-      category: canonicalCategory(get("category")) || "Other",
+      category,
       description: get("description"),
       packSize: get("packSize"),
       unit,
@@ -138,6 +139,8 @@ export async function saveProduct(_prev: unknown, form: FormData) {
     if (clash && clash.id !== id) throw new FieldError("Another product already uses that SKU.", "sku");
     // A new product's stock is its opening balance in the ledger; on an existing one, a different
     // figure is a stock count, recorded as the difference.
+    // A category typed in that isn't in the list yet joins it (Products → Categories).
+    await ensureCategories(db, [category]);
     const { stock, ...rest } = values;
     const productId = await db.transaction(async (t) => {
       const tx = t as unknown as DB;
@@ -321,8 +324,9 @@ export async function bulkProducts(ids: string[], op: ProductBulkOp) {
         n = (await db.update(products).set({ [op.kind]: op.value, updatedAt: now }).where(where).returning({ id: products.id })).length;
         break;
       case "category": {
-        const category = canonicalCategory(op.value).slice(0, 80);
-        if (!category) throw new UserError("Enter a category.");
+        const category = await resolveCategory(db, op.value);
+        if (!category) throw new UserError("Choose a category.");
+        await ensureCategories(db, [category]);
         n = (await db.update(products).set({ category, updatedAt: now }).where(where).returning({ id: products.id })).length;
         break;
       }

@@ -4,7 +4,8 @@ import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { canSeePrices, countCatalog, listCatalog, type Sort, SORTS } from "@/lib/shop";
-import { categoryHref, categoryInfo, SITE } from "../../content";
+import { categoryHref, SITE } from "../../content";
+import { categoryCounts } from "../../live-categories";
 import { ProductCard } from "../../shop-ui";
 import { CatalogView, ProductGrid, ShowMore, SortSelect, StockToggle, ViewToggle } from "../../catalog-view";
 import { type CatalogLayout, VIEW_COOKIE } from "../../catalog-layout";
@@ -155,8 +156,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 }
 
 /** The chosen category's heading and blurb. */
-function CategoryBanner({ name }: { name: string }) {
-  const { text } = categoryInfo(name);
+async function CategoryBanner({ name }: { name: string }) {
+  const text = (await categoryCounts(await getDb())).find((c) => c.name === name)?.text;
   return (
     <div className="border-b border-leaf-950/15 pb-4">
       <p className="text-sm text-leaf-900/55">

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { createElement } from "react";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { aud } from "@/lib/money";
@@ -7,7 +8,7 @@ import { cartonSize } from "@/lib/stock-units";
 import type { CatalogItem } from "@/lib/shop";
 import { AddToCart } from "./add-to-cart";
 import { FavouriteButton } from "./favourite-button";
-import { categoryInfo } from "./content";
+import { categoryIcon } from "./content";
 import { PhotoMotion } from "./page-motion";
 import { ProductLink } from "./product-link";
 import { Pack, T } from "@/components/i18n";
@@ -49,7 +50,6 @@ export function ProductImage({
   /** Under the photo (see PhotoUnderlay). */
   children?: React.ReactNode;
 }) {
-  const Icon = categoryInfo(p.category).icon;
   const box = (
     <div data-tile className={cx("relative grid place-items-center overflow-hidden bg-[#f1ebdf]", className)}>
       {children}
@@ -68,7 +68,7 @@ export function ProductImage({
       ) : (
         // No photo yet: a plain kraft-coloured tile with a small outline of the range, like a gap in a printed catalogue.
         <div className="grid size-full place-items-center">
-          <Icon className="size-[22%] max-h-14 max-w-14 text-leaf-900/25" strokeWidth={1.25} aria-hidden />
+          {createElement(categoryIcon(p.category), { className: "size-[22%] max-h-14 max-w-14 text-leaf-900/25", strokeWidth: 1.25, "aria-hidden": true })}
         </div>
       )}
     </div>

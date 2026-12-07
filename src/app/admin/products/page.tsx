@@ -1,7 +1,7 @@
 import { asc, sql } from "drizzle-orm";
 import type { Metadata } from "next";
-import { CATEGORIES } from "@/app/(site)/content";
 import { requireUser, STAFF } from "@/lib/auth/dal";
+import { listShopCategories } from "@/lib/category-store";
 import { productCosts } from "@/lib/costs";
 import { getDb } from "@/lib/db";
 import { products } from "@/lib/db/schema";
@@ -13,7 +13,7 @@ import { ProductsClient } from "./products-client";
 
 export const metadata: Metadata = { title: "Products & Stock" };
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; category?: string }> }) {
   const me = await requireUser(STAFF);
   const db = await getDb();
   const rows = await db
@@ -41,8 +41,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     .from(products)
     .orderBy(asc(products.category), asc(products.name));
   // Who is waiting for each product, oldest order first. What each costs us, for its margin.
-  const [waiting, costs] = await Promise.all([listWaiting(db), productCosts(db, todayIn((await getSettings(db)).timezone))]);
-  const categories = [...new Set([...CATEGORIES.map((c) => c.title), ...rows.map((r) => r.category)])];
+  const [waiting, costs, cats] = await Promise.all([listWaiting(db), productCosts(db, todayIn((await getSettings(db)).timezone)), listShopCategories(db)]);
+  // In menu order (Products → Categories), then any only products use.
+  const categories = cats.map((c) => c.name);
+  const sp = await searchParams;
   return (
     <ProductsClient
       products={rows.map(({ imageAt, ...r }) => ({
@@ -55,7 +57,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       }))}
       categories={categories}
       isAdmin={me.role === "admin"}
-      initialQuery={((await searchParams).q ?? "").slice(0, 100)}
+      initialQuery={(sp.q ?? "").slice(0, 100)}
+      initialCategory={categories.includes(sp.category ?? "") ? sp.category : ""}
     />
   );
 }

@@ -694,6 +694,24 @@ export const products = pgTable(
 );
 
 /**
+ * The shop's categories (Products → Categories in the back office), in menu order. Products name
+ * theirs in products.category (the English name here); renaming one renames it on its products.
+ * The Chinese name and description show on the 中文 site; empty ones fall back to the dictionary.
+ */
+export const categories = pgTable("categories", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  nameZh: text("name_zh").notNull().default(""),
+  description: text("description").notNull().default(""),
+  descriptionZh: text("description_zh").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  /** In the website's menus, home page and About page (when it has products on sale). Its page works either way. */
+  showInMenu: boolean("show_in_menu").notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Home page posters uploaded in the back office, shown in `sortOrder` before the built-in ones.
  * With a headline the words are laid over the picture; without one the picture is the whole
  * poster (words designed into it) and the poster itself is the link.

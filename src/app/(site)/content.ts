@@ -1,4 +1,4 @@
-import { Coffee, Package, ShoppingBag, Snowflake, SprayCan, Utensils, Wheat } from "lucide-react";
+import { Coffee, type LucideIcon, Package, ShoppingBag, Snowflake, SprayCan, Utensils, Wheat } from "lucide-react";
 
 // Everything a customer reads on the public website lives here, so the wording,
 // product ranges and contact details can be changed without touching the layout.
@@ -8,16 +8,25 @@ import { Coffee, Package, ShoppingBag, Snowflake, SprayCan, Utensils, Wheat } fr
 // invoices use too.
 export { OG_IMAGE, SITE } from "./site-info";
 
-/** Shop categories with an icon and blurb; products use these names in their category field. */
-export const CATEGORIES = [
-  { icon: Package, title: "Takeaway containers", text: "Plastic, kraft and compostable boxes, bowls and lids in every size you pack." },
-  { icon: Coffee, title: "Cups & lids", text: "Hot and cold cups, sleeves, carriers and straws for coffee and drinks." },
-  { icon: ShoppingBag, title: "Bags & wraps", text: "Carry bags, paper bags, film, foil and baking paper for the counter and the kitchen." },
-  { icon: Utensils, title: "Cutlery & napkins", text: "Wooden and plastic cutlery, napkins, portion cups and serving essentials." },
-  { icon: SprayCan, title: "Cleaning & hygiene", text: "Gloves, sanitiser, chemicals and paper towel to keep the kitchen compliant." },
-  { icon: Wheat, title: "Pantry & dry goods", text: "Sauces, oils, condiments and dry staples so one delivery covers more of your list." },
-  { icon: Snowflake, title: "Frozen food", text: "Dim sims, dumplings, edamame, smoked salmon and other frozen lines for the kitchen." },
-];
+/**
+ * Icons for the categories the shop started with (on tiles of products without a photo). The
+ * categories themselves, their order and descriptions are in the back office (Products → Categories);
+ * any other category gets the box.
+ */
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  "Takeaway containers": Package,
+  "Cups & lids": Coffee,
+  "Bags & wraps": ShoppingBag,
+  "Cutlery & napkins": Utensils,
+  "Cleaning & hygiene": SprayCan,
+  "Pantry & dry goods": Wheat,
+  "Frozen food": Snowflake,
+};
+
+export const categoryIcon = (name: string): LucideIcon => CATEGORY_ICONS[name] ?? Package;
+
+/** A category as the website gets it (lib/shop listCategories): products on sale, description, in the menus or not. */
+export type CategoryCount = { name: string; n: number; text: string; showInMenu: boolean };
 
 export const STEPS = [
   { title: "Open an account", text: "Tell us about your business and what you go through each week. We'll set up your account and price list." },
@@ -111,16 +120,13 @@ export function linksToStock(href: string, counts: { name: string; n: number }[]
   return !m || counts.some((c) => c.n > 0 && categorySlug(c.name) === decodeURIComponent(m[1]));
 }
 
-export function categoryInfo(name: string) {
-  return CATEGORIES.find((c) => c.title === name) ?? { icon: Package, title: name, text: "" };
-}
-
 /**
- * The ranges that have something in them, for menus and the home page, so shoppers aren't sent
- * to "Coming soon" pages. While the catalogue is still empty, all of them (menus are never bare).
- * Empty ranges keep their pages; they're just not offered.
+ * The categories in the menus, in their order, that have something in them, so shoppers aren't
+ * sent to "Coming soon" pages. While the catalogue is still empty, all of them (menus are never
+ * bare). Empty and hidden categories keep their pages; they're just not offered.
  */
-export function stockedCategories(counts: { name: string; n: number }[]) {
-  const live = CATEGORIES.filter((c) => (counts.find((x) => x.name === c.title)?.n ?? 0) > 0);
-  return live.length ? live : CATEGORIES;
+export function stockedCategories(counts: CategoryCount[]) {
+  const menu = counts.filter((c) => c.showInMenu);
+  const live = menu.filter((c) => c.n > 0);
+  return (live.length ? live : menu).map((c) => ({ title: c.name, text: c.text, icon: categoryIcon(c.name) }));
 }

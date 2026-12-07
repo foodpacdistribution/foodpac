@@ -22,6 +22,7 @@ import { orderConfirmed } from "./notify";
 import { UserError } from "./planning";
 import { fillWaiting, returnStock } from "./stock-allocation";
 import { withStockContext } from "./stock-ledger";
+import { listShopCategories } from "./category-store";
 import { cartonPrice, cartonSize, formatCartons } from "./stock-units";
 import { applyCreditToOrder, creditBalance, releaseOrderCredit } from "./credit";
 import { firstOrderOfferFor, returnFirstOrderOffer, useFirstOrderOffer } from "./first-order-offer";
@@ -248,13 +249,12 @@ export async function posterPhotos(db: DB, categories: string[], limit = 3) {
   return picked.map((r) => ({ ...r, hasImage: true }));
 }
 
-export async function listCategories(db: DB) {
-  return db
-    .select({ name: products.category, n: sql<number>`count(*)::int` })
-    .from(products)
-    .where(eq(products.active, true))
-    .groupBy(products.category)
-    .orderBy(asc(products.category));
+/** A category for the website: its products on sale (`n`), description and whether the menus list it. */
+export type CategoryCount = { name: string; n: number; text: string; showInMenu: boolean };
+
+/** Every category in menu order (Products → Categories), including ones with nothing on sale yet. */
+export async function listCategories(db: DB): Promise<CategoryCount[]> {
+  return (await listShopCategories(db)).map((c) => ({ name: c.name, n: c.n, text: c.description, showInMenu: c.showInMenu }));
 }
 
 /** Products this customer bought before, most recent first. */
