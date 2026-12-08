@@ -34,7 +34,7 @@ ${ranges}
 
 ## Delivery and ordering
 - Deliveries ${days} across Brisbane and ${SITE.serviceArea}, by our own drivers.
-- Orders placed by ${formatMinutesClock(s.orderCutoffMin)} go out on the next delivery day.
+- Orders placed by ${formatMinutesClock(s.orderCutoffMin)} on a delivery day go out the same day; later orders go on the next delivery day.
 - ${s.deliveryFeeCents > 0 ? (s.freeDeliveryOverCents > 0 ? `Free delivery on orders over ${aud(s.freeDeliveryOverCents)}; otherwise ${aud(s.deliveryFeeCents)}.` : `Delivery fee ${aud(s.deliveryFeeCents)}.`) : "Free delivery."} Prices exclude GST.
 - Trade (business) customers only. Prices are per account: open a free trade account at ${base}/register.
 - Every delivery is recorded with a photo and signature; customers can follow the van on the day.

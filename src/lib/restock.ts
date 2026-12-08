@@ -163,7 +163,12 @@ export async function sendRestockReminders(db: DB) {
     const orderUrl = `${emailSiteUrl()}/portal/quick-order`;
     const unsub = await unsubscribeUrl(c.id);
     const lead = `It's been ${c.days} days since your last order, and you usually order about every ${c.everyDays} days. Here's what you normally get, ready to order again in a minute.`;
-    const when = next ? `Order by ${formatMinutesClock(s.orderCutoffMin)} for delivery ${prettyDate(next, { weekday: "long", day: "numeric", month: "long" })}.` : "";
+    // Before the cut-off it can still go today; after it, "order by 8am" would read as already too late.
+    const when = !next
+      ? ""
+      : next === today
+        ? `Order by ${formatMinutesClock(s.orderCutoffMin)} for delivery today.`
+        : `Order now for delivery ${prettyDate(next, { weekday: "long", day: "numeric", month: "long" })}.`;
     const ok = await sendEmail({
       to,
       subject: `Time to restock, ${c.name}?`,

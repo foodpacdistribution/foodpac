@@ -79,7 +79,7 @@ export default async function DeliveryPage() {
         <h2 className={h2}>{tr("Delivery days and times")}</h2>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 leading-relaxed text-leaf-900/80">
           <li>{tr("Our own drivers deliver {days} across Brisbane and {area}.", { days, area })}</li>
-          <li>{tr("Orders placed by {cutoff} go out on the next delivery day.", { cutoff })}</li>
+          <li>{tr("Orders placed by {cutoff} on a delivery day go out the same day; later orders go on the next delivery day.", { cutoff })}</li>
           <li>
             {fees} {minimum}
           </li>

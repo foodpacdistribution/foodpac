@@ -216,7 +216,7 @@ describe("automatic reorder texts", () => {
     expect(await C.sendReorderTexts(db, daytime)).toEqual({ sent: 0, due: 0 });
     await db.update(settings).set({ restockTexts: true });
     expect((await C.sendReorderTexts(db, daytime)).sent).toBe(2);
-    expect(asked.find((a) => a.to === "+61411111111")!.body).toMatch(/^Foodpac: Hi Yes Cafe, time to restock\? Order by 2:00pm for .+ delivery:\nhttps:\/\/shop\.test\/order\nReply STOP to opt out$/);
+    expect(asked.find((a) => a.to === "+61411111111")!.body).toMatch(/^Foodpac: Hi Yes Cafe, time to restock\? Order now for .+ delivery:\nhttps:\/\/shop\.test\/order\nReply STOP to opt out$/);
     expect(asked.find((a) => a.to === "+61422222222")!.body).toMatch(/^Foodpac：Landline Cafe您好[^]+\n回复STOP退订$/);
     expect((await C.sendReorderTexts(db, daytime)).sent).toBe(0);
     expect(asked).toHaveLength(2);

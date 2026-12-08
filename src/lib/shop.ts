@@ -395,10 +395,13 @@ export function daysFor<S extends Pick<Settings, "deliveryDays">>(s: S, customer
   return own.length ? { ...s, deliveryDays: own } : s;
 }
 
-/** The next delivery days a customer can choose: after today's cut-off, only on delivery weekdays. */
+/**
+ * The next delivery days an order placed now can go on, only on delivery weekdays: before today's
+ * cut-off (e.g. 8am) today itself, the same day; after it, tomorrow at the earliest.
+ */
 export function deliveryDates(s: Pick<Settings, "timezone" | "orderCutoffMin" | "deliveryDays">, count = 10, now = new Date()) {
   const today = todayIn(s.timezone, now);
-  const first = nowSecondsIn(s.timezone, now) < s.orderCutoffMin * 60 ? 1 : 2;
+  const first = nowSecondsIn(s.timezone, now) < s.orderCutoffMin * 60 ? 0 : 1;
   const out: string[] = [];
   for (let d = first; out.length < count && d < 60; d++) {
     const date = shiftDate(today, d);
@@ -415,12 +418,13 @@ export type DeliveryPromise = {
   beforeCutoff: boolean;
   /** The first delivery day an order placed now can go on (YYYY-MM-DD). */
   day: string;
+  today: boolean;
   tomorrow: boolean;
   deliveryFeeCents: number;
   freeDeliveryOverCents: number;
 };
 
-/** What the shop can promise about delivery right now ("order by 2pm for delivery tomorrow"). */
+/** What the shop can promise about delivery right now ("order by 8am for delivery today"). */
 export function deliveryPromise(
   s: Pick<Settings, "timezone" | "orderCutoffMin" | "deliveryDays" | "deliveryFeeCents" | "freeDeliveryOverCents">,
   now = new Date(),
@@ -431,6 +435,7 @@ export function deliveryPromise(
     cutoffMin: s.orderCutoffMin,
     beforeCutoff: nowSecondsIn(s.timezone, now) < s.orderCutoffMin * 60,
     day,
+    today: day === todayIn(s.timezone, now),
     tomorrow: day === shiftDate(todayIn(s.timezone, now), 1),
     deliveryFeeCents: s.deliveryFeeCents,
     freeDeliveryOverCents: s.freeDeliveryOverCents,
