@@ -95,3 +95,32 @@ export async function invoiceTotals(db: DB, f: InvoiceFilters, timeZone: string)
   // Sums come back from Postgres as text.
   return { count: t.count, totalCents: Number(t.totalCents), owingCents: Number(t.owingCents), paidCents: Number(t.paidCents) };
 }
+
+export type InvoiceDay = { day: string; count: number; exGstCents: number; gstCents: number; totalCents: number; owingCents: number };
+
+/**
+ * Tax invoices per issue day from `from` to `to` (only days that have some), oldest first. The same
+ * invoices as the Invoices page shows for that day, so a day's figures match its download.
+ */
+export async function invoicesByDay(db: DB, from: string, to: string, timeZone: string): Promise<InvoiceDay[]> {
+  const rows = await db
+    .select({
+      day: invoiceDaySql(timeZone),
+      count: sql<number>`count(*)::int`,
+      gstCents: sql<string>`coalesce(sum(${salesOrders.gstCents}), 0)`,
+      totalCents: sql<string>`coalesce(sum(${salesOrders.totalCents}), 0)`,
+      owingCents: sql<string>`coalesce(sum(${dueSql}) filter (where ${salesOrders.paymentStatus} = 'unpaid'), 0)`,
+    })
+    .from(salesOrders)
+    .innerJoin(customers, eq(customers.id, salesOrders.customerId))
+    .where(invoiceWhere({ q: "", from, to, status: "all" }, timeZone))
+    // By position: the timezone is a separate parameter in each copy of the expression.
+    .groupBy(sql`1`)
+    .orderBy(sql`1`);
+  // Sums come back from Postgres as text.
+  return rows.map((r) => {
+    const totalCents = Number(r.totalCents);
+    const gstCents = Number(r.gstCents);
+    return { day: r.day, count: r.count, exGstCents: totalCents - gstCents, gstCents, totalCents, owingCents: Number(r.owingCents) };
+  });
+}

@@ -5,6 +5,7 @@ import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { addDemoOrders, confirmOrderLocation, deleteOrders, geocodeOrders, rescheduleOrders, saveOrder } from "@/app/actions/orders";
+import { cancelSale, deleteSales } from "@/app/actions/sales";
 import { DeliveryMap } from "@/components/map";
 import { FormError, Modal, SubmitButton, KeptForm, useKeptForm } from "@/components/client-ui";
 import { DateNav } from "@/components/date-nav";
@@ -25,6 +26,8 @@ type Order = Omit<typeof ordersTable.$inferSelect, "createdAt" | "updatedAt"> & 
   stopEtaS?: number | null;
   /** Made from a sales order, so it has an invoice to print (imported and hand-added ones don't). */
   hasInvoice: boolean;
+  /** The live sales order this delivery is for: removing the delivery means cancelling or deleting that. */
+  sale: { id: string; number: string } | null;
 };
 type Driver = { id: string; name: string; color: string };
 type Depot = { id: string; name: string };
@@ -51,6 +54,8 @@ export function OrdersClient(props: {
   const [editing, setEditing] = useState<Order | "new" | null>(null);
   // An order whose map pin is being checked (approximate or not-found address).
   const [locating, setLocating] = useState<Order | null>(null);
+  // An order whose delete button was pressed (asks how first).
+  const [removing, setRemoving] = useState<Order | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [geo, setGeo] = useState<{ done: number; total: number } | null>(null);
   const [rescheduleTo, setRescheduleTo] = useState(shiftDate(date, 1));
@@ -341,6 +346,9 @@ export function OrdersClient(props: {
                       </Badge>
                     </button>
                   )}
+                  <button type="button" className={cx(btn("ghost", "icon"), "-mr-2 self-start text-slate-400 hover:text-red-600")} onClick={() => setRemoving(o)} aria-label={tr("Delete {n}", { n: o.orderNumber })}>
+                    <Trash2 className="size-4" />
+                  </button>
                 </li>
               );
             })}
@@ -465,9 +473,14 @@ export function OrdersClient(props: {
                         )}
                       </td>
                       <td className="px-3 py-2.5">
-                        <button className={btn("ghost", "icon")} onClick={() => setEditing(o)} aria-label={`Edit ${o.orderNumber}`}>
-                          <Pencil className="size-3.5" />
-                        </button>
+                        <span className="flex items-center">
+                          <button className={btn("ghost", "icon")} onClick={() => setEditing(o)} aria-label={`Edit ${o.orderNumber}`}>
+                            <Pencil className="size-3.5" />
+                          </button>
+                          <button className={cx(btn("ghost", "icon"), "text-slate-400 hover:text-red-600")} onClick={() => setRemoving(o)} aria-label={tr("Delete {n}", { n: o.orderNumber })} title={tr("Delete")}>
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </span>
                       </td>
                     </tr>
                   );
@@ -511,6 +524,21 @@ export function OrdersClient(props: {
           />
         )}
       </Modal>
+      <Modal open={removing !== null} onClose={() => setRemoving(null)} title={removing ? tr("Delete {n}", { n: removing.orderNumber }) : ""}>
+        {removing && (
+          <RemoveOrder
+            order={removing}
+            isAdmin={props.isAdmin}
+            onDone={(r) => {
+              setRemoving(null);
+              report(r);
+              setSelected(new Set());
+              router.refresh();
+            }}
+          />
+        )}
+      </Modal>
+
       <Modal open={record !== null} onClose={() => setRecord(null)} title={record ? `${tr("Delivery record")} · ${record.orderNumber}` : ""}>
         {record && <DeliveryRecord key={record.id} orderId={record.id} />}
       </Modal>
@@ -824,5 +852,101 @@ function StopNo({ seq, color }: { seq: number; color?: string }) {
     >
       {seq}
     </span>
+  );
+}
+
+/**
+ * How one delivery is removed. A shop order's delivery goes with its sales order: cancelled (kept on
+ * record, stock back, card refunded) while it hasn't gone out, or deleted for good by an admin (an
+ * order entered by mistake). A delivery typed in or imported is simply deleted.
+ */
+function RemoveOrder({ order: o, isAdmin, onDone }: { order: Order; isAdmin: boolean; onDone: (r: { ok: boolean; message?: string; error?: string }) => void }) {
+  const tr = useT();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>) =>
+    startTransition(async () => {
+      const r = await fn();
+      if (r.ok) onDone(r);
+      else setError(r.error ?? "Failed");
+    });
+  const completed = o.status === "delivered" || o.status === "failed";
+  const gone = completed || o.status === "dispatched";
+  const who = [o.orderNumber, o.customerName].filter(Boolean).join(" · ");
+
+  if (!o.sale) {
+    const blocked = completed && !isAdmin;
+    return (
+      <div className="space-y-4 text-sm">
+        <p className="font-medium text-slate-900">{who}</p>
+        <p className="text-slate-600">
+          {blocked
+            ? tr("This delivery is already done and keeps its photo and signature. Only an admin can delete it.")
+            : completed
+              ? tr("This delivery is already done. Deleting it also removes its photo and signature for good.")
+              : tr("The delivery is deleted and taken off any plan or driver's run.")}
+        </p>
+        {error && <FormError message={error} />}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            className={btn("danger")}
+            disabled={pending || blocked}
+            onClick={() => run(() => deleteOrders([o.id], { includeCompleted: completed && isAdmin }))}
+          >
+            {pending ? <Spinner /> : <Trash2 className="size-4" />} {tr("Delete")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const sale = o.sale;
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="font-medium text-slate-900">{who}</p>
+      <p className="text-slate-600">{tr("This delivery is for a shop order, so it goes with the order.")}</p>
+      <div className="space-y-2">
+        <div className="rounded-lg border border-line p-3">
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-medium text-slate-900">{tr("Cancel the order")}</span>
+              <span className="block text-xs text-slate-500">
+                {gone ? tr("Not possible: it's already out for delivery or delivered.") : tr("Kept on record as cancelled. Stock goes back and card payments are refunded.")}
+              </span>
+            </span>
+            <button type="button" className={btn("secondary", "sm")} disabled={pending || gone} onClick={() => confirm(tr("Cancel {n}?", { n: sale.number })) && run(() => cancelSale(sale.id))}>
+              {tr("Cancel order")}
+            </button>
+          </div>
+        </div>
+        {isAdmin && (
+          <div className="rounded-lg border border-red-200 bg-red-50/40 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <span>
+                <span className="block font-medium text-red-800">{tr("Delete for good")}</span>
+                <span className="block text-xs text-slate-600">
+                  {tr("For an order entered by mistake: the order, its invoice and its delivery are removed. Stock goes back unless it was delivered.")}
+                </span>
+              </span>
+              <button
+                type="button"
+                className={btn("danger", "sm")}
+                disabled={pending}
+                onClick={() => confirm(tr("Delete {n} for good? This can't be undone.", { n: sale.number })) && run(() => deleteSales([sale.id]))}
+              >
+                {pending ? <Spinner /> : <Trash2 className="size-3.5" />} {tr("Delete")}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      {error && <FormError message={error} />}
+      <p className="text-xs text-slate-500">
+        <Link href={`/admin/sales/${sale.id}`} className="font-medium text-blue-700 hover:underline">
+          {tr("Open the sales order")} →
+        </Link>
+      </p>
+    </div>
   );
 }

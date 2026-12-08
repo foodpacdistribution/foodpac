@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gte, lt, lte, ne, sql } from "drizzle-orm";
-import { AlertTriangle, BadgeDollarSign, Clock, Hourglass, Receipt, Search, ShoppingBag, TrendingUp, UserPlus, X } from "lucide-react";
+import { and, asc, desc, eq, lte, ne, sql } from "drizzle-orm";
+import { AlertTriangle, BadgeDollarSign, Clock, Download, FileText, Hourglass, Receipt, Search, ShoppingBag, TrendingUp, UserPlus, X } from "lucide-react";
 import type { Metadata } from "next";
 import { LOW_STOCK } from "@/lib/stock";
 import Link from "@/components/link";
@@ -19,6 +19,7 @@ import { DailyChart } from "./daily-chart";
 import { RANGES, reportPeriod, type ReportSearch } from "@/lib/report-period";
 import { dueSql } from "@/lib/sale-payments";
 import { invoiceDaySql } from "@/lib/invoices";
+import { invoicesByDay } from "@/lib/invoice-list";
 
 export const metadata: Metadata = { title: "Sales Report" };
 
@@ -52,12 +53,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   };
 
   const [daily, [prev], topProducts, topCustomers, [money], lowStock, sold, found, buyers] = await Promise.all([
-    db
-      .select({ day, cents: sql<number>`sum(${salesOrders.totalCents})::int`, orders: sql<number>`count(*)::int` })
-      .from(salesOrders)
-      .where(inPeriod)
-      // By position: the timezone is a separate parameter in each copy of the expression.
-      .groupBy(sql`1`),
+    // The same invoices the Invoices page lists (and downloads) for each day.
+    invoicesByDay(db, from, to, tz),
     db
       .select({ cents: sql<number>`coalesce(sum(${salesOrders.totalCents}), 0)::int`, orders: sql<number>`count(*)::int` })
       .from(salesOrders)
@@ -182,8 +179,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const byDay = new Map(daily.map((d) => [d.day, d]));
   const series = Array.from({ length: days }, (_, i) => {
     const d = shiftDate(from, i);
-    return { day: d, cents: byDay.get(d)?.cents ?? 0, orders: byDay.get(d)?.orders ?? 0 };
+    return { day: d, cents: byDay.get(d)?.totalCents ?? 0, orders: byDay.get(d)?.count ?? 0 };
   });
+  const sumOf = (k: "exGstCents" | "gstCents" | "owingCents") => daily.reduce((t, d) => t + d[k], 0);
+  /** The Invoices page for some days, where they can be opened, printed and downloaded. */
+  const invoicesHref = (a: string, b: string) => `/admin/invoices?${new URLSearchParams({ from: a, to: b })}`;
+  const periodQuery = new URLSearchParams(preset ? { days: String(preset) } : { from, to });
   const total = series.reduce((t, d) => t + d.cents, 0);
   const orderCount = series.reduce((t, d) => t + d.orders, 0);
   const change = prev.cents > 0 ? Math.round(((total - prev.cents) / prev.cents) * 100) : null;
@@ -255,6 +256,65 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <DailyChart series={series} today={today} />
         )}
       </Card>
+
+      {daily.length > 0 && (
+        <Card className="mb-4">
+          <CardHeader
+            title={<T>{"Invoices per day"}</T>}
+            subtitle={<T>{"Each day's tax invoices: how many and what they come to. Open a day to see, print or download its invoices; the totals match."}</T>}
+            action={
+              <span className="flex flex-wrap gap-1.5">
+                <Link href={invoicesHref(from, to)} className={btn("secondary", "sm")}>
+                  <FileText className="size-3.5" /> <T>{"All invoices in this period"}</T>
+                </Link>
+                <a href={`/admin/reports/days?${periodQuery}`} className={btn("secondary", "sm")}>
+                  <Download className="size-3.5" /> <T>{"Download CSV"}</T>
+                </a>
+              </span>
+            }
+          />
+          <div className="max-h-[28rem] overflow-auto border-t border-line">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
+                <tr>
+                  <th className="px-4 py-2 font-medium"><T>{"Invoice date"}</T></th>
+                  <th className="px-2 py-2 text-right font-medium"><T>{"Invoices"}</T></th>
+                  <th className="px-2 py-2 text-right font-medium"><T>{"Ex GST"}</T></th>
+                  <th className="px-2 py-2 text-right font-medium"><T>{"GST"}</T></th>
+                  <th className="px-2 py-2 text-right font-medium"><T>{"Total (inc GST)"}</T></th>
+                  <th className="px-4 py-2 text-right font-medium"><T>{"Still owing"}</T></th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...daily].reverse().map((d) => (
+                  <tr key={d.day} className="border-t border-line hover:bg-slate-50">
+                    <td className="px-4 py-2">
+                      <Link href={invoicesHref(d.day, d.day)} className="font-medium text-blue-700 hover:underline">
+                        <Tx>{prettyDate(d.day, { weekday: "short", day: "numeric", month: "short" })}</Tx>
+                      </Link>
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{d.count}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{aud(d.exGstCents)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-slate-600">{aud(d.gstCents)}</td>
+                    <td className="px-2 py-2 text-right font-semibold tabular-nums">{aud(d.totalCents)}</td>
+                    <td className={cx("px-4 py-2 text-right tabular-nums", d.owingCents > 0 ? "text-amber-700" : "text-slate-400")}>{aud(d.owingCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="sticky bottom-0 border-t-2 border-line bg-slate-50 font-semibold">
+                <tr>
+                  <td className="px-4 py-2"><T>{"Total"}</T></td>
+                  <td className="px-2 py-2 text-right tabular-nums">{orderCount}</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{aud(sumOf("exGstCents"))}</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{aud(sumOf("gstCents"))}</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{aud(total)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{aud(sumOf("owingCents"))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </Card>
+      )}
 
       <Card className="mb-4">
         <CardHeader
