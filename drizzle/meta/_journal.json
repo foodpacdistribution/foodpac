@@ -435,6 +435,13 @@
       "when": 1796618608496,
       "tag": "0061_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796771823461,
+      "tag": "0062_same_day_delivery",
+      "breakpoints": true
     }
   ]
 }

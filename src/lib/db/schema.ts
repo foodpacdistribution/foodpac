@@ -63,7 +63,7 @@ export const settings = pgTable("settings", {
   freeDeliveryOverCents: integer("free_delivery_over_cents").notNull().default(30000),
   minOrderCents: integer("min_order_cents").notNull().default(0),
   /** Orders placed before this time (minutes after midnight) can go on the next delivery day. */
-  orderCutoffMin: integer("order_cutoff_min").notNull().default(14 * 60),
+  orderCutoffMin: integer("order_cutoff_min").notNull().default(8 * 60),
   /** ISO weekdays we deliver on (1 = Monday). */
   deliveryDays: jsonb("delivery_days").$type<number[]>().notNull().default([1, 2, 3, 4, 5]),
   /** Shown to customers who choose bank transfer. */

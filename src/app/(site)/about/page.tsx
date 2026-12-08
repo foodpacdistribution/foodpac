@@ -68,7 +68,7 @@ export default async function AboutPage() {
     },
     {
       q: tr("When will my order arrive?"),
-      a: tr("We deliver {days}. Orders placed by {cutoff} go out on the next delivery day.", { days, cutoff }),
+      a: tr("We deliver {days}. Orders placed by {cutoff} on a delivery day go out the same day; later orders go on the next delivery day.", { days, cutoff }),
     },
     { q: tr("Is there a delivery fee or minimum order?"), a: `${fees} ${minimum}` },
     {
@@ -127,7 +127,7 @@ export default async function AboutPage() {
         <h2 className={h2}>{tr("Delivery")}</h2>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 leading-relaxed text-leaf-900/80">
           <li>{tr("Our own drivers deliver {days} across Brisbane and {area}.", { days, area })}</li>
-          <li>{tr("Orders placed by {cutoff} go out on the next delivery day.", { cutoff })}</li>
+          <li>{tr("Orders placed by {cutoff} on a delivery day go out the same day; later orders go on the next delivery day.", { cutoff })}</li>
           <li>
             {fees} {minimum}
           </li>

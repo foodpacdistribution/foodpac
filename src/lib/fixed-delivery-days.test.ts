@@ -21,8 +21,8 @@ const { orderConfirmed } = await import("./notify");
 const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 
 describe("fixed delivery days", () => {
-  const shop = { timezone: "Australia/Brisbane", orderCutoffMin: 14 * 60, deliveryDays: [1, 2, 3, 4, 5] };
-  // Wednesday 2 Dec 2026, 10am in Brisbane.
+  const shop = { timezone: "Australia/Brisbane", orderCutoffMin: 8 * 60, deliveryDays: [1, 2, 3, 4, 5] };
+  // Wednesday 2 Dec 2026, 10am in Brisbane (after the cut-off).
   const now = new Date("2026-12-02T00:00:00Z");
 
   it("puts a Friday customer on Fridays only", () => {

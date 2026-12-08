@@ -33,7 +33,7 @@ export function ShopSettingsCard(p: {
         <Field label={tr("Minimum order ex GST ($)")}>
           <input name="minOrder" inputMode="decimal" defaultValue={d(p.minOrderCents)} className={inputCls} />
         </Field>
-        <Field label={tr("Order cut-off")} hint={tr("Orders before this time can be delivered the next delivery day.")}>
+        <Field label={tr("Order cut-off")} hint={tr("Orders before this time go out the same day (on a delivery day); later orders go on the next delivery day.")}>
           <input name="orderCutoff" type="time" defaultValue={minutesToInput(p.orderCutoffMin)} className={inputCls} />
         </Field>
         <fieldset className="sm:col-span-2">

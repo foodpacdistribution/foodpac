@@ -392,9 +392,11 @@ export async function sendReorderTexts(db: DB, now = new Date()) {
     (await db.select({ id: customerLogins.customerId, locale: users.locale }).from(customerLogins).innerJoin(users, eq(users.id, customerLogins.userId)).where(inArray(customerLogins.customerId, to.map((c) => c.id)))).map((u) => [u.id, u.locale]),
   );
   const [next] = deliveryDates(s, 1, now);
+  // Before the cut-off it can still go today; after it, "order by 8am" would read as already too late.
   const at = formatMinutesClock(s.orderCutoffMin);
-  const en = `Foodpac: Hi {name}, time to restock? ${next ? `Order by ${at} for ${prettyDate(next, { weekday: "short", day: "numeric", month: "short" })} delivery` : "Order online"}:`;
-  const zh = `Foodpac：{name}您好，该补货了吗？${next ? `${at}前下单，${Number(next.slice(5, 7))}月${Number(next.slice(8))}日送达` : "网上下单"}：`;
+  const sameDay = next === todayIn(s.timezone, now);
+  const en = `Foodpac: Hi {name}, time to restock? ${!next ? "Order online" : sameDay ? `Order by ${at} for delivery today` : `Order now for ${prettyDate(next, { weekday: "short", day: "numeric", month: "short" })} delivery`}:`;
+  const zh = `Foodpac：{name}您好，该补货了吗？${!next ? "网上下单" : sameDay ? `${at}前下单，今天送达` : `现在下单，${Number(next.slice(5, 7))}月${Number(next.slice(8))}日送达`}：`;
   const campaignId = await db.transaction(async (t) => {
     const tx = t as unknown as DB;
     const drafts: Draft[] = [];

@@ -15,11 +15,11 @@ function clock(min: number, zh: boolean) {
 const shortDay = (date: string) =>
   new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${date}T00:00:00Z`)).replace(",", "");
 
-/** "Order by 2pm for delivery tomorrow" / "Order now for delivery Mon 9 Nov". */
+/** "Order by 8am for delivery today" / "Order now for delivery tomorrow" / "… Mon 9 Nov". */
 export function DeliveryPromiseText({ promise: p }: { promise: DeliveryPromise }) {
   const tr = useT();
   const zh = useLocale() === "zh";
-  const day = p.tomorrow ? tr("tomorrow") : tr(shortDay(p.day));
+  const day = p.today ? tr("today") : p.tomorrow ? tr("tomorrow") : tr(shortDay(p.day));
   return p.beforeCutoff ? tr("Order by {time} for delivery {day}", { time: clock(p.cutoffMin, zh), day }) : tr("Order now for delivery {day}", { day });
 }
 
