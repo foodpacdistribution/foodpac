@@ -47,12 +47,16 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     return (sa ? 0 : 1) - (sb ? 0 : 1);
   });
 
-  // Deliveries made from a sales order have an invoice that can be printed.
-  const invoiced = new Set(
-    rows.length
-      ? (await db.select({ id: salesOrders.deliveryOrderId }).from(salesOrders).where(inArray(salesOrders.deliveryOrderId, rows.map((o) => o.id)))).map((r) => r.id)
-      : [],
-  );
+  // Deliveries made from a sales order have an invoice that can be printed. A live one also goes
+  // with its sales order when it's removed (cancelled or deleted there, not just the delivery).
+  const sales = rows.length
+    ? await db
+        .select({ deliveryId: salesOrders.deliveryOrderId, id: salesOrders.id, number: salesOrders.number, status: salesOrders.status })
+        .from(salesOrders)
+        .where(inArray(salesOrders.deliveryOrderId, rows.map((o) => o.id)))
+    : [];
+  const invoiced = new Set(sales.map((r) => r.deliveryId));
+  const liveSale = new Map(sales.filter((r) => r.status !== "cancelled").map((r) => [r.deliveryId, { id: r.id, number: r.number }]));
 
   const filtered = rows.filter((o) => {
     if (!status) return true;
@@ -80,7 +84,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       }}
       orders={filtered.map((o) => {
         const st = stopByOrder.get(o.id);
-        return { ...o, createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(), stopSeq: st?.seq ?? null, stopEtaS: st?.etaS ?? null, hasInvoice: invoiced.has(o.id) };
+        return { ...o, createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(), stopSeq: st?.seq ?? null, stopEtaS: st?.etaS ?? null, hasInvoice: invoiced.has(o.id), sale: liveSale.get(o.id) ?? null };
       })}
       drivers={driverRows}
       depots={depotRows}
