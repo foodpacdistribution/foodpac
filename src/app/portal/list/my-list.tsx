@@ -14,13 +14,14 @@ import { aud } from "@/lib/money";
 import type { ListedItem } from "@/lib/shop";
 
 /**
- * The list with a quantity per product (the usual quantity their salesperson set, otherwise its
- * minimum order) and one "add all" button.
+ * The list with a quantity per product and one "add all" button. Quantities start at 0 (only
+ * what the customer sets goes in the cart), except a usual quantity their salesperson set.
  */
 export function MyList({ items, priced }: { items: ListedItem[]; priced: boolean }) {
   const tr = useT();
   const pack = usePack();
-  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(items.map((p) => [p.id, p.stock > 0 ? Math.max(p.listQty ?? 0, p.minQty) : 0])));
+  const start0 = () => Object.fromEntries(items.map((p) => [p.id, p.stock > 0 && p.listQty ? Math.max(p.listQty, p.minQty) : 0]));
+  const [qty, setQty] = useState<Record<string, number>>(start0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [pending, start] = useTransition();
   const q = (id: string) => qty[id] ?? 0;
@@ -102,7 +103,11 @@ export function MyList({ items, priced }: { items: ListedItem[]; priced: boolean
             onClick={() =>
               start(async () => {
                 const r = await addManyToCart(chosen.map((p) => ({ productId: p.id, qty: q(p.id) })));
-                if (r.ok) bumpCart((r.data as { units: number } | undefined)?.units ?? 0);
+                if (r.ok) {
+                  bumpCart((r.data as { units: number } | undefined)?.units ?? 0);
+                  // In the cart now: back to 0, so a second tap doesn't add them again.
+                  setQty({});
+                }
                 setToast({ id: Date.now(), text: r.ok ? (r.message ?? "Added") : r.error, tone: r.ok ? "ok" : "warn" });
               })
             }
