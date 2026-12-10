@@ -490,8 +490,8 @@ export async function splitIntoShipments(db: DB, date: string, driverIds: string
 export type ShipSalesResult = {
   /** One per delivery day: the driver's shipment that day and how many orders went on it. */
   made: { id: string; number: string; date: string; added: number; estimate: boolean }[];
-  /** Orders left off, with why (English, for the caller to translate). */
-  skipped: { number: string; reason: string }[];
+  /** Orders left off, with why (English, for the caller to translate). `onShipment`: the one it's already on. */
+  skipped: { number: string; reason: string; onShipment?: { number: string; date: string } }[];
 };
 
 /**
@@ -511,8 +511,32 @@ export async function shipSalesOrders(db: DB, salesOrderIds: string[], driverId:
         .orderBy(asc(salesOrders.number))
     : [];
   const skipped: ShipSalesResult["skipped"] = [];
+  // The shipment each "on a shipment" delivery is on, to say which (it may be another day's).
+  const marked = found.filter((f) => f.deliveryId && (f.deliveryStatus === "planned" || f.deliveryStatus === "dispatched")).map((f) => f.deliveryId!);
+  const stops = marked.length
+    ? await db
+        .select({ orderId: routeStops.orderId, number: routes.number, date: plans.deliveryDate })
+        .from(routeStops)
+        .innerJoin(routes, eq(routes.id, routeStops.routeId))
+        .innerJoin(plans, eq(plans.id, routes.planId))
+        .where(inArray(routeStops.orderId, marked))
+        .orderBy(desc(plans.deliveryDate))
+    : [];
+  const onShipment = new Map<string, { number: string; date: string }>();
+  for (const st of stops) if (!onShipment.has(st.orderId)) onShipment.set(st.orderId, { number: st.number, date: st.date });
+  // Marked as on a shipment that no longer has it: it's free to ship.
+  const stray = marked.filter((id) => !onShipment.has(id));
+  if (stray.length) {
+    await db.update(orders).set({ status: "pending", driverId: null, updatedAt: new Date() }).where(and(inArray(orders.id, stray), inArray(orders.status, ["planned", "dispatched"])));
+    for (const f of found) if (f.deliveryId && stray.includes(f.deliveryId)) f.deliveryStatus = "pending";
+  }
   const byDate = new Map<string, { id: string; number: string }[]>();
   for (const f of found) {
+    const on = f.deliveryId ? onShipment.get(f.deliveryId) : undefined;
+    if (on && f.status === "confirmed" && f.deliveryStatus !== "delivered" && f.deliveryStatus !== "failed") {
+      skipped.push({ number: f.number, reason: "already on {shipment} ({date})", onShipment: on });
+      continue;
+    }
     const why =
       f.status !== "confirmed"
         ? f.status === "cancelled"

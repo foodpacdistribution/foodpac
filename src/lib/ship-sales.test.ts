@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type DB, schema } from "./db";
-import { customers, depots, drivers, orders, routes, salesOrders, settings } from "./db/schema";
+import { customers, depots, drivers, orders, plans, routes, routeStops, salesOrders, settings } from "./db/schema";
 import { shipSalesOrders } from "./shipments";
 
 let db: DB;
@@ -60,9 +60,19 @@ describe("shipSalesOrders", () => {
     expect(await db.select().from(routes).where(eq(routes.driverId, sam))).toHaveLength(2);
   });
 
-  it("leaves off what's already on a shipment", async () => {
+  it("leaves off what's already on a shipment, saying which one and its day", async () => {
+    const [route] = await db.select({ number: routes.number }).from(routes).innerJoin(plans, eq(plans.id, routes.planId)).where(eq(plans.deliveryDate, "2026-12-03"));
     const r = await shipSalesOrders(db, [so.get("S1")!], sam);
-    expect(r).toEqual({ made: [], skipped: [{ number: "S1", reason: "already on a shipment" }] });
+    expect(r).toEqual({ made: [], skipped: [{ number: "S1", reason: "already on {shipment} ({date})", onShipment: { number: route.number, date: "2026-12-03" } }] });
+  });
+
+  it("ships an order marked as on a shipment that no shipment has", async () => {
+    const [d] = await db.select({ id: orders.id }).from(orders).where(eq(orders.orderNumber, "S2"));
+    await db.delete(routeStops).where(eq(routeStops.orderId, d.id));
+    const r = await shipSalesOrders(db, [so.get("S2")!], sam);
+    expect(r.skipped).toEqual([]);
+    expect(r.made.map((m) => [m.date, m.added])).toEqual([["2026-12-03", 1]]);
+    expect(await db.select({ orderId: routeStops.orderId }).from(routeStops).where(eq(routeStops.orderId, d.id))).toHaveLength(1);
   });
 
   it("says once when the driver can't take shipments", async () => {
