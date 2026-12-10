@@ -1511,6 +1511,7 @@ export const ZH: Record<string, string> = {
   "no delivery order yet: reload the page and try again": "还没有配送订单：请刷新页面再试",
   "already delivered": "已送达",
   "already on a shipment": "已在配送单上",
+  "already on {shipment} ({date})": "已在配送单 {shipment} 上（{date}）",
   "address not located yet: check it on Delivery Orders": "地址还没定位：请到「配送订单」核对地址",
   "Total to pick": "拣货总数",
   "Track deliveries": "追踪配送",

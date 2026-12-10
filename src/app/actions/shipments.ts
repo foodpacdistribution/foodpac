@@ -73,7 +73,9 @@ export async function shipSales(salesOrderIds: string[], driverId: string, opts:
     const made = r.made.map((m) =>
       [t(opts.send ? "{number}: {n} orders added and sent to the driver's phone" : "{number}: {n} orders added", { number: m.number, n: m.added }), m.estimate && t(ESTIMATE_WARNING)].filter(Boolean).join(" · "),
     );
-    const skipped = r.skipped.map((x) => `${x.number}: ${t(x.reason)}`);
+    // "Thu, 17 Dec" goes through t() on its own so it reads 12月17日 周四 in Chinese.
+    const day = (d: string) => t(new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }));
+    const skipped = r.skipped.map((x) => `${x.number}: ${t(x.reason, x.onShipment ? { shipment: x.onShipment.number, date: day(x.onShipment.date) } : undefined)}`);
     if (!made.length) throw new UserError([t("Nothing was added to a shipment."), ...skipped].join("\n"));
     return { message: made.join(" · "), data: { made, skipped } };
   });
