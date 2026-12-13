@@ -28,6 +28,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .select({ todaySales: sql<number>`coalesce(sum(${salesOrders.totalCents}), 0)::int` })
     .from(salesOrders)
     .where(and(ne(salesOrders.status, "cancelled"), gte(salesOrders.createdAt, sql`(${today}::timestamp at time zone ${s.timezone})`)));
+  // Only one customer's orders: their name, for the filter's label.
+  const [{ name: customerName = null } = {}] = filters.customer ? await db.select({ name: customers.name }).from(customers).where(eq(customers.id, filters.customer)).limit(1) : [];
   const rows = await db
     .select({
       so: salesOrders,
@@ -40,7 +42,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
-    .where(salesWhere(filters, today))
+    .where(salesWhere(filters, today, s.timezone))
     .orderBy(...salesOrder())
     .limit(SALES_PAGE)
     .offset((page - 1) * SALES_PAGE);
@@ -49,7 +51,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     todaySalesQuery,
     db.select({ missedCount: sql<number>`count(*)::int` }).from(salesOrders).where(missedDelivery(today)),
     db.select({ backCount: sql<number>`count(*)::int` }).from(salesOrders).where(eq(salesOrders.status, "back_order")),
-    salesTotals(db, filters, today),
+    salesTotals(db, filters, today, s.timezone),
     db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(eq(drivers.active, true)).orderBy(asc(drivers.name)),
   ]);
 
@@ -58,7 +60,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       isAdmin={me.role === "admin"}
       drivers={driverRows}
       view={filters.view}
-      filters={{ q: filters.q, from: filters.from ?? "", to: filters.to ?? "" }}
+      filters={{ q: filters.q, from: filters.from ?? "", to: filters.to ?? "", by: filters.by === "placed" ? "placed" : "", customer: filters.customer ?? "" }}
+      customerName={customerName}
       page={page}
       pageSize={SALES_PAGE}
       totals={totals}

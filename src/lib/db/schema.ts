@@ -1355,6 +1355,38 @@ export const salesPayments = pgTable(
   (t) => [index("sales_payments_order_idx").on(t.salesOrderId), check("sales_payments_amount_ck", sql`${t.amountCents} > 0`)],
 );
 
+/** What staff did to an order, and who: the order's history (alongside what its other records show). */
+export type SalesOrderEventKind =
+  | "confirmed"
+  | "edited"
+  | "day_moved"
+  | "invoice_date"
+  | "invoice_emailed"
+  | "marked_paid"
+  | "marked_unpaid"
+  | "credit_applied"
+  | "shipped"
+  | "unshipped"
+  | "split"
+  | "back_order_sent"
+  | "back_order_cancelled"
+  | "cancelled";
+
+export const salesOrderEvents = pgTable(
+  "sales_order_events",
+  {
+    id: id(),
+    salesOrderId: uuid("sales_order_id")
+      .notNull()
+      .references(() => salesOrders.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").$type<SalesOrderEventKind>().notNull(),
+    detail: text("detail"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sales_order_events_order_idx").on(t.salesOrderId, t.createdAt)],
+);
+
 export type SupplierPayMethod = "bank_transfer" | "card" | "cash" | "other";
 
 /** Money we paid a supplier for a purchase order. No credit: payments are recorded as they go out. */

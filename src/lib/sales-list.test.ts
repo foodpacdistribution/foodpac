@@ -52,6 +52,7 @@ describe("the sales orders list", () => {
   });
 
   it("ignores anything unexpected in the address", () => {
-    expect(salesFilters({ view: "nope", q: ["a", "b"], from: "30/11/2026", to: "2026-11-30" })).toEqual({ view: "open", q: "", from: undefined, to: "2026-11-30" });
+    expect(salesFilters({ view: "nope", q: ["a", "b"], from: "30/11/2026", to: "2026-11-30" })).toEqual({ view: "open", q: "", from: undefined, to: "2026-11-30", by: "delivery", customer: undefined });
+    expect(salesFilters({ by: "placed", customer: "not-an-id" })).toMatchObject({ by: "placed", customer: undefined });
   });
 });
