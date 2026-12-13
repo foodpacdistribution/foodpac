@@ -57,10 +57,14 @@ export function SalesClient({
   backCount,
   isAdmin,
   drivers,
+  customerName,
 }: {
   rows: Row[];
   view: string;
-  filters: { q: string; from: string; to: string };
+  /** `by`: "placed" when the dates are the day ordered, "" for the delivery day. */
+  filters: { q: string; from: string; to: string; by: string; customer: string };
+  /** The customer the list is narrowed to, if it is. */
+  customerName: string | null;
   today: string;
   todaySalesCents: number;
   page: number;
@@ -105,7 +109,8 @@ export function SalesClient({
   const selectedCents = picked.reduce((t, r) => t + r.totalCents, 0);
   const offPage = picked.filter((r) => !rows.some((x) => x.id === r.id)).length;
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const filtered = !!(filters.q || filters.from || filters.to);
+  const filtered = !!(filters.q || filters.from || filters.to || filters.customer);
+  const placed = filters.by === "placed";
   const pages = Math.max(1, Math.ceil(totals.orders / pageSize));
   const query = (over: Record<string, string>) => {
     const p = new URLSearchParams({ view, ...filters, ...over });
@@ -179,19 +184,28 @@ export function SalesClient({
       </div>
 
       <form action="/admin/sales" className="mb-3 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="view" value={view} />
-        <label className="relative min-w-0 flex-1 max-sm:min-w-[50%] sm:w-64 sm:flex-none">
+        {/* A search from the open orders looks through every order, so older ones turn up too. */}
+        <input type="hidden" name="view" value={view === "open" ? "all" : view} />
+        {filters.customer && <input type="hidden" name="customer" value={filters.customer} />}
+        <label className="relative min-w-0 flex-1 max-sm:min-w-[50%] sm:w-72 sm:flex-none">
           <span className="sr-only">{tr("Search")}</span>
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-          <input type="search" name="q" defaultValue={filters.q} placeholder={tr("Order number or customer")} className={cx(inputCls, "pl-9")} />
+          <input type="search" name="q" defaultValue={filters.q} placeholder={tr("Order number, customer or code")} className={cx(inputCls, "pl-9")} />
         </label>
         {/* Phones: the dates stay folded away until wanted, so the orders are in view sooner. */}
-        <button type="button" onClick={() => setDatesOpen((o) => !o)} aria-expanded={datesOpen} aria-label={tr("Filter by delivery date")} className={btn(datesOpen ? "primary" : "secondary", "md", "shrink-0 px-2.5 sm:hidden")}>
+        <button type="button" onClick={() => setDatesOpen((o) => !o)} aria-expanded={datesOpen} aria-label={tr("Filter by date")} className={btn(datesOpen ? "primary" : "secondary", "md", "shrink-0 px-2.5 sm:hidden")}>
           <CalendarClock className="size-4" />
         </button>
         <button className={btn("secondary", "md", "shrink-0 sm:hidden")}>{tr("Search")}</button>
+        <label className={cx("w-full text-xs text-slate-500 sm:w-auto", !datesOpen && "max-sm:hidden")}>
+          {tr("Dates are")}
+          <select name="by" defaultValue={filters.by} className={cx(inputCls, "mt-0.5 w-full sm:w-auto")}>
+            <option value="">{tr("Delivery day")}</option>
+            <option value="placed">{tr("Day ordered")}</option>
+          </select>
+        </label>
         <label className={cx("w-[calc(50%-4px)] text-xs text-slate-500 sm:w-auto", !datesOpen && "max-sm:hidden")}>
-          {tr("Delivery from")}
+          {tr("From")}
           <input type="date" name="from" defaultValue={filters.from} className={cx(inputCls, "mt-0.5 w-full sm:w-auto")} />
         </label>
         <label className={cx("w-[calc(50%-4px)] text-xs text-slate-500 sm:w-auto", !datesOpen && "max-sm:hidden")}>
@@ -200,10 +214,10 @@ export function SalesClient({
         </label>
         <button className={btn("secondary", "md", "max-sm:hidden")}>{tr("Search")}</button>
         {/* One tap for a single delivery day (phones: with the dates, behind the calendar button). */}
-        {[
+        {(placed ? [[today, "Today"]] : [
           [today, "Today"],
           [tomorrow, "Tomorrow"],
-        ].map(([d, label]) => (
+        ]).map(([d, label]) => (
           <Link key={d} href={dayHref(d)} aria-current={oneDay === d ? "true" : undefined} className={btn(oneDay === d ? "primary" : "secondary", "md", cx("shrink-0", !datesOpen && "max-sm:hidden"))}>
             {tr(label)}
           </Link>
@@ -214,6 +228,17 @@ export function SalesClient({
           </Link>
         )}
       </form>
+
+      {filters.customer && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 py-1 pr-1 pl-3 text-blue-900">
+            {tr("Customer: {name}", { name: customerName ?? "?" })}
+            <Link href={`/admin/sales?${query({ customer: "", page: "" })}`} aria-label={tr("Show every customer")} className="grid size-6 place-items-center rounded-full hover:bg-blue-100">
+              <X className="size-3.5" />
+            </Link>
+          </span>
+        </div>
+      )}
 
       {missedCount > 0 && view !== "missed" && (
         <Link href="/admin/sales?view=missed" className="mb-3 flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900 hover:bg-red-100/70">
@@ -237,9 +262,8 @@ export function SalesClient({
           ["all", "All"],
           ["cancelled", "Cancelled"],
         ].map(([v, label]) => {
-          const qs = new URLSearchParams({ view: v, ...(filters.q && { q: filters.q }), ...(filters.from && { from: filters.from }), ...(filters.to && { to: filters.to }) });
           return (
-            <Link key={v} href={`/admin/sales?${qs}`} className={btn(view === v ? "primary" : "ghost", "sm", "shrink-0")}>
+            <Link key={v} href={`/admin/sales?${query({ view: v, page: "" })}`} className={btn(view === v ? "primary" : "ghost", "sm", "shrink-0")}>
               {<Tx>{label}</Tx>}
             </Link>
           );
@@ -338,7 +362,7 @@ export function SalesClient({
                     <span className="block text-xs text-slate-500">
                       <Tx>{prettyDate(r.deliveryDate, { weekday: "short", day: "numeric", month: "short" })}</Tx> · {tr(r.items === 1 ? "{n} item" : "{n} items", { n: r.items })}
                     </span>
-                    <span className="block text-[11px] text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short" })) })}</span>
+                    <span className="block text-[11px] text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short", ...(r.orderedOn.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) })) })}</span>
                     <span className="mt-1.5 flex flex-wrap gap-1">
                       <Badge tone={SALES_STATUS[r.status].tone}>{<Tx>{SALES_STATUS[r.status].label}</Tx>}</Badge>
                       {paymentBadge(r)}
@@ -389,7 +413,7 @@ export function SalesClient({
                       <Link href={dayHref(r.deliveryDate)} title={tr("Only this day's orders")} className="hover:text-blue-700 hover:underline">
                         <Tx>{prettyDate(r.deliveryDate, { weekday: "short", day: "numeric", month: "short" })}</Tx>
                       </Link>
-                      <p className="text-[11px] font-normal text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short" })) })}</p>
+                      <p className="text-[11px] font-normal text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short", ...(r.orderedOn.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) })) })}</p>
                       {r.missed && <p className="mt-0.5">{missedBadge(r)}</p>}
                     </td>
                     <td className="px-2 py-2.5">

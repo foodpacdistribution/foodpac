@@ -31,6 +31,8 @@ import { splitBlocker } from "@/lib/back-orders";
 import { T, Tx } from "@/components/i18n";
 import { asSold } from "@/lib/stock-units";
 import { dateFormat } from "@/lib/i18n/server";
+import { orderHistory } from "@/lib/order-history";
+import { OrderHistory } from "./history";
 
 export const metadata: Metadata = { title: "Sales Order" };
 
@@ -59,6 +61,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     db.select({ id: salesOrders.id, number: salesOrders.number, status: salesOrders.status }).from(salesOrders).where(eq(salesOrders.backOrderOf, so.id)).orderBy(asc(salesOrders.number)),
     so.backOrderOf ? db.select({ id: salesOrders.id, number: salesOrders.number }).from(salesOrders).where(eq(salesOrders.id, so.backOrderOf)).limit(1) : Promise.resolve([]),
   ]);
+  const history = await orderHistory(db, so);
   const dueCents = amountDue(so);
   const canEdit = !editBlocker(so);
   const ship = shipStage(so.fulfilment, d?.status ?? null);
@@ -393,6 +396,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             />
           </Card>}
         </div>
+      </div>
+      <div className="mt-4">
+        <OrderHistory entries={history.map((h) => ({ ...h, at: fmt.format(h.at) }))} />
       </div>
     </>
   );

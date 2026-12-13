@@ -13,25 +13,28 @@ export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user || !STAFF.includes(user.role)) return new Response("Unauthorised", { status: 401 });
   const db = await getDb();
-  const today = todayIn((await getSettings(db)).timezone);
+  const { timezone } = await getSettings(db);
+  const today = todayIn(timezone);
   const filters = salesFilters(Object.fromEntries(new URL(req.url).searchParams));
   const rows = await db
     .select({
       so: salesOrders,
       customer: customers.name,
       delivery: orders.status,
+      orderedOn: sql<string>`to_char(${salesOrders.createdAt} at time zone ${timezone}, 'YYYY-MM-DD')`,
       items: sql<number>`(select coalesce(sum(soi.qty), 0)::int from ${salesOrderItems} soi where soi.sales_order_id = ${salesOrders}.id)`,
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .leftJoin(orders, eq(orders.id, salesOrders.deliveryOrderId))
-    .where(salesWhere(filters, today))
+    .where(salesWhere(filters, today, timezone))
     .orderBy(...salesOrder());
   const csv = toCsv([
-    ["Order", "Customer", "Delivery date", "Status", "Invoice", "Payment", "Payment method", "Due", "Shipping", "Items", "Total (AUD)", "Store credit (AUD)", "Received (AUD)", "Due (AUD)"],
-    ...rows.map(({ so, customer, delivery, items }) => [
+    ["Order", "Customer", "Order date", "Delivery date", "Status", "Invoice", "Payment", "Payment method", "Due", "Shipping", "Items", "Total (AUD)", "Store credit (AUD)", "Received (AUD)", "Due (AUD)"],
+    ...rows.map(({ so, customer, orderedOn, delivery, items }) => [
       so.number,
       customer,
+      orderedOn,
       so.deliveryDate,
       SALES_STATUS[so.status].label,
       so.status === "confirmed" && so.invoiceStatus === "final" ? "Tax invoice" : "",

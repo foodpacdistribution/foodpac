@@ -28,6 +28,7 @@ import { geocodeOrderIds } from "@/lib/sync";
 import { markDeliveredByOffice } from "@/lib/office-delivery";
 import { invoiceNo } from "@/lib/doc-numbers";
 import { declineBackOrder, deliverBackOrder, splitBackOrder, splitWaiting } from "@/lib/back-orders";
+import { editSummary, logOrder } from "@/lib/order-log";
 
 function revalidate(id?: string) {
   revalidatePath("/admin/sales");
@@ -49,8 +50,10 @@ async function load(id: string) {
 export async function confirmSale(id: string) {
   return attempt(async () => {
     const { db, so } = await load(id);
+    const user = await assertUser(STAFF);
     if (so.status !== "pending") throw new UserError("Only pending orders can be confirmed.");
     await confirmOrder(db, id);
+    await logOrder(db, id, user.id, "confirmed");
     after(() => orderConfirmed(id, { office: false }));
     const [after_] = await db.select({ d: salesOrders.deliveryOrderId }).from(salesOrders).where(eq(salesOrders.id, id));
     if (after_?.d) {
@@ -83,8 +86,10 @@ async function confirmIfPaid(db: DB, id: string) {
 export async function emailSaleInvoice(id: string) {
   return attempt(async () => {
     const { db, so } = await load(id);
+    const user = await assertUser(STAFF);
     const r = await sendInvoice(db, id);
     if (!r.sent) throw new UserError(r.reason);
+    await logOrder(db, id, user.id, "invoice_emailed", r.to);
     revalidate(id);
     return { message: `Invoice ${invoiceNo(so.number)} emailed to ${r.to}` };
   });
@@ -126,7 +131,7 @@ const EMAILS_PER_CALL = 5;
  */
 export async function emailMany(ids: string[]) {
   return attempt<BatchResult>(async () => {
-    await assertUser(STAFF);
+    const user = await assertUser(STAFF);
     let first = true;
     return {
       data: await each(ids.slice(0, EMAILS_PER_CALL), async (db, so) => {
@@ -136,6 +141,7 @@ export async function emailMany(ids: string[]) {
         first = false;
         const r = await sendInvoice(db, so.id);
         if (!r.sent) throw new UserError(r.reason);
+        await logOrder(db, so.id, user.id, "invoice_emailed", r.to);
       }),
     };
   });
@@ -148,6 +154,7 @@ export async function emailMany(ids: string[]) {
 export async function setInvoiceDate(id: string, date: string | null) {
   return attempt(async () => {
     const { db, so } = await load(id);
+    const user = await assertUser(STAFF);
     if (so.status === "cancelled") throw new UserError("This order is cancelled.");
     if (so.invoiceStatus !== "final") throw new UserError("This order has no tax invoice yet.");
     if (date !== null && !isRealDate(date)) throw new UserError("Choose the invoice date.");
@@ -155,6 +162,7 @@ export async function setInvoiceDate(id: string, date: string | null) {
       .update(salesOrders)
       .set({ invoiceDate: date, invoiceChangedAt: new Date() })
       .where(eq(salesOrders.id, id));
+    await logOrder(db, id, user.id, "invoice_date", date ?? "order day");
     revalidate(id);
     revalidatePath("/admin/reports");
     revalidatePath(`/portal/orders/${id}`);
@@ -170,6 +178,7 @@ export async function applyOrderCredit(id: string, amount: string) {
     const cents = parseDollars(String(amount ?? "").trim());
     if (!cents) throw new UserError("Enter how much credit to use.");
     const used = await db.transaction(async (tx) => applyCreditToOrder(tx as unknown as DB, id, cents, user.id));
+    await logOrder(db, id, user.id, "credit_applied", aud(used));
     revalidate(id);
     revalidatePath("/admin/customers");
     return { message: `${aud(used)} store credit used on this order` };
@@ -224,6 +233,7 @@ export async function markPaid(id: string, paid: boolean) {
         .update(salesOrders)
         .set(paid ? { paymentStatus: "paid", paidAt: new Date() } : { paymentStatus: "unpaid", paidAt: null })
         .where(eq(salesOrders.id, id));
+      await logOrder(db, id, user.id, paid ? "marked_paid" : "marked_unpaid");
     }
     revalidate(id);
     return { message: paid ? "Marked as paid" : "Marked as unpaid" };
@@ -269,6 +279,7 @@ export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
       .set({ fulfilment: status })
       .where(and(inArray(salesOrders.id, ids.slice(0, 500)), eq(salesOrders.status, "confirmed")))
       .returning({ id: salesOrders.id });
+    if (status === "loaded" || status === "new") await logOrder(db, rows.map((r) => r.id), user.id, status === "loaded" ? "shipped" : "unshipped");
     revalidate(ids.length === 1 ? ids[0] : undefined);
     return { message: status === "loaded" ? `${rows.length} order${rows.length === 1 ? "" : "s"} marked shipped${splitNote(split)}` : `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
   });
@@ -315,6 +326,7 @@ export async function splitSale(id: string, pick?: { itemId: string; qty: number
           .map((p) => ({ itemId: p.itemId, qty: p.qty }))
       : undefined;
     const back = await splitBackOrder(db, id, user.id, clean);
+    await logOrder(db, id, user.id, "split", back.number);
     revalidate(id);
     revalidatePath(`/admin/sales/${back.id}`);
     revalidatePath(`/portal/orders/${id}`);
@@ -328,7 +340,9 @@ export async function splitSale(id: string, pick?: { itemId: string; qty: number
 export async function cancelBackOrder(id: string) {
   return attempt(async () => {
     const user = await assertUser(STAFF);
-    const r = await declineBackOrder(await getDb(), id, user.id);
+    const db = await getDb();
+    const r = await declineBackOrder(db, id, user.id);
+    await logOrder(db, id, user.id, "back_order_cancelled", r.creditCents > 0 ? `${aud(r.creditCents)} to store credit` : null);
     revalidate(id);
     revalidatePath("/admin/customers");
     revalidatePath("/admin/inventory");
@@ -354,6 +368,7 @@ export async function sendBackOrder(id: string, date: string) {
       if (!day) throw new UserError("No delivery days are set up. Choose them in Settings → Online shop.");
     }
     const r = await deliverBackOrder(db, id, day, today, user.id);
+    await logOrder(db, id, user.id, "back_order_sent", day);
     const deliveryId = r.so.deliveryOrderId;
     if (deliveryId) after(async () => geocodeOrderIds(await getDb(), [deliveryId]));
     revalidate(id);
@@ -371,10 +386,11 @@ export async function sendBackOrder(id: string, date: string) {
  */
 export async function moveSalesDay(ids: string[], date: string) {
   return attempt(async () => {
-    await assertUser(STAFF);
+    const user = await assertUser(STAFF);
     const db = await getDb();
     const s = await getSettings(db);
     const today = todayIn(s.timezone);
+    const daysBefore = await deliveryDaysOf(db, ids.slice(0, 500));
     // Which day each order goes to.
     const byDay = new Map<string, string[]>();
     if (date === "next") {
@@ -399,6 +415,10 @@ export async function moveSalesDay(ids: string[], date: string) {
       if (r.created.length) after(async () => geocodeOrderIds(await getDb(), r.created));
       await pruneEmptyRoutes(db, r.previousDates);
     }
+    for (const [soId, day] of await deliveryDaysOf(db, [...daysBefore.keys()])) {
+      const was = daysBefore.get(soId);
+      if (was && was !== day) await logOrder(db, soId, user.id, "day_moved", `${was} → ${day}`);
+    }
     revalidate(ids.length === 1 ? ids[0] : undefined);
     revalidatePath("/admin/planner");
     if (!moved) throw new UserError(skipped.length ? "These orders can't be moved: they're delivered, cancelled, on a van out today or already on that day." : "Order not found.");
@@ -409,6 +429,13 @@ export async function moveSalesDay(ids: string[], date: string) {
   });
 }
 
+/** Each order's delivery day, to note in its history the ones that moved. */
+async function deliveryDaysOf(db: DB, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db.select({ id: salesOrders.id, day: salesOrders.deliveryDate }).from(salesOrders).where(inArray(salesOrders.id, ids));
+  return new Map(rows.map((r) => [r.id, r.day]));
+}
+
 /** Cancels, gives stock back, removes the delivery from the planner and refunds card payments. */
 export async function cancelSale(id: string) {
   return attempt(async () => {
@@ -416,6 +443,7 @@ export async function cancelSale(id: string) {
     const user = await assertUser(STAFF);
     if (so.status === "cancelled") return { message: "Already cancelled" };
     const r = await cancelAndRefund(db, so, { to: "original", by: user.id });
+    await logOrder(db, id, user.id, "cancelled", r.sent === false ? "refund didn't go through" : null);
     revalidate(id);
     return { message: r.sent === null ? "Order cancelled" : r.sent ? "Cancelled and refunded" : "Cancelled, but the refund didn't go through. Send it again on the order." };
   });
@@ -561,10 +589,13 @@ export async function createOrderForCustomer(p: StaffOrderPayload) {
 /** Staff change an order: lines, quantities, prices, delivery details. Stock follows the change. */
 export async function updateOrderForCustomer(id: string, p: StaffOrderPayload) {
   return attempt(async () => {
-    await assertUser(STAFF);
+    const user = await assertUser(STAFF);
     const db = await getDb();
     const s = await getSettings(db);
+    const before = await orderSnapshot(db, id);
     const r = await updateStaffOrder(db, id, parsePayload(p), todayIn(s.timezone));
+    const changed = before ? editSummary(before, await orderSnapshot(db, id)) : null;
+    await logOrder(db, id, user.id, "edited", changed);
     if (r.regeocode && r.deliveryOrderId) {
       const deliveryId = r.deliveryOrderId;
       after(async () => geocodeOrderIds(await getDb(), [deliveryId]));
@@ -576,4 +607,12 @@ export async function updateOrderForCustomer(id: string, p: StaffOrderPayload) {
     revalidatePath("/", "layout");
     return { message: "Order updated" };
   });
+}
+
+/** An order's day, total and lines, to say in its history what an edit changed. */
+async function orderSnapshot(db: DB, id: string) {
+  const [so] = await db.select({ deliveryDate: salesOrders.deliveryDate, totalCents: salesOrders.totalCents, address: salesOrders.address }).from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
+  if (!so) return null;
+  const lines = await db.select({ sku: salesOrderItems.sku, name: salesOrderItems.name, qty: salesOrderItems.qty, unitPriceCents: salesOrderItems.unitPriceCents }).from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, id));
+  return { ...so, lines };
 }

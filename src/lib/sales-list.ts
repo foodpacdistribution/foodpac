@@ -12,13 +12,29 @@ export const SALES_VIEWS = ["open", "missed", "back", "email", "unpaid", "overdu
 /** Orders on one page of the list. */
 export const SALES_PAGE = 20;
 
-export type SalesFilters = { view: (typeof SALES_VIEWS)[number]; q: string; from?: string; to?: string };
+export type SalesFilters = {
+  view: (typeof SALES_VIEWS)[number];
+  q: string;
+  from?: string;
+  to?: string;
+  /** What the dates are: the delivery day (the default) or the day the order was placed. */
+  by: "delivery" | "placed";
+  /** Only this customer's orders. */
+  customer?: string;
+};
 
 /** The list's view and search from the page address; anything unexpected is left out. */
 export function salesFilters(sp: Record<string, string | string[] | undefined>): SalesFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const date = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(one(k)) ? one(k) : undefined);
-  return { view: SALES_VIEWS.find((v) => v === one("view")) ?? "open", q: one("q").trim().slice(0, 100), from: date("from"), to: date("to") };
+  return {
+    view: SALES_VIEWS.find((v) => v === one("view")) ?? "open",
+    q: one("q").trim().slice(0, 100),
+    from: date("from"),
+    to: date("to"),
+    by: one("by") === "placed" ? "placed" : "delivery",
+    customer: /^[0-9a-f-]{36}$/i.test(one("customer")) ? one("customer") : undefined,
+  };
 }
 
 /** Still owing past their due date. */
@@ -28,8 +44,9 @@ export const overdueOrders = (today: string) => and(ne(salesOrders.status, "canc
 export const finalToEmail = () =>
   and(ne(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "final"), ne(salesOrders.paymentMethod, "card"), eq(salesOrders.paymentStatus, "unpaid"), isNull(salesOrders.invoiceSentAt));
 
-/** Needs `customers` joined: the search covers the customer's name. */
-export function salesWhere({ view, q, from, to }: SalesFilters, today: string) {
+/** Needs `customers` joined: the search covers the customer's name and code. `tz` is the business's, for the day an order was placed. */
+export function salesWhere({ view, q, from, to, by, customer }: SalesFilters, today: string, tz = "Australia/Brisbane") {
+  const placedOn = sql`(${salesOrders.createdAt} at time zone ${tz})::date`;
   return and(
     view === "open"
       ? // Back orders stay open whatever their day, until they're sent or cancelled.
@@ -48,9 +65,10 @@ export function salesWhere({ view, q, from, to }: SalesFilters, today: string) {
               : view === "cancelled"
                 ? eq(salesOrders.status, "cancelled")
                 : undefined,
-    q ? or(ilike(salesOrders.number, `%${orderNoSearch(q)}%`), ilike(customers.name, `%${q}%`)) : undefined,
-    from ? gte(salesOrders.deliveryDate, from) : undefined,
-    to ? lte(salesOrders.deliveryDate, to) : undefined,
+    q ? or(ilike(salesOrders.number, `%${orderNoSearch(q)}%`), ilike(customers.name, `%${q}%`), ilike(customers.code, q)) : undefined,
+    customer ? eq(salesOrders.customerId, customer) : undefined,
+    from ? (by === "placed" ? sql`${placedOn} >= ${from}::date` : gte(salesOrders.deliveryDate, from)) : undefined,
+    to ? (by === "placed" ? sql`${placedOn} <= ${to}::date` : lte(salesOrders.deliveryDate, to)) : undefined,
   );
 }
 
@@ -60,7 +78,7 @@ export function salesOrder() {
 }
 
 /** Totals over everything the list matches, not just the page shown. */
-export async function salesTotals(db: DB, filters: SalesFilters, today: string) {
+export async function salesTotals(db: DB, filters: SalesFilters, today: string, tz?: string) {
   const live = sql`${salesOrders.status} <> 'cancelled'`;
   const [t] = await db
     .select({
@@ -71,7 +89,7 @@ export async function salesTotals(db: DB, filters: SalesFilters, today: string) 
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
-    .where(salesWhere(filters, today));
+    .where(salesWhere(filters, today, tz));
   // A sum past 32 bits comes back from Postgres as text.
   return { ...t, totalCents: Number(t.totalCents) };
 }

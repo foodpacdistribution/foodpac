@@ -551,6 +551,18 @@ type Fmt = { p: CustomerProfile; day: (d: Date | string | null) => string; offic
 function OrdersTable({ p, day, at, office, serve }: Fmt & { at: (d: Date | null) => string }) {
   if (!p.sales.length) return <Empty icon={ShoppingCart}>{"No orders yet"}</Empty>;
   return (
+    <>
+    {office && (
+      // Every order they've ever placed, to look up by day ordered or delivered, or export.
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-slate-500">
+          {p.sales.length >= 300 && <T>{"The latest 300 orders."}</T>}
+        </span>
+        <Link href={`/admin/sales?view=all&customer=${p.customer.id}`} className="font-medium text-blue-700 hover:underline">
+          <T>{"Search all their orders by date"}</T> →
+        </Link>
+      </div>
+    )}
     <Table head={["Order", "Placed", "Delivery", "Status", "Payment", "Shipping", "Total"]}>
       {p.sales.map((o) => (
         <tr key={o.id} className="hover:bg-slate-50/70">
@@ -595,6 +607,7 @@ function OrdersTable({ p, day, at, office, serve }: Fmt & { at: (d: Date | null)
         </tr>
       ))}
     </Table>
+    </>
   );
 }
 
