@@ -30,7 +30,7 @@ export function ShopSettingsCard(p: {
         <Field label={tr("Free delivery over ($, 0 = never)")}>
           <input name="freeDeliveryOver" inputMode="decimal" defaultValue={d(p.freeDeliveryOverCents)} className={inputCls} />
         </Field>
-        <Field label={tr("Minimum order ex GST ($)")}>
+        <Field label={tr("Minimum order ex GST ($)")} hint={tr("Shown in the cart. Orders under it can't check out. 0 = no minimum.")}>
           <input name="minOrder" inputMode="decimal" defaultValue={d(p.minOrderCents)} className={inputCls} />
         </Field>
         <Field label={tr("Order cut-off")} hint={tr("Orders before this time go out the same day (on a delivery day); later orders go on the next delivery day.")}>

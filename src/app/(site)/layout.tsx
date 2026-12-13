@@ -179,7 +179,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </div>
       </footer>
       {viewer && <CartDrawer shop={shop?.name} />}
-      {viewer && <CartBar count={cartCount} totalCents={q?.totalCents ?? 0} freeGapCents={Math.max(0, freeGap)} freeOverCents={q && settings.deliveryFeeCents > 0 && settings.freeDeliveryOverCents > 0 ? settings.freeDeliveryOverCents : 0} />}
+      {viewer && <CartBar count={cartCount} totalCents={q?.totalCents ?? 0} minGapCents={q?.belowMinimum ? settings.minOrderCents - q.subtotalCents : 0} freeGapCents={Math.max(0, freeGap)} freeOverCents={q && settings.deliveryFeeCents > 0 && settings.freeDeliveryOverCents > 0 ? settings.freeDeliveryOverCents : 0} />}
       <SiteAnalytics />
     </div>
   );

@@ -18,7 +18,7 @@ const OWN_BAR = /^\/(cart|checkout|products\/)/;
  * buy bar) with the total, how far from free delivery, and Checkout. The count moves the moment a
  * button is tapped; the total rolls to the new amount.
  */
-export function CartBar({ count, totalCents, freeGapCents, freeOverCents }: { count: number; totalCents: number; freeGapCents: number; freeOverCents: number }) {
+export function CartBar({ count, totalCents, minGapCents, freeGapCents, freeOverCents }: { count: number; totalCents: number; minGapCents: number; freeGapCents: number; freeOverCents: number }) {
   const tr = useT();
   const pathname = usePathname();
   const { shown, pending } = useCartCount(count);
@@ -65,10 +65,24 @@ export function CartBar({ count, totalCents, freeGapCents, freeOverCents }: { co
             </span>
             <span className="block truncate text-xs text-leaf-900/60">
               {tr(shown === 1 ? "1 item in your cart" : "{n} items in your cart", { n: shown })}
-              {freeGapCents > 0 ? ` · ${tr("Add {more} more for free delivery", { more: aud(freeGapCents) })}` : freeOverCents > 0 ? ` · ${tr("Free delivery")}` : ""}
+              {minGapCents > 0
+                ? ` · ${tr("Add {more} more to reach the minimum order", { more: aud(minGapCents) })}`
+                : freeGapCents > 0
+                  ? ` · ${tr("Add {more} more for free delivery", { more: aud(freeGapCents) })}`
+                  : freeOverCents > 0
+                    ? ` · ${tr("Free delivery")}`
+                    : ""}
             </span>
           </Link>
-          <Link href="/checkout" className="inline-flex h-11 shrink-0 items-center rounded-md bg-tomato px-5 text-sm font-semibold text-white transition-[background-color,scale] hover:bg-tomato-dark active:scale-95">
+          <Link
+            href={minGapCents > 0 ? "/cart" : "/checkout"}
+            onClick={(e) => {
+              if (minGapCents <= 0) return;
+              // Under the minimum order, checkout would only send them back: the cart opens instead.
+              e.preventDefault();
+              openCart();
+            }}
+            className="inline-flex h-11 shrink-0 items-center rounded-md bg-tomato px-5 text-sm font-semibold text-white transition-[background-color,scale] hover:bg-tomato-dark active:scale-95">
             {tr("Checkout")}
           </Link>
         </div>
