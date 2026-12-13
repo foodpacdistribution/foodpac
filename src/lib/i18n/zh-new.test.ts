@@ -130,3 +130,11 @@ describe("categories in Chinese", () => {
     expect(translate(zh, "“Cups & lids” has 1 product. Choose a category to move them to.")).toBe("“Cups & lids”中有 1 个商品。请选择要移入的分类。");
   });
 });
+
+describe("minimum order in Chinese", () => {
+  it("translates the cart's minimum order lines", () => {
+    expect(translate(zh, "Add {more} more to reach the {min} minimum order", { more: "$20.00", min: "$150.00" })).toBe("最低起订 $150.00，还差 $20.00");
+    expect(translate(zh, "Minimum order {amount} before GST", { amount: "$150.00" })).toBe("最低起订 $150.00(不含 GST)");
+    expect(translate(zh, "Add {more} more to check out", { more: "$20.00" })).toBe("再买 $20.00 即可结账");
+  });
+});

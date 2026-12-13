@@ -1,4 +1,4 @@
-import { Gift, ShoppingCart, TriangleAlert, Truck } from "lucide-react";
+import { Gift, ShoppingBasket, ShoppingCart, TriangleAlert, Truck } from "lucide-react";
 import { translatedTitle } from "@/lib/i18n/server";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
@@ -31,6 +31,9 @@ export default async function CartPage() {
   const [last, again] = lines.length === 0 && priced ? await Promise.all([lastOrder(db, viewer.customer.id), recentlyBought(db, viewer.customer, 4)]) : [null, []];
   const q = quote(lines, s);
   const blocked = lines.some((l) => l.issue) || q.belowMinimum || !canSeePrices(viewer.customer);
+  // How far from the shop's minimum order (ex GST); while short, that's shown instead of free delivery.
+  const minGap = q.belowMinimum && priced ? s.minOrderCents - q.subtotalCents : 0;
+  const onlyShort = minGap > 0 && !lines.some((l) => l.issue);
   // How far from free delivery, and from a first-order offer, plus a few things to top up with.
   const freeGap = q.deliveryFeeCents > 0 && s.freeDeliveryOverCents > 0 ? s.freeDeliveryOverCents - q.subtotalCents : 0;
   const offer = lines.length && priced ? openOffer(viewer.customer) : null;
@@ -68,14 +71,19 @@ export default async function CartPage() {
           </div>
         </section>
       )}
-      {lines.length > 0 && freeGap > 0 && (
+      {lines.length > 0 && minGap > 0 ? (
+        // Phones: how far from the minimum order, before the items (the summary is further down).
+        <div className="mt-4 lg:hidden">
+          <MinimumProgress have={q.subtotalCents} need={s.minOrderCents} />
+        </div>
+      ) : lines.length > 0 && freeGap > 0 ? (
         // Phones: how far from free delivery, before the items (the summary is further down).
         <div className="mt-4 lg:hidden">
           <Progress icon={Truck} done={false} have={q.subtotalCents} need={s.freeDeliveryOverCents}>
             <T vars={{ more: aud(freeGap) }}>{"Add {more} more for free delivery"}</T>
           </Progress>
         </div>
-      )}
+      ) : null}
       {lines.length === 0 ? null : (
         <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_340px]">
           <section className="border-y border-leaf-950/10">
@@ -120,13 +128,18 @@ export default async function CartPage() {
                 )}
               </Progress>
             )}
-            {freeGap > 0 && (
+            {minGap > 0 && <MinimumProgress have={q.subtotalCents} need={s.minOrderCents} className="max-lg:hidden" />}
+            {freeGap > 0 && minGap <= 0 && (
               <Progress icon={Truck} done={false} have={q.subtotalCents} need={s.freeDeliveryOverCents} className="max-lg:hidden">
                 <T vars={{ more: aud(freeGap) }}>{"Add {more} more for free delivery"}</T>
               </Progress>
             )}
             <dl className="space-y-2 text-sm">
-              <Row label={<T>{"Subtotal (ex GST)"}</T>} value={aud(q.subtotalCents)} />
+              <Row
+                label={<T>{"Subtotal (ex GST)"}</T>}
+                value={aud(q.subtotalCents)}
+                hint={s.minOrderCents > 0 ? <T vars={{ amount: aud(s.minOrderCents) }}>{"Minimum order {amount} before GST"}</T> : undefined}
+              />
               <Row
                 label={<T>{"Delivery"}</T>}
                 value={q.deliveryFeeCents ? aud(q.deliveryFeeCents) : <T>{"Free"}</T>}
@@ -140,10 +153,15 @@ export default async function CartPage() {
                 </dd>
               </div>
             </dl>
-            {q.belowMinimum && <p className="mt-3 text-xs text-red-700"><T>{"The minimum order is"}</T>{" "}{aud(s.minOrderCents)} {" "}<T>{"before GST."}</T></p>}
             {blocked ? (
               <span className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-leaf-950/10 text-sm font-semibold text-leaf-900/50">
-                {canSeePrices(viewer.customer) ? <T>{"Fix the items above to continue"}</T> : <T>{"Waiting for account approval"}</T>}
+                {onlyShort ? (
+                  <T vars={{ more: aud(minGap) }}>{"Add {more} more to check out"}</T>
+                ) : canSeePrices(viewer.customer) ? (
+                  <T>{"Fix the items above to continue"}</T>
+                ) : (
+                  <T>{"Waiting for account approval"}</T>
+                )}
               </span>
             ) : (
               <Link href="/checkout" className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-tomato text-base font-semibold text-white hover:bg-tomato-dark">
@@ -162,7 +180,13 @@ export default async function CartPage() {
               </div>
               {blocked ? (
                 <span className="flex h-12 items-center rounded-md bg-leaf-950/10 px-4 text-sm font-semibold text-leaf-900/50">
-                  {canSeePrices(viewer.customer) ? <T>{"Fix the items above"}</T> : <T>{"Waiting for approval"}</T>}
+                  {onlyShort ? (
+                    <T vars={{ more: aud(minGap) }}>{"Add {more} more"}</T>
+                  ) : canSeePrices(viewer.customer) ? (
+                    <T>{"Fix the items above"}</T>
+                  ) : (
+                    <T>{"Waiting for approval"}</T>
+                  )}
                 </span>
               ) : (
                 <Link href="/checkout" className="flex h-12 items-center rounded-md bg-tomato px-7 text-base font-semibold text-white transition-transform active:scale-95">
@@ -215,6 +239,15 @@ function Progress({ icon: Icon, done, have, need, children, className = "" }: { 
         </div>
       )}
     </div>
+  );
+}
+
+/** How far the cart is from the shop's minimum order (ex GST), which it needs before checkout. */
+function MinimumProgress({ have, need, className = "" }: { have: number; need: number; className?: string }) {
+  return (
+    <Progress icon={ShoppingBasket} done={false} have={have} need={need} className={className}>
+      <T vars={{ more: aud(need - have), min: aud(need) }}>{"Add {more} more to reach the {min} minimum order"}</T>
+    </Progress>
   );
 }
 

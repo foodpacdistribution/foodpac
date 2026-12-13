@@ -65,6 +65,9 @@ export function CartDrawer({ shop }: { shop?: string }) {
   const items = cart?.lines.reduce((t, l) => t + l.qty, 0) ?? 0;
   const gap = cart && cart.freeOverCents > 0 ? Math.max(0, cart.freeOverCents - cart.subtotalCents) : 0;
   const blocked = !cart || !cart.priced || cart.belowMinimum || cart.lines.some((l) => l.issue);
+  // How far from the shop's minimum order (ex GST); while short, that's shown instead of free delivery.
+  const minGap = cart && cart.priced && cart.belowMinimum ? cart.minOrderCents - cart.subtotalCents : 0;
+  const onlyShort = minGap > 0 && !cart?.lines.some((l) => l.issue);
 
   return (
     <Drawer open={open} onClose={close} side="right" label={tr("Your cart")} className={cx("w-[min(26rem,92vw)] overflow-hidden bg-cream text-leaf-950", open && "shadow-[-24px_0_48px_-24px_rgb(11_42_28/0.35)]")}>
@@ -79,7 +82,15 @@ export function CartDrawer({ shop }: { shop?: string }) {
         </button>
       </div>
 
-      {cart && cart.priced && cart.lines.length > 0 && cart.freeOverCents > 0 && (
+      {cart && cart.lines.length > 0 && minGap > 0 ? (
+        // How close the order is to the minimum order.
+        <div className="shrink-0 border-b border-leaf-950/10 bg-[#f5f1e8] px-5 py-3 text-xs font-medium text-leaf-950">
+          {tr("Add {more} more to reach the {min} minimum order", { more: aud(minGap), min: aud(cart.minOrderCents) })}
+          <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-leaf-950/8">
+            <div className="h-full rounded-full bg-leaf-700 transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, Math.round((cart.subtotalCents / cart.minOrderCents) * 100))}%` }} />
+          </div>
+        </div>
+      ) : cart && cart.priced && cart.lines.length > 0 && cart.freeOverCents > 0 ? (
         // How close the order is to free delivery.
         <div className="shrink-0 border-b border-leaf-950/10 px-5 py-3 text-xs text-leaf-900/70">
           {gap > 0 ? tr("Add {more} more for free delivery", { more: aud(gap) }) : tr("Your order has free delivery")}
@@ -87,7 +98,7 @@ export function CartDrawer({ shop }: { shop?: string }) {
             <div className="h-full rounded-full bg-leaf-700 transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, Math.round((cart.subtotalCents / cart.freeOverCents) * 100))}%` }} />
           </div>
         </div>
-      )}
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {!cart && loading ? (
@@ -162,14 +173,18 @@ export function CartDrawer({ shop }: { shop?: string }) {
               <p className="mt-1 text-xs text-leaf-900/50">
                 {tr("Subtotal")} {aud(cart.subtotalCents)} · {tr("Delivery")} {cart.deliveryFeeCents ? aud(cart.deliveryFeeCents) : tr("Free")} · {tr("GST")} {aud(cart.gstCents)}
               </p>
-              {cart.belowMinimum && <p className="mt-2 text-xs text-red-700">{tr("The minimum order is {amount} before GST.", { amount: aud(cart.minOrderCents) })}</p>}
+              {cart.minOrderCents > 0 && (
+                <p className={cx("mt-1 text-xs", minGap > 0 ? "font-medium text-red-700" : "text-leaf-900/50")}>
+                  {tr("Minimum order {amount} before GST", { amount: aud(cart.minOrderCents) })}
+                </p>
+              )}
             </>
           ) : (
             <p className="text-sm text-leaf-900/70">{tr("Waiting for account approval")}</p>
           )}
           {blocked ? (
             <Link href="/cart" className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-leaf-950/8 text-sm font-semibold text-leaf-900/70">
-              {tr("Review your cart")}
+              {onlyShort ? tr("Add {more} more to check out", { more: aud(minGap) }) : tr("Review your cart")}
             </Link>
           ) : (
             <Link href="/checkout" className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-tomato text-base font-semibold text-white transition-colors hover:bg-tomato-dark">
