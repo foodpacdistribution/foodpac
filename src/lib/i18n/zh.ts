@@ -1,6 +1,8 @@
 // English → 中文 for the language switch. Keys are the exact English text shown in the app.
 // Missing keys simply show in English. Generated from the translation sheets; edit freely.
 export const ZH: Record<string, string> = {
+  "Which warehouse?": "回哪个仓库？",
+  "Great work today. Drive safely.": "今天辛苦了，注意行车安全。",
   "This week": "本周",
   "Next week": "下周",
   "Last week": "上周",

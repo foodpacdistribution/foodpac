@@ -51,6 +51,8 @@ type Props = {
   unconfirmed: { date: string; pending: number }[];
   nowS: number;
   depot: { id: string; lat: number; lng: number; name: string } | null;
+  /** Every warehouse, for the way back once the last stop is done. */
+  depots: { id: string; name: string; address: string; lat: number; lng: number }[];
   route: RouteView | null;
   /** Items per order id; orders without a shop/staff order have none (only a unit count). */
   items: Record<string, StopItem[]>;
@@ -69,7 +71,7 @@ function greeting(nowS: number) {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-export function DriverClient({ name, linked, date, today, days, unconfirmed, nowS, depot, route, items, photos, roles, canTellCustomer, requirePhoto, requireSignature }: Props) {
+export function DriverClient({ name, linked, date, today, days, unconfirmed, nowS, depot, depots, route, items, photos, roles, canTellCustomer, requirePhoto, requireSignature }: Props) {
   const tr = useT();
   // Clock times read "2:44pm" in English and "14:44" in Chinese.
   const clock = (s: number | null) => tr(formatClock(s));
@@ -497,7 +499,8 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
           <section className="rounded-2xl bg-white p-6 text-center shadow-card">
             <CheckCircle2 className="mx-auto size-12 animate-check text-emerald-500" />
             <p className="mt-3 text-lg font-semibold">{tr("All stops completed")}</p>
-            <p className="mt-1 text-sm text-slate-500">{tr("Great work today. Drive safely back to")}{" "}{depot?.name ?? tr("the depot")}.</p>
+            <p className="mt-1 text-sm text-slate-500">{tr("Great work today. Drive safely.")}</p>
+            <BackToDepot depots={depots} home={depot?.id ?? null} />
             <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 py-3">
               <div>
                 <p className="text-xl font-semibold tabular-nums text-emerald-600">{completedStops.filter((s) => s.status === "delivered").length}</p>
@@ -999,6 +1002,39 @@ function ItemChecklist({ items, demand, ticked, onToggle }: { items: StopItem[];
           {short.map((i) => (i.counted ? `${i.waiting} ${tr(i.unit)} ${i.name}` : `${i.waiting}× ${i.name}`)).join(" · ")}
         </p>
       )}
+    </div>
+  );
+}
+
+/** After the last stop: pick the warehouse (when there's more than one), and one tap opens Google Maps driving there. */
+function BackToDepot({ depots, home }: { depots: Props["depots"]; home: string | null }) {
+  const tr = useT();
+  const [picked, setPicked] = useState(home);
+  const to = depots.find((d) => d.id === picked) ?? depots.find((d) => d.id === home) ?? depots[0];
+  if (!to) return null;
+  return (
+    <div className="mt-4 text-left">
+      {depots.length > 1 ? (
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1.5 text-xs font-medium text-slate-500">{tr("Which warehouse?")}</legend>
+          {depots.map((d) => (
+            <label key={d.id} className={cx("flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5", d.id === to.id ? "border-blue-500 bg-blue-50" : "border-line bg-white")}>
+              <input type="radio" name="back-to-depot" checked={d.id === to.id} onChange={() => setPicked(d.id)} className="mt-1 size-4 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{d.name}</span>
+                <span className="block text-xs text-slate-500">{d.address}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <p className="flex items-start justify-center gap-1.5 text-center text-xs text-slate-500">
+          <Warehouse className="mt-px size-3.5 shrink-0" /> {to.address}
+        </p>
+      )}
+      <a href={navigationUrls(to.lat, to.lng).google} target="_blank" rel="noreferrer" className={btn("primary", "lg", "mt-3 w-full rounded-xl")}>
+        <Navigation className="size-5" /> {tr("Return to the depot")}
+      </a>
     </div>
   );
 }
