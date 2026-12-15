@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { restoreDeliveries } from "@/lib/deliveries";
-import { customers, drivers, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { customers, drivers, orderDrafts, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { emailEnabled } from "@/lib/email";
 import { getSettings } from "@/lib/planning";
 import { deliveryStatuses } from "@/lib/portal";
@@ -58,7 +58,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .orderBy(...salesOrder())
     .limit(SALES_PAGE)
     .offset((page - 1) * SALES_PAGE);
-  const [delivery, [{ todaySales }], [{ missedCount }], [{ backCount }], totals, driverRows, weekRows] = await Promise.all([
+  const [delivery, [{ todaySales }], [{ missedCount }], [{ backCount }], totals, driverRows, weekRows, [{ draftCount }]] = await Promise.all([
     deliveryStatuses(db, rows.map((r) => r.so.deliveryOrderId).filter((x): x is string => !!x)),
     todaySalesQuery,
     db.select({ missedCount: sql<number>`count(*)::int` }).from(salesOrders).where(missedDelivery(today)),
@@ -66,6 +66,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     salesTotals(db, filters, today, s.timezone),
     db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(eq(drivers.active, true)).orderBy(asc(drivers.name)),
     weekQuery,
+    db.select({ draftCount: sql<number>`count(*)::int` }).from(orderDrafts),
   ]);
   // The shop's delivery weekdays, plus any other day that has orders on it (one moved there by hand).
   const perDay = new Map(weekRows.map((r) => [r.day, r.n]));
@@ -93,6 +94,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       missedCount={missedCount}
       missedHidden={missedHidden}
       backCount={backCount}
+      draftCount={draftCount}
       rows={rows.map(({ so, customer, items, waiting, missed, orderedOn }) => ({
         id: so.id,
         number: so.number,

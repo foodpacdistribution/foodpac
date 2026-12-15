@@ -63,6 +63,7 @@ export function SalesClient({
   missedCount,
   missedHidden,
   backCount,
+  draftCount,
   isAdmin,
   drivers,
   customerName,
@@ -86,6 +87,8 @@ export function SalesClient({
   /** The banner was closed when this many orders had missed their day. */
   missedHidden: number;
   backCount: number;
+  /** Orders saved part-way through, to finish later. */
+  draftCount: number;
   isAdmin: boolean;
   /** Active drivers, to put ticked orders on their shipment. */
   drivers: { id: string; name: string }[];
@@ -347,6 +350,12 @@ export function SalesClient({
             </Link>
           );
         })}
+        {/* Drafts aren't orders yet, so they have a page of their own. */}
+        {draftCount > 0 && (
+          <Link href="/admin/sales/drafts" className={btn("ghost", "sm", "shrink-0 text-violet-700 hover:bg-violet-50")}>
+            {tr("Drafts ({n})", { n: draftCount })}
+          </Link>
+        )}
       </div>
 
       {ids.length > 0 && (
