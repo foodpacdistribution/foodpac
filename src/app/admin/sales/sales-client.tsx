@@ -15,6 +15,12 @@ import { PrintInvoicesLink } from "@/components/print-invoices";
 import { pickListsHref } from "@/lib/invoice-print";
 import { BatchInvoices, type BatchReport, BatchReportCard } from "./batch-invoices";
 import { type ShipReport, ShipReportCard, ShipToDriver } from "./ship-sales";
+import { MISSED_HIDDEN_COOKIE } from "./missed-banner";
+
+/** Closes the banner for good on this browser, until the number of missed orders goes past `count`. */
+function hideMissedBanner(count: number) {
+  document.cookie = `${MISSED_HIDDEN_COOKIE}=${count}; path=/admin; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+}
 
 type Row = {
   id: string;
@@ -55,6 +61,7 @@ export function SalesClient({
   emailEnabled,
   week,
   missedCount,
+  missedHidden,
   backCount,
   isAdmin,
   drivers,
@@ -76,6 +83,8 @@ export function SalesClient({
   totals: { orders: number; totalCents: number; toPick: number; unpaid: number };
   emailEnabled: boolean;
   missedCount: number;
+  /** The banner was closed when this many orders had missed their day. */
+  missedHidden: number;
   backCount: number;
   isAdmin: boolean;
   /** Active drivers, to put ticked orders on their shipment. */
@@ -87,6 +96,7 @@ export function SalesClient({
   const [pending, start] = useTransition();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [moveTo, setMoveTo] = useState("");
+  const [bannerClosedAt, setBannerClosedAt] = useState(missedHidden);
   const [datesOpen, setDatesOpen] = useState(!!(filters.from || filters.to));
   const [batch, setBatch] = useState<BatchReport | null>(null);
   const [shipped, setShipped] = useState<ShipReport | null>(null);
@@ -294,15 +304,30 @@ export function SalesClient({
         })}
       </nav>
 
-      {missedCount > 0 && view !== "missed" && (
-        <Link href="/admin/sales?view=missed" className="mb-3 flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900 hover:bg-red-100/70">
-          <TriangleAlert className="size-4 shrink-0 text-red-600" />
-          <span className="min-w-0 flex-1">
-            <b>{tr(missedCount === 1 ? "1 order missed its delivery day" : "{n} orders missed their delivery day", { n: missedCount })}</b>{" "}
-            <span className="text-red-800/80">{tr("Not delivered yet. Move them to another day or cancel them.")}</span>
-          </span>
-          <span className="shrink-0 font-semibold">{tr("Sort out")} →</span>
-        </Link>
+      {missedCount > Math.max(bannerClosedAt, missedHidden) && view !== "missed" && (
+        <div className="mb-3 flex items-center rounded-xl border border-red-200 bg-red-50 text-sm text-red-900">
+          <Link href="/admin/sales?view=missed" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-l-xl py-2.5 pl-3.5 hover:bg-red-100/70">
+            <TriangleAlert className="size-4 shrink-0 text-red-600" />
+            <span className="min-w-0 flex-1">
+              <b>{tr(missedCount === 1 ? "1 order missed its delivery day" : "{n} orders missed their delivery day", { n: missedCount })}</b>{" "}
+              <span className="text-red-800/80">{tr("Not delivered yet. Move them to another day or cancel them.")}</span>
+            </span>
+            <span className="shrink-0 pr-2 font-semibold">{tr("Sort out")} →</span>
+          </Link>
+          {/* Closed by hand: back only when more orders miss their day (the tab keeps the count meanwhile). */}
+          <button
+            type="button"
+            onClick={() => {
+              hideMissedBanner(missedCount);
+              setBannerClosedAt(missedCount);
+            }}
+            aria-label={tr("Close")}
+            title={tr("Hide until more orders miss their day")}
+            className="mr-1.5 grid size-8 shrink-0 place-items-center rounded-lg text-red-700 hover:bg-red-100"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
       )}
 
       <div className="-mx-4 mb-3 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0">

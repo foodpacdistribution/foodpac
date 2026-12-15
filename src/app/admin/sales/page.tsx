@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, lte, ne, sql } from "drizzle-orm";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { restoreDeliveries } from "@/lib/deliveries";
@@ -11,6 +12,7 @@ import { SALES_PAGE, salesFilters, salesOrder, salesTotals, salesWhere } from "@
 import { missedDelivery } from "@/lib/staff-orders";
 import { todayIn } from "@/lib/time";
 import { isoWeekday, isRealDate, mondayOf, shiftDate } from "@/lib/dates";
+import { MISSED_HIDDEN_COOKIE } from "./missed-banner";
 import { SalesClient } from "./sales-client";
 import { amountDue, isPartPaid } from "@/lib/money";
 
@@ -71,6 +73,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .filter((d) => s.deliveryDays.includes(isoWeekday(d)) || perDay.has(d))
     .map((d) => ({ date: d, orders: perDay.get(d) ?? 0 }));
 
+  // The red "missed their day" banner, closed by hand: it stays away until more orders miss their day.
+  const missedHidden = Number((await cookies()).get(MISSED_HIDDEN_COOKIE)?.value) || 0;
+
   return (
     <SalesClient
       isAdmin={me.role === "admin"}
@@ -86,6 +91,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       todaySalesCents={todaySales}
       week={{ start: weekStart, days: week }}
       missedCount={missedCount}
+      missedHidden={missedHidden}
       backCount={backCount}
       rows={rows.map(({ so, customer, items, waiting, missed, orderedOn }) => ({
         id: so.id,
