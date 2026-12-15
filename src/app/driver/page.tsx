@@ -112,6 +112,7 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
       unconfirmed={unconfirmed.map((u) => ({ date: u.date, pending: u.pending }))}
       nowS={nowSecondsIn(s.timezone)}
       depot={depot}
+      depots={depotList}
       route={route}
       items={items}
       photos={photos}
