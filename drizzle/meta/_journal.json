@@ -449,6 +449,13 @@
       "when": 1797124283771,
       "tag": "0063_order_history",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797324676887,
+      "tag": "0064_customer_notices",
+      "breakpoints": true
     }
   ]
 }

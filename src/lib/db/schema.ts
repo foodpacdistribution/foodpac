@@ -743,6 +743,18 @@ export const posters = pgTable("posters", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * A notice from the office to every customer: shown at the top of the shop and their account while
+ * they're signed in, until staff turn it off. Each customer can close it for themselves.
+ */
+export const customerNotices = pgTable("customer_notices", {
+  id: id(),
+  message: text("message").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
 /** Customer-specific price for one product, in cents ex GST. */
 export const customerPrices = pgTable(
   "customer_prices",

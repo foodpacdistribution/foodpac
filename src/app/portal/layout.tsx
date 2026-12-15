@@ -3,6 +3,8 @@ import { Clock, ShoppingCart, Store } from "lucide-react";
 import Link from "@/components/link";
 import { ViewTransition } from "react";
 import { ShopStrip } from "@/components/shop-strip";
+import { CustomerNotices } from "@/components/customer-notices";
+import { noticesToShow } from "@/lib/notices";
 import { AccountMenu } from "@/components/account-menu";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Logo } from "@/components/brand";
@@ -18,9 +20,9 @@ export default async function PortalLayout({ children }: { children: React.React
   const user = await requireShopper();
   const db = await getDb();
   const [c] = user.customerId ? await db.select().from(customers).where(eq(customers.id, user.customerId)).limit(1) : [];
-  const [{ n: cartCount }] = c
-    ? await db.select({ n: sql<number>`coalesce(sum(${cartItems.qty}), 0)::int` }).from(cartItems).where(eq(cartItems.customerId, c.id))
-    : [{ n: 0 }];
+  const [[{ n: cartCount }], notices] = c
+    ? await Promise.all([db.select({ n: sql<number>`coalesce(sum(${cartItems.qty}), 0)::int` }).from(cartItems).where(eq(cartItems.customerId, c.id)), noticesToShow(db)])
+    : [[{ n: 0 }], []];
 
   // Only for an owner of several: everyone else has the one.
   const shop = user.shops.length > 1 ? user.shops.find((s) => s.id === user.customerId) : undefined;
@@ -50,6 +52,8 @@ export default async function PortalLayout({ children }: { children: React.React
         <PortalNav />
         {shop && <ShopStrip shop={shop} shops={user.shops} />}
       </header>
+      {/* Notices from the office (back office: Customer Notices). */}
+      <CustomerNotices notices={notices} />
       {c && !c.approved && (
         <div className="no-print border-b border-amber-200 bg-amber-50">
           <p className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5 text-sm text-amber-900">

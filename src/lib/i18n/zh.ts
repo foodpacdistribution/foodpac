@@ -1,6 +1,22 @@
 // English → 中文 for the language switch. Keys are the exact English text shown in the app.
 // Missing keys simply show in English. Generated from the translation sheets; edit freely.
 export const ZH: Record<string, string> = {
+  "Customer Notices": "客户通知",
+  "Write a notice and every customer sees it at the top of the shop and their account once signed in. They can close it; turn it off here to take it down for everyone.": "写一条通知，所有客户登录后都会在网店和账户页面顶部看到。客户可以自己关闭；在这里关掉就对所有客户撤下。",
+  "New notice": "新通知",
+  "e.g. We're closed on Friday 25 December. Orders placed that day go out on Monday.": "例如：12月25日（周五）休息，当天的订单周一送出。",
+  "Send to all customers": "发送给所有客户",
+  "No notices yet": "还没有通知",
+  "Notices you send appear here, to turn off or on again.": "发出的通知会列在这里，可以随时关闭或重新打开。",
+  "Turn off": "关闭",
+  "Turn on": "打开",
+  "Delete this notice?": "删除这条通知？",
+  "Notice sent to every customer": "通知已发送给所有客户",
+  "Notice switched on": "通知已打开",
+  "Notice switched off": "通知已关闭",
+  "Notice deleted": "通知已删除",
+  "Write the notice first.": "请先写通知内容。",
+  "Keep the notice under 500 characters.": "通知请控制在 500 字以内。",
   "Which warehouse?": "回哪个仓库？",
   "Great work today. Drive safely.": "今天辛苦了，注意行车安全。",
   "This week": "本周",

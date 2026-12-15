@@ -2,6 +2,8 @@ import { Clock, Heart, Mail, Phone, ShoppingCart, UserRound } from "lucide-react
 import { AccountMenu } from "@/components/account-menu";
 import { LanguageSwitch } from "@/components/language-switch";
 import { ShopStrip } from "@/components/shop-strip";
+import { CustomerNotices } from "@/components/customer-notices";
+import { noticesToShow } from "@/lib/notices";
 import Link from "@/components/link";
 import { Logo } from "@/components/brand";
 import { getCurrentCustomer, getCurrentUser } from "@/lib/auth/dal";
@@ -32,7 +34,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   // Only for an owner of several: everyone else has the one.
   const shop = user && user.shops.length > 1 ? user.shops.find((s) => s.id === user.customerId) : undefined;
   // What's in the cart, for the badge and the phone's cart bar (count, total, how far from free delivery).
-  const lines = viewer ? await getCart(db, viewer.customer) : [];
+  const [lines, notices] = viewer ? await Promise.all([getCart(db, viewer.customer), noticesToShow(db)]) : [[], []];
   const cartCount = lines.reduce((t, l) => t + l.qty, 0);
   const priced = !!viewer && canSeePrices(viewer.customer);
   const q = lines.length && priced ? quote(lines, settings) : null;
@@ -93,6 +95,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </nav>
         {shop && <ShopStrip shop={shop} shops={user!.shops} />}
       </header>
+      {/* Notices from the office, for signed-in customers (back office: Customer Notices). */}
+      <CustomerNotices notices={notices} className="max-w-6xl sm:px-6" />
 
 
       {/* Links carry the "nav" type (components/link.tsx): only they move the page. Anything else (the
