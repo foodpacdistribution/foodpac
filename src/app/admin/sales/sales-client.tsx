@@ -1,12 +1,12 @@
 "use client";
 
-import { BadgeCheck, CalendarClock, ClipboardList, Download, Plus, Search, ShoppingBag, Trash2, TriangleAlert, X } from "lucide-react";
+import { BadgeCheck, CalendarClock, ChevronLeft, ChevronRight, ClipboardList, Download, Plus, Search, ShoppingBag, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "@/components/link";
 import { useState, useTransition } from "react";
 import { deleteSales, markManyPaid, markSalesDelivered, moveSalesDay, setFulfilment } from "@/app/actions/sales";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { Badge, btn, Card, cx, EmptyState, inputCls, PageHeader, Stat } from "@/components/ui";
-import { prettyDate, shiftDate } from "@/lib/dates";
+import { isoWeekday, mondayOf, prettyDate, shiftDate, WEEKDAYS } from "@/lib/dates";
 import type { FulfilmentStatus, InvoiceStatus, PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
 import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, SALES_STATUS, SHIPPING, shipStage } from "@/lib/money";
 import type { PortalStage } from "@/lib/portal";
@@ -53,6 +53,7 @@ export function SalesClient({
   pageSize,
   totals,
   emailEnabled,
+  week,
   missedCount,
   backCount,
   isAdmin,
@@ -67,6 +68,8 @@ export function SalesClient({
   customerName: string | null;
   today: string;
   todaySalesCents: number;
+  /** One week's delivery days (its Monday as `start`), with how many orders are on each. */
+  week: { start: string; days: { date: string; orders: number }[] };
   page: number;
   pageSize: number;
   /** Over every order the list matches, not just this page. */
@@ -120,7 +123,21 @@ export function SalesClient({
   /** Only the orders delivered on that day, back to the first page. */
   const dayHref = (day: string) => `/admin/sales?${query({ from: day, to: day, page: "" })}`;
   const oneDay = filters.from && filters.from === filters.to ? filters.from : "";
-  const tomorrow = shiftDate(today, 1);
+  /** The delivery day picked in the week's buttons. */
+  const pickedDay = placed ? "" : oneDay;
+  /** Every order out on that day (open view, no other filter); the picked day again lets go of it. */
+  const deliveryDayHref = (day: string) => (pickedDay === day ? `/admin/sales?view=open&week=${week.start}` : `/admin/sales?view=open&from=${day}&to=${day}`);
+  /** Another week in the buttons; a single day picked is let go, as it's in the week shown. */
+  const weekHref = (days: number) => `/admin/sales?${query({ week: shiftDate(week.start, days), ...(pickedDay ? { from: "", to: "" } : {}), page: "" })}`;
+  const thisWeek = mondayOf(today);
+  const weekLabel =
+    week.start === thisWeek
+      ? tr("This week")
+      : week.start === shiftDate(thisWeek, 7)
+        ? tr("Next week")
+        : week.start === shiftDate(thisWeek, -7)
+          ? tr("Last week")
+          : tr("Week of {date}", { date: tr(prettyDate(week.start, { day: "numeric", month: "short" })) });
 
   // A different list (view, search, dates): what was ticked isn't in it any more. Another page of the same list keeps the ticks.
   const listKey = query({ page: "" });
@@ -213,15 +230,12 @@ export function SalesClient({
           <input type="date" name="to" defaultValue={filters.to} className={cx(inputCls, "mt-0.5 w-full sm:w-auto")} />
         </label>
         <button className={btn("secondary", "md", "max-sm:hidden")}>{tr("Search")}</button>
-        {/* One tap for a single delivery day (phones: with the dates, behind the calendar button). */}
-        {(placed ? [[today, "Today"]] : [
-          [today, "Today"],
-          [tomorrow, "Tomorrow"],
-        ]).map(([d, label]) => (
-          <Link key={d} href={dayHref(d)} aria-current={oneDay === d ? "true" : undefined} className={btn(oneDay === d ? "primary" : "secondary", "md", cx("shrink-0", !datesOpen && "max-sm:hidden"))}>
-            {tr(label)}
+        {/* Orders placed today (delivery days have their own buttons below). */}
+        {placed && (
+          <Link href={dayHref(today)} aria-current={oneDay === today ? "true" : undefined} className={btn(oneDay === today ? "primary" : "secondary", "md", cx("shrink-0", !datesOpen && "max-sm:hidden"))}>
+            {tr("Today")}
           </Link>
-        ))}
+        )}
         {filtered && (
           <Link href={`/admin/sales?view=${view}`} className={btn("ghost")}>
             <X className="size-4" /> {tr("Clear")}
@@ -239,6 +253,46 @@ export function SalesClient({
           </span>
         </div>
       )}
+
+      {/* The week's delivery days, each with its number of orders: tap one for only that day's orders. */}
+      <nav aria-label={tr("Delivery days")} className="-mx-4 mb-3 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0">
+        <Link href={weekHref(-7)} aria-label={tr("Previous week")} className={btn("ghost", "icon", "shrink-0")}>
+          <ChevronLeft className="size-4" />
+        </Link>
+        <span className="min-w-14 shrink-0 text-center text-xs font-medium whitespace-nowrap text-slate-500">{weekLabel}</span>
+        <Link href={weekHref(7)} aria-label={tr("Next week")} className={btn("ghost", "icon", "shrink-0")}>
+          <ChevronRight className="size-4" />
+        </Link>
+        {week.days.map(({ date, orders }) => {
+          const on = pickedDay === date;
+          const past = date < today;
+          return (
+            <Link
+              key={date}
+              href={deliveryDayHref(date)}
+              aria-current={on ? "true" : undefined}
+              className={cx(
+                "flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
+                on ? "border-blue-600 bg-blue-600 text-white shadow-sm" : "border-line bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50",
+                past && !on && "opacity-60",
+              )}
+            >
+              <span className="font-semibold">{tr(WEEKDAYS[isoWeekday(date) - 1])}</span>
+              <span className={cx("text-xs", on ? "text-blue-100" : date === today ? "font-semibold text-blue-700" : "text-slate-500")}>
+                {date === today ? tr("Today") : tr(prettyDate(date, { day: "numeric", month: "short" }))}
+              </span>
+              <span
+                className={cx(
+                  "min-w-6 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums",
+                  on ? "bg-white/20 text-white" : orders ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-400",
+                )}
+              >
+                {orders}
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
 
       {missedCount > 0 && view !== "missed" && (
         <Link href="/admin/sales?view=missed" className="mb-3 flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900 hover:bg-red-100/70">
