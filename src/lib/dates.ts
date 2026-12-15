@@ -12,6 +12,12 @@ export function shiftDate(date: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
+/** ISO weekday of a "YYYY-MM-DD" day: 1 = Monday … 7 = Sunday. */
+export const isoWeekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+
+/** The Monday of the week a day is in. */
+export const mondayOf = (date: string) => shiftDate(date, 1 - isoWeekday(date));
+
 export function prettyDate(date: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short", year: "numeric" }) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-AU", { ...opts, timeZone: "UTC" });
 }

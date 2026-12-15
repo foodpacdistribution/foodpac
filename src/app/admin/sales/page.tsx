@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lte, ne, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
@@ -10,6 +10,7 @@ import { deliveryStatuses } from "@/lib/portal";
 import { SALES_PAGE, salesFilters, salesOrder, salesTotals, salesWhere } from "@/lib/sales-list";
 import { missedDelivery } from "@/lib/staff-orders";
 import { todayIn } from "@/lib/time";
+import { isoWeekday, isRealDate, mondayOf, shiftDate } from "@/lib/dates";
 import { SalesClient } from "./sales-client";
 import { amountDue, isPartPaid } from "@/lib/money";
 
@@ -28,6 +29,15 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .select({ todaySales: sql<number>`coalesce(sum(${salesOrders.totalCents}), 0)::int` })
     .from(salesOrders)
     .where(and(ne(salesOrders.status, "cancelled"), gte(salesOrders.createdAt, sql`(${today}::timestamp at time zone ${s.timezone})`)));
+  // The week the delivery-day buttons show: the one day being looked at, else ?week=, else this week (next week at the weekend).
+  const oneDay = filters.by === "delivery" && filters.from && filters.from === filters.to ? filters.from : undefined;
+  const weekParam = typeof sp.week === "string" && isRealDate(sp.week) ? sp.week : undefined;
+  const weekStart = oneDay ? mondayOf(oneDay) : weekParam ? mondayOf(weekParam) : isoWeekday(today) >= 6 ? shiftDate(mondayOf(today), 7) : mondayOf(today);
+  const weekQuery = db
+    .select({ day: salesOrders.deliveryDate, n: sql<number>`count(*)::int` })
+    .from(salesOrders)
+    .where(and(ne(salesOrders.status, "cancelled"), gte(salesOrders.deliveryDate, weekStart), lte(salesOrders.deliveryDate, shiftDate(weekStart, 6))))
+    .groupBy(salesOrders.deliveryDate);
   // Only one customer's orders: their name, for the filter's label.
   const [{ name: customerName = null } = {}] = filters.customer ? await db.select({ name: customers.name }).from(customers).where(eq(customers.id, filters.customer)).limit(1) : [];
   const rows = await db
@@ -46,14 +56,20 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .orderBy(...salesOrder())
     .limit(SALES_PAGE)
     .offset((page - 1) * SALES_PAGE);
-  const [delivery, [{ todaySales }], [{ missedCount }], [{ backCount }], totals, driverRows] = await Promise.all([
+  const [delivery, [{ todaySales }], [{ missedCount }], [{ backCount }], totals, driverRows, weekRows] = await Promise.all([
     deliveryStatuses(db, rows.map((r) => r.so.deliveryOrderId).filter((x): x is string => !!x)),
     todaySalesQuery,
     db.select({ missedCount: sql<number>`count(*)::int` }).from(salesOrders).where(missedDelivery(today)),
     db.select({ backCount: sql<number>`count(*)::int` }).from(salesOrders).where(eq(salesOrders.status, "back_order")),
     salesTotals(db, filters, today, s.timezone),
     db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(eq(drivers.active, true)).orderBy(asc(drivers.name)),
+    weekQuery,
   ]);
+  // The shop's delivery weekdays, plus any other day that has orders on it (one moved there by hand).
+  const perDay = new Map(weekRows.map((r) => [r.day, r.n]));
+  const week = Array.from({ length: 7 }, (_, i) => shiftDate(weekStart, i))
+    .filter((d) => s.deliveryDays.includes(isoWeekday(d)) || perDay.has(d))
+    .map((d) => ({ date: d, orders: perDay.get(d) ?? 0 }));
 
   return (
     <SalesClient
@@ -68,6 +84,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       emailEnabled={emailEnabled()}
       today={today}
       todaySalesCents={todaySales}
+      week={{ start: weekStart, days: week }}
       missedCount={missedCount}
       backCount={backCount}
       rows={rows.map(({ so, customer, items, waiting, missed, orderedOn }) => ({

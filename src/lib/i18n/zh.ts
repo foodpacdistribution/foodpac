@@ -1,6 +1,11 @@
 // English → 中文 for the language switch. Keys are the exact English text shown in the app.
 // Missing keys simply show in English. Generated from the translation sheets; edit freely.
 export const ZH: Record<string, string> = {
+  "This week": "本周",
+  "Next week": "下周",
+  "Last week": "上周",
+  "Previous week": "上一周",
+  "Week of {date}": "{date} 那周",
   "The website's menu shows these in this order (those with products on sale). Rename one and its products move with it.": "网站菜单按这个顺序显示分类（只显示有在售商品的分类）。修改分类名称时，其中的商品会一起移到新名称下。",
   "Add category": "添加分类",
   "No categories yet": "还没有分类",
