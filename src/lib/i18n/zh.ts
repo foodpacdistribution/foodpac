@@ -1,6 +1,7 @@
 // English → 中文 for the language switch. Keys are the exact English text shown in the app.
 // Missing keys simply show in English. Generated from the translation sheets; edit freely.
 export const ZH: Record<string, string> = {
+  "Hide until more orders miss their day": "隐藏，直到有新的订单错过送货日",
   "Customer Notices": "客户通知",
   "Write a notice and every customer sees it at the top of the shop and their account once signed in. They can close it; turn it off here to take it down for everyone.": "写一条通知，所有客户登录后都会在网店和账户页面顶部看到。客户可以自己关闭；在这里关掉就对所有客户撤下。",
   "New notice": "新通知",
