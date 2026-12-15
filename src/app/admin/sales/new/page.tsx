@@ -6,6 +6,9 @@ import { quoteWithItems } from "@/lib/quotes";
 import { orderFormData } from "../form-data";
 import { OrderForm } from "../order-form";
 import { asEntered } from "@/lib/stock-units";
+import { listDrafts } from "@/lib/order-drafts";
+import { getSettings } from "@/lib/planning";
+import type { FormDraft } from "../order-form";
 
 export const metadata: Metadata = { title: "New Order" };
 
@@ -26,6 +29,20 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
   const sales = me.role === "sales";
   // The quote's customer is offered even if they've since been made inactive.
   const data = await orderFormData(db, { ...(found ? { customerId: found.quote.customerId } : {}), user: me });
+  // Drafts saved for the customers this person may order for, with when they were saved (business time).
+  const [drafts0, s] = await Promise.all([listDrafts(db), getSettings(db)]);
+  const mine = new Set(data.customers.map((c) => c.id));
+  const drafts: Record<string, FormDraft> = {};
+  for (const d of drafts0) {
+    if (!mine.has(d.customerId)) continue;
+    const at = new Date(d.updatedAt);
+    drafts[d.customerId] = {
+      data: d.data,
+      savedBy: d.savedBy,
+      savedOn: at.toLocaleDateString("en-CA", { timeZone: s.timezone }),
+      savedAt: at.toLocaleTimeString("en-AU", { timeZone: s.timezone, hour: "numeric", minute: "2-digit" }).replace(/\s/g, ""),
+    };
+  }
   // A quote that already became an order isn't offered again (the server refuses it too).
   const quote =
     found && !found.quote.salesOrderId
@@ -39,5 +56,5 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       : undefined;
   // A fresh key per form, so a double-click or a retry can't place the order twice.
   return <OrderForm mode="new" {...data} idempotencyKey={crypto.randomUUID()}
-      backHref={sales ? (uuid(sp.customer) ? `/admin/customers/${uuid(sp.customer)}` : "/admin/customers") : undefined} initialCustomerId={uuid(sp.customer)} startProducts={(sp.add ?? "").split(",").filter((id) => uuid(id)).slice(0, 50)} exchangeReturnId={sales ? undefined : uuid(sp.exchange)} quote={quote} />;
+      backHref={sales ? (uuid(sp.customer) ? `/admin/customers/${uuid(sp.customer)}` : "/admin/customers") : undefined} initialCustomerId={uuid(sp.customer)} startProducts={(sp.add ?? "").split(",").filter((id) => uuid(id)).slice(0, 50)} exchangeReturnId={sales ? undefined : uuid(sp.exchange)} quote={quote} drafts={drafts} />;
 }

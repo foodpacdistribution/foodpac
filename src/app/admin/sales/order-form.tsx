@@ -1,19 +1,21 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Check, FileText, Minus, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, FilePen, FileText, Minus, Plus, Save, Search, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { createOrderForCustomer, type StaffOrderPayload, updateOrderForCustomer } from "@/app/actions/sales";
+import { deleteOrderDraft, saveOrderDraft } from "@/app/actions/order-drafts";
 import { AddressInput } from "@/components/address-input";
 import { FormError } from "@/components/client-ui";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
 import { Badge, btn, Card, CardHeader, cx, Field, inputCls } from "@/components/ui";
-import type { PaymentMethod, PaymentTerms } from "@/lib/db/schema";
+import type { OrderDraftData, PaymentMethod, PaymentTerms } from "@/lib/db/schema";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { defaultDeliveryFee, orderTotals, waitingFor } from "@/lib/order-totals";
 import { cartonPrice, cartonSize, formatCartons } from "@/lib/stock-units";
 import { minutesToInput } from "@/lib/time";
+import { prettyDate } from "@/lib/dates";
 import { matchProducts } from "@/lib/search-match";
 
 export type FormCustomer = {
@@ -69,6 +71,9 @@ export function SellByToggle({ unit, per, by, onChange }: { unit: string; per: n
 }
 type Line = { key: string; productId: string; qty: string; price: string; priceTouched: boolean; by: SellBy };
 
+/** A customer's saved draft: what the form held, who saved it and when (day and clock, in the business's time zone). */
+export type FormDraft = { data: OrderDraftData; savedBy: string | null; savedOn: string; savedAt: string };
+
 export type OrderFormProps = {
   mode: "new" | "edit";
   customers: FormCustomer[];
@@ -110,6 +115,8 @@ export type OrderFormProps = {
   defaultDate: string;
   /** Where "back" goes, when not the sales orders list (sales staff don't have it). */
   backHref?: string;
+  /** New order: customerId → the draft saved for them, picked up when they're chosen. */
+  drafts?: Record<string, FormDraft>;
 };
 
 const dollars = (c: number) => (c / 100).toFixed(2);
@@ -138,8 +145,31 @@ export function OrderForm(p: OrderFormProps) {
     return cartonPrice(priceFor(cid, productId), per, fp?.cartonPriceCents) ?? priceFor(cid, productId);
   };
 
+  // Drafts belong to a plain new order: not an edit, a quote's order or an exchange.
+  const draftable = p.mode === "new" && !fromQuote && !p.exchangeReturnId;
+  const draftOf = (cid: string) => (draftable ? p.drafts?.[cid] : undefined);
+  /** What a draft puts in the form, for that customer as they are now. */
+  const fromDraft = (c: FormCustomer, d: OrderDraftData) => ({
+    lines: d.lines
+      .filter((l) => p.products.some((x) => x.id === l.productId))
+      // Prices not typed by hand follow the customer's prices as they are today.
+      .map((l) => ({ key: nextKey(), ...l, price: l.priceTouched ? l.price : dollars(linePrice(c.id, l.productId, l.by)) })),
+    // A day that has gone by moves to the next one they can have.
+    delivery: { ...d.delivery, deliveryDate: d.delivery.deliveryDate >= p.today ? d.delivery.deliveryDate : (c.nextDay ?? p.defaultDate) },
+    method: (c.mustPayFirst ? "bank_transfer" : d.method) as PaymentMethod,
+    fee: d.fee,
+  });
+  // Opened for a customer with a draft (and nothing else to start with): carry on from it.
+  const startDraft = start0 && !p.startProducts?.length ? draftOf(start0.id) : undefined;
+  const start1 = start0 && startDraft ? fromDraft(start0, startDraft.data) : null;
+  /** The draft the form is carrying on from, or "saved" once one was saved here. */
+  const [draft, setDraft] = useState<FormDraft | "saved" | null>(startDraft ?? null);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [savingDraft, startDraftSave] = useTransition();
+
   const [lines, setLines] = useState<Line[]>(
     () =>
+      start1?.lines ??
       (o ?? fromQuote)?.lines
         .filter((l) => p.products.some((x) => x.id === l.productId))
         .map((l) => ({ key: nextKey(), productId: l.productId, qty: String(l.qty), price: dollars(l.unitPriceCents), priceTouched: true, by: l.by ?? "unit" })) ??
@@ -148,7 +178,7 @@ export function OrderForm(p: OrderFormProps) {
         .filter((x) => x !== undefined)
         .map((x) => ({ key: nextKey(), productId: x.id, qty: String(Math.max(1, x.minQty)), price: dollars(priceFor(start0?.id ?? "", x.id)), priceTouched: false, by: "unit" as const })),
   );
-  const [delivery, setDelivery] = useState({
+  const [delivery, setDelivery] = useState(start1?.delivery ?? {
     deliveryDate: o?.deliveryDate ?? start0?.nextDay ?? p.defaultDate,
     recipient: o?.recipient ?? start0?.name ?? "",
     phone: o?.phone ?? start0?.phone ?? "",
@@ -158,8 +188,8 @@ export function OrderForm(p: OrderFormProps) {
     windowEnd: minutesToInput(o?.windowEndMin ?? null),
     notes: o?.notes ?? (fromQuote ? `From quote ${fromQuote.number}` : ""),
   });
-  const [method, setMethod] = useState<PaymentMethod>(start0?.paymentTerms === "prepay" || start0?.mustPayFirst ? "bank_transfer" : "invoice");
-  const [fee, setFee] = useState<string | null>(o ? dollars(o.deliveryFeeCents) : fromQuote ? dollars(fromQuote.deliveryFeeCents) : null);
+  const [method, setMethod] = useState<PaymentMethod>(start1?.method ?? (start0?.paymentTerms === "prepay" || start0?.mustPayFirst ? "bank_transfer" : "invoice"));
+  const [fee, setFee] = useState<string | null>(o ? dollars(o.deliveryFeeCents) : fromQuote ? dollars(fromQuote.deliveryFeeCents) : (start1?.fee ?? null));
   const [emailCustomer, setEmailCustomer] = useState(true);
   // Store credit towards a new order: on by default for an exchange.
   const [useCredit, setUseCredit] = useState(!!p.exchangeReturnId);
@@ -197,6 +227,49 @@ export function OrderForm(p: OrderFormProps) {
     setEmailCustomer(!!c.email);
     // Lines not priced by hand follow the new customer's prices.
     setLines((ls) => ls.map((l) => (l.priceTouched ? l : { ...l, price: dollars(linePrice(c.id, l.productId, l.by)) })));
+    // A customer with a draft: carry on where it was left.
+    const d = draftOf(c.id);
+    setDraft(d ?? null);
+    setDraftNote(null);
+    if (d) {
+      const f = fromDraft(c, d.data);
+      setLines(f.lines);
+      setDelivery(f.delivery);
+      setMethod(f.method);
+      setFee(f.fee);
+    }
+  };
+
+  const saveDraft = () => {
+    setError(null);
+    if (!customerId) return setError(tr("Choose a customer."));
+    const data: OrderDraftData = {
+      lines: lines.map(({ productId, qty, price, priceTouched, by }) => ({ productId, qty, price, priceTouched, by })),
+      delivery,
+      method: method === "bank_transfer" ? "bank_transfer" : "invoice",
+      fee,
+    };
+    startDraftSave(async () => {
+      const r = await saveOrderDraft(customerId, data);
+      if (!r.ok) return setError(r.error);
+      setDraft("saved");
+      setDraftNote(tr("Draft saved. Choose this customer for a new order to carry on."));
+    });
+  };
+
+  /** Throws the draft away and starts the order afresh for the same customer. */
+  const discardDraft = () => {
+    if (!customer || !confirm(tr("Throw this draft away and start a fresh order?"))) return;
+    startDraftSave(async () => {
+      const r = await deleteOrderDraft(customer.id);
+      if (!r.ok) return setError(r.error);
+      setDraft(null);
+      setDraftNote(null);
+      setLines([]);
+      setFee(null);
+      setDelivery({ deliveryDate: customer.nextDay ?? p.defaultDate, recipient: customer.name, phone: customer.phone ?? "", address: customer.address ?? "", instructions: "", windowStart: "", windowEnd: "", notes: "" });
+      setMethod(customer.paymentTerms === "prepay" || customer.mustPayFirst ? "bank_transfer" : "invoice");
+    });
   };
   const addProduct = (fp: FormProduct) => {
     setLines((ls) => {
@@ -229,6 +302,8 @@ export function OrderForm(p: OrderFormProps) {
     start(async () => {
       if (p.mode === "new") {
         const r = await createOrderForCustomer(payload);
+        // The order is placed: its draft is done with.
+        if (r.ok && draft) await deleteOrderDraft(customerId);
         if (r.ok && r.data) router.push(`/admin/sales/${r.data.id}`);
         else if (!r.ok) setError(r.error);
       } else {
@@ -251,6 +326,19 @@ export function OrderForm(p: OrderFormProps) {
           <FileText className="mt-0.5 size-4 shrink-0" />
           {tr("From quote {number}: the quoted products and prices are filled in. Choose the delivery date, check stock, then place the order. The quote is marked accepted.", { number: fromQuote.number })}
         </p>
+      )}
+
+      {draft && draft !== "saved" && customer && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900 ring-1 ring-violet-200">
+          <FilePen className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {tr("Carrying on from the draft saved {when}", { when: `${tr(prettyDate(draft.savedOn, { day: "numeric", month: "short" }))} ${tr(draft.savedAt)}` })}
+            {draft.savedBy && ` · ${draft.savedBy}`}
+          </span>
+          <button type="button" disabled={savingDraft} onClick={discardDraft} className={btn("ghost", "sm", "text-violet-800 hover:bg-violet-100")}>
+            {tr("Discard draft")}
+          </button>
+        </div>
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-[1.6fr_1fr]">
@@ -276,7 +364,7 @@ export function OrderForm(p: OrderFormProps) {
                   )}
                 </div>
               ) : (
-                <CustomerPicker customers={p.customers} onPick={pickCustomer} />
+                <CustomerPicker customers={p.customers} onPick={pickCustomer} drafted={draftable ? p.drafts : undefined} />
               )}
             </div>
           </Card>
@@ -498,6 +586,13 @@ export function OrderForm(p: OrderFormProps) {
               <button className={btn("primary", "lg", "w-full")} disabled={pending} onClick={submit}>
                 <Check className="size-4" /> {pending ? tr("Saving…") : p.mode === "new" ? tr("Place order") : tr("Save changes")}
               </button>
+              {/* Not finished: keep it for this customer and carry on another time. */}
+              {draftable && (
+                <button type="button" className={btn("secondary", "md", "w-full")} disabled={pending || savingDraft || !customerId} onClick={saveDraft}>
+                  <Save className="size-4" /> {savingDraft ? tr("Saving…") : tr("Save as draft")}
+                </button>
+              )}
+              {draftNote && <p className="text-center text-xs text-emerald-700">{draftNote}</p>}
             </div>
           </Card>
         </div>
@@ -506,7 +601,7 @@ export function OrderForm(p: OrderFormProps) {
   );
 }
 
-export function CustomerPicker({ customers, onPick }: { customers: FormCustomer[]; onPick: (c: FormCustomer) => void }) {
+export function CustomerPicker({ customers, onPick, drafted }: { customers: FormCustomer[]; onPick: (c: FormCustomer) => void; drafted?: Record<string, unknown> }) {
   const tr = useT();
   const [q, setQ] = useState("");
   const shown = useMemo(() => {
@@ -528,6 +623,7 @@ export function CustomerPicker({ customers, onPick }: { customers: FormCustomer[
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-slate-900">
                   {c.name} <span className="font-mono text-xs font-normal text-slate-400">{c.code}</span>
+                  {!!drafted?.[c.id] && <Badge tone="violet" className="ml-1.5">{tr("Draft")}</Badge>}
                 </span>
                 <span className="block truncate text-xs text-slate-500">{[c.phone, c.address].filter(Boolean).join(" · ")}</span>
               </span>

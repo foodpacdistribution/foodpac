@@ -743,6 +743,27 @@ export const posters = pgTable("posters", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** What a staff order for a customer held when it was saved as a draft (the order form's own fields, as typed). */
+export type OrderDraftData = {
+  lines: { productId: string; qty: string; price: string; priceTouched: boolean; by: "unit" | "carton" }[];
+  delivery: { deliveryDate: string; recipient: string; phone: string; address: string; instructions: string; windowStart: string; windowEnd: string; notes: string };
+  method: "invoice" | "bank_transfer";
+  /** The delivery fee typed by hand, or null for the shop's fee. */
+  fee: string | null;
+};
+
+/** An order being taken for a customer, saved to finish later: one per customer, gone once the order is placed. */
+export const orderDrafts = pgTable("order_drafts", {
+  id: id(),
+  customerId: uuid("customer_id")
+    .notNull()
+    .unique()
+    .references(() => customers.id, { onDelete: "cascade" }),
+  data: jsonb("data").$type<OrderDraftData>().notNull(),
+  savedBy: uuid("saved_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /**
  * A notice from the office to every customer: shown at the top of the shop and their account while
  * they're signed in, until staff turn it off. Each customer can close it for themselves.
