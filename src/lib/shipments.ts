@@ -4,6 +4,8 @@ import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { drivers, orders, plans, routes, routeStops, salesOrders, vehicleLocations } from "./db/schema";
 import { type LatLng, routeGeometry, travelMatrix } from "./geo/routing";
+import { prepareShopHours } from "./geo/shop-google";
+import { stopWindow, windowRules } from "./shop-hours";
 import { depotFor, getDepots, getSettings, learnTiming, refreshPlanSummary, renumberCompleted, UserError } from "./planning";
 import { nowSecondsIn, todayIn } from "./time";
 import { evaluateRoute } from "./vrp/evaluate";
@@ -63,6 +65,9 @@ export async function buildShipment(
   const wanted = [...new Set([...current.filter((id) => !removeOrderIds.includes(id)), ...addOrderIds])];
   if (done.length + wanted.length > MAX_SHIPMENT_STOPS) throw new UserError(`A shipment can hold up to ${MAX_SHIPMENT_STOPS} stops.`);
 
+  // Orders going on: their shops' hours that day (looked up on Google when old), so the stop
+  // order serves early closers in time. Re-ordering what's already on keeps the hours it has.
+  if (addOrderIds.length) await prepareShopHours(db, date, todayIn(s.timezone));
   const rows = wanted.length ? await db.select().from(orders).where(inArray(orders.id, wanted)) : [];
   for (const id of addOrderIds) {
     const o = rows.find((r) => r.id === id);
@@ -132,19 +137,18 @@ export async function buildShipment(
     id: o.id,
     node: i + 1,
     service: (o.serviceMin ?? learned?.serviceMin ?? s.defaultServiceMin) * 60,
-    twStart: o.windowStartMin !== null ? o.windowStartMin * 60 : null,
-    twEnd: o.windowEndMin !== null ? o.windowEndMin * 60 : null,
+    ...stopWindow(o, windowRules(s)),
     demand: o.demand,
     priority: o.priority,
   }));
   const problem: Problem = { vehicles: [vehicle], jobs, matrix: { durations, distances: matrix.distances }, objective: "time" };
   // The order given; else the best one. You chose these orders for this driver, so none are
-  // dropped: any left out (or the solver couldn't fit: window or shift too tight) go at the end
-  // and show as late on the docket.
+  // dropped: any left out (or the solver couldn't fit: window or shift too tight) go where
+  // they're least late, and show as late on the docket.
   const order = opts.order
     ? opts.order.map((id) => jobs.findIndex((j) => j.id === id)).filter((i) => i >= 0)
     : (solve(problem, { timeLimitMs: Math.min(6000, 800 + jobs.length * 80) }).routes[0]?.jobIds.map((id) => jobs.findIndex((j) => j.id === id)) ?? []);
-  for (let i = 0; i < jobs.length; i++) if (!order.includes(i)) order.push(i);
+  for (let i = 0; i < jobs.length; i++) if (!order.includes(i)) order.splice(leastLatePosition(problem, vehicle, order, i), 0, i);
   const ev = evaluateRoute(problem, vehicle, order);
 
   // The line on the map: what's been driven, then the new order from where the driver is.
@@ -405,6 +409,7 @@ export async function splitIntoShipments(db: DB, date: string, driverIds: string
   const team = await db.select().from(drivers).where(and(inArray(drivers.id, driverIds), eq(drivers.active, true)));
   if (team.length < 2) throw new UserError("Choose at least two active drivers.");
 
+  await prepareShopHours(db, date, todayIn(s.timezone));
   const fresh = await db.select().from(orders).where(inArray(orders.id, orderIds));
   for (const o of fresh) {
     if (o.deliveryDate !== date) throw new UserError(`Order ${o.orderNumber} is for another day.`);
@@ -454,8 +459,7 @@ export async function splitIntoShipments(db: DB, date: string, driverIds: string
     id: o.id,
     node: node(`order:${o.id}`, { lat: o.lat!, lng: o.lng! }),
     service: (o.serviceMin ?? learned?.serviceMin ?? s.defaultServiceMin) * 60,
-    twStart: o.windowStartMin !== null ? o.windowStartMin * 60 : null,
-    twEnd: o.windowEndMin !== null ? o.windowEndMin * 60 : null,
+    ...stopWindow(o, windowRules(s)),
     demand: o.demand,
     priority: o.priority,
     allowedVehicles: allowed,
@@ -621,4 +625,23 @@ export async function pruneEmptyRoutes(db: DB, dates: string[]) {
     const [after] = await db.select({ summary: plans.summary }).from(plans).where(eq(plans.id, p.id));
     if (after.summary?.assigned !== p.summary?.assigned) await db.update(plans).set({ baseline: null }).where(eq(plans.id, p.id));
   }
+}
+
+/**
+ * Where a stop the solver couldn't fit in time goes: the place it (and the rest) end up least
+ * late, then the shortest day. A shop that closes early but can't quite be reached in time goes
+ * first, not to the end of the day where it would surely be shut.
+ */
+export function leastLatePosition(problem: Problem, vehicle: Vehicle, order: number[], job: number) {
+  let best = order.length;
+  let bestCost = Infinity;
+  for (let p = 0; p <= order.length; p++) {
+    const e = evaluateRoute(problem, vehicle, [...order.slice(0, p), job, ...order.slice(p)]);
+    const cost = (e.totalLateness + e.overtime) * 100 + e.duration;
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = p;
+    }
+  }
+  return best;
 }

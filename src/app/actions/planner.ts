@@ -38,6 +38,8 @@ export async function optimise(input: OptimiseInput) {
         learned && t("timed from your deliveries (+{pct}% driving, {min} min per stop)", { pct: Math.round((trafficFactor - 1) * 100), min: defaultServiceMin }),
         r.unassigned > 0 && t("{n} order(s) could not be assigned", { n: r.unassigned }),
         r.matrixSource === "estimate" && t("road data unavailable, times are straight-line estimates"),
+        r.hours.checked > 0 && t("shop hours checked on Google Maps: {found} found, {missing} not found", { found: r.hours.found, missing: r.hours.notFound }),
+        r.hours.problem && t("Google Maps hours unavailable ({why}); shops kept the hours they had", { why: r.hours.problem }),
       ]
         .filter(Boolean)
         .join(" · "),

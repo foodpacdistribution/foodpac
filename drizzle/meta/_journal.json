@@ -463,6 +463,13 @@
       "when": 1797326108715,
       "tag": "0065_order_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797412534709,
+      "tag": "0066_shop_hours_parking",
+      "breakpoints": true
     }
   ]
 }

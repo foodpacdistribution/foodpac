@@ -89,6 +89,7 @@ export const UNASSIGNED_REASON: Record<string, string> = {
   pinned_vehicle_unavailable: "No selected driver matches its pinned driver / depot",
   no_vehicles: "No drivers selected",
   not_geocoded: "Address not located",
+  shop_closed: "Shop is closed that day (its hours)",
   manual: "Removed by dispatcher",
 };
 

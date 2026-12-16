@@ -57,6 +57,10 @@ type Order = {
   status: string;
   windowStartMin: number | null;
   windowEndMin: number | null;
+  /** The shop's hours that day (from Google Maps or set by hand), when known. */
+  shopOpenMin: number | null;
+  shopCloseMin: number | null;
+  shopClosed: boolean;
   priority: number;
   demand: number;
   pinnedDriverId: string | null;
@@ -900,6 +904,11 @@ function RouteCard(props: {
                     {showTimes ? <Tx>{formatClock(st.etaS)}</Tx> : "—"}
                   </p>
                   {w && <p className={cx("text-[10px]", showTimes && st.lateS > 0 ? "text-red-600" : "text-slate-400")}>{w}</p>}
+                  {o.shopClosed ? (
+                    <p className="text-[10px] font-medium text-red-600">{tr("shop closed today")}</p>
+                  ) : (
+                    o.shopCloseMin !== null && <p className={cx("text-[10px]", showTimes && st.lateS > 0 ? "text-red-600" : "text-slate-400")}>{tr("shop closes {time}", { time: tr(formatMinutesClock(o.shopCloseMin)) })}</p>
+                  )}
                 </div>
                 {/* Phones: inline. Larger screens: float over the row on hover so names and times keep their space. */}
                 <div className="flex shrink-0 items-center gap-0.5 sm:absolute sm:right-2 sm:top-1/2 sm:hidden sm:-translate-y-1/2 sm:rounded-lg sm:bg-white sm:p-0.5 sm:shadow-pop sm:ring-1 sm:ring-line sm:group-focus-within:flex sm:group-hover:flex">

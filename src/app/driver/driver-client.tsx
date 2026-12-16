@@ -1,25 +1,26 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Camera, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CloudOff, Clock, History, ListOrdered, LocateFixed, LocateOff, LogOut, MapPin, MessageSquareText, Navigation, Package, Phone, PlayCircle, RefreshCcw, Route, StickyNote, TriangleAlert, Truck, Warehouse, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Car, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CloudOff, Clock, History, ListOrdered, LocateFixed, LocateOff, LogOut, MapPin, MessageSquareText, Navigation, Package, Phone, PlayCircle, RefreshCcw, Route, StickyNote, TriangleAlert, Truck, Warehouse, X } from "lucide-react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { logout } from "@/app/actions/auth";
-import { reorderStops, startRoute, tellCustomerArriving } from "@/app/actions/driver";
+import { reorderStops, saveParking, startRoute, tellCustomerArriving } from "@/app/actions/driver";
 import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
 import { LanguageSwitch } from "@/components/language-switch";
 import { RoleSwitch } from "@/components/role-switch";
 import { DeliveryMap, type MapStop } from "@/components/map";
-import { Badge, btn, cx, Spinner } from "@/components/ui";
+import { Badge, btn, cx, Field, inputCls, Spinner } from "@/components/ui";
 import { prettyDate, shiftDate } from "@/lib/dates";
 import { multiStopNavigation, navigationUrls } from "@/lib/orders";
 import type { RouteView, StopView } from "@/lib/planning";
 import { formatClock, formatMinutesClock } from "@/lib/time";
-import { OutcomeForm } from "./outcome-form";
+import { type Handover, OutcomeForm } from "./outcome-form";
+import { PARKING_LABEL } from "@/lib/shop-hours";
 import { compressPhoto } from "./proof-inputs";
 import { addPhotosToOutbox, addToOutbox, discardFromOutbox, type OutboxItem, retryFromOutbox, sendOutbox, useOutbox } from "./outbox";
-import { readSharePref, useLocationSharing, writeSharePref } from "./use-location-sharing";
+import { readSharePref, useBestFix, useLocationSharing, writeSharePref } from "./use-location-sharing";
 import { Tx, useLocale, usePack, useT } from "@/components/i18n";
 import { intlLocale } from "@/lib/i18n";
 
@@ -87,6 +88,8 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
   // The driver's own stop order while they arrange it (stop ids), null when not arranging.
   const [arranging, setArranging] = useState<string[] | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  // The stop whose parking the driver is saving.
+  const [parkingFor, setParkingFor] = useState<string | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
   // Deliveries saved on this phone and still uploading count as done here already.
@@ -119,6 +122,24 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
   const doneCount = stops.length - pendingStops.length;
   const current: StopView | undefined = pendingStops.find((s) => s.id === selectedId) ?? pendingStops[0];
   const currentItems = current ? (items[current.orderId] ?? []).filter((i) => i.qty > 0) : [];
+  // Where the van goes: the shop's saved parking spot, else the shop.
+  const navTo = current?.shop?.parkingAt ?? (current ? { lat: current.order.lat, lng: current.order.lng } : { lat: 0, lng: 0 });
+  // The shop and its goods, repeated on the confirm sheet so they go to the right shop.
+  const handoverFor = (stopId: string): Handover | undefined => {
+    const st = stops.find((x) => x.id === stopId);
+    if (!st) return undefined;
+    const lines = (items[st.orderId] ?? []).filter((i) => i.qty > 0);
+    return {
+      shop: st.order.customerName || st.order.orderNumber,
+      address: st.order.address,
+      at: [{ lat: st.order.lat, lng: st.order.lng }, ...(st.shop?.parkingAt ? [st.shop.parkingAt] : [])],
+      items: lines.length
+        ? lines.map((i) => ({ qty: i.noQty ? "•" : i.counted ? `${i.qty} ${tr(i.unit)}` : `${i.qty}×`, name: i.name }))
+        : st.order.demand > 0
+          ? [{ qty: `${st.order.demand}`, name: tr("units") }]
+          : [],
+    };
+  };
   const tickedHere = currentItems.filter((i) => ticked.has(i.id)).length;
   const openSheet = (kind: "delivered" | "failed") => {
     if (!current) return;
@@ -438,9 +459,10 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
                   {current.order.notes}
                 </p>
               )}
+              <ShopInfo stop={current} onParking={late ? undefined : () => setParkingFor(current.id)} />
               <div className="grid grid-cols-[1fr_auto] gap-2">
                 <a
-                  href={navigationUrls(current.order.lat, current.order.lng).google}
+                  href={navigationUrls(navTo.lat, navTo.lng).google}
                   target="_blank"
                   rel="noreferrer"
                   className={btn("primary", "lg", "rounded-xl")}
@@ -475,7 +497,7 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
                 </button>
               )}
               <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                <a href={navigationUrls(current.order.lat, current.order.lng).apple} target="_blank" rel="noreferrer" className="underline">
+                <a href={navigationUrls(navTo.lat, navTo.lng).apple} target="_blank" rel="noreferrer" className="underline">
                   {tr("Use Apple Maps")}</a>
                 {multiNav && (
                   <a href={multiNav.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 underline">
@@ -773,6 +795,7 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
             save={save("delivered", sheet)}
             fields={{ stopId: sheet.stopId }}
             reference={sheet.reference}
+            handover={handoverFor(sheet.stopId)}
             late={late}
             requirePhoto={requirePhoto && !late}
             requireSignature={requireSignature && !late}
@@ -783,7 +806,118 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
       <Modal open={sheet?.kind === "failed"} onClose={() => setSheet(null)} title={tr("Report a delivery problem")}>
         {sheet && <OutcomeForm kind="failed" late={late} save={save("failed", sheet)} fields={{ stopId: sheet.stopId }} onDone={() => finishSheet({ tone: "warn", text: `Problem reported · ${sheet.name}` })} />}
       </Modal>
+      <Modal open={!!parkingFor} onClose={() => setParkingFor(null)} title={tr("Parking for this shop")}>
+        {parkingFor && (
+          <ParkingSheet
+            stopId={parkingFor}
+            note={stops.find((x) => x.id === parkingFor)?.shop?.parkingNote ?? ""}
+            onDone={(text) => {
+              setParkingFor(null);
+              setToast({ id: Date.now(), tone: "ok", text });
+              refresh();
+            }}
+          />
+        )}
+      </Modal>
       <Toast toast={toast} onDone={clearToast} />
+    </div>
+  );
+}
+
+/**
+ * The shop's hours today (and whether the van gets there in time), and where to park. Saved by
+ * the office or an earlier driver; this driver can add to it.
+ */
+function ShopInfo({ stop, onParking }: { stop: StopView; onParking?: () => void }) {
+  const tr = useT();
+  const shop = stop.shop;
+  if (!shop) return null;
+  const closeS = shop.closeMin === null ? null : shop.closeMin * 60;
+  const tone = shop.closed || (closeS !== null && stop.etaS >= closeS) ? "red" : closeS !== null && stop.etaS > closeS - 45 * 60 ? "amber" : "slate";
+  const shut = shop.businessStatus === "CLOSED_PERMANENTLY" || shop.businessStatus === "CLOSED_TEMPORARILY";
+  const hasParking = !!shop.parkingNote || !!shop.parking?.length || !!shop.parkingAt;
+  return (
+    <div className="space-y-2">
+      {(shop.closed || shut) && (
+        <p className="flex gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800 ring-1 ring-red-200">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+          {tr(shut ? "Google Maps says this shop is closed. Call them before going." : "Its hours say it's closed today. Call them before going.")}
+        </p>
+      )}
+      {!shop.closed && shop.openMin !== null && shop.closeMin !== null && (
+        <p
+          className={cx(
+            "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm",
+            tone === "red" ? "bg-red-50 font-medium text-red-800" : tone === "amber" ? "bg-amber-50 font-medium text-amber-900" : "bg-slate-50 text-slate-700",
+          )}
+        >
+          <Clock className="size-3.5 shrink-0" />
+          {tr("Open {from}–{to} today", { from: tr(formatMinutesClock(shop.openMin)), to: tr(formatMinutesClock(shop.closeMin)) })}
+          {tone === "red" ? <span>· {tr("you'd arrive after it closes")}</span> : tone === "amber" && <span>· {tr("closes soon after you arrive")}</span>}
+        </p>
+      )}
+      {(hasParking || onParking) && (
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+          <p className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <Car className="size-3.5" /> {tr("Parking")}
+            </span>
+            {onParking && (
+              <button type="button" onClick={onParking} className="text-xs font-medium text-blue-600">
+                {tr(hasParking ? "Update" : "Add a tip")}
+              </button>
+            )}
+          </p>
+          {shop.parkingNote && <p className="mt-1 whitespace-pre-line text-slate-800">{shop.parkingNote}</p>}
+          {!!shop.parking?.length && <p className="mt-1 text-xs text-slate-600">{shop.parking.map((k) => tr(PARKING_LABEL[k] ?? k)).join(" · ")}</p>}
+          {shop.parkingAt && <p className="mt-1 text-xs text-emerald-700">{tr("Navigate takes you to the saved parking spot.")}</p>}
+          {!hasParking && <p className="mt-1 text-xs text-slate-500">{tr("Nothing saved yet. Where did you park? The next driver will see it.")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The driver saves where they parked (the phone's location now) and a tip for the next driver. */
+function ParkingSheet({ stopId, note, onDone }: { stopId: string; note: string; onDone: (text: string) => void }) {
+  const tr = useT();
+  const fix = useBestFix(true);
+  const [tip, setTip] = useState(note);
+  const [useSpot, setUseSpot] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const ready = !useSpot || (fix && fix.accuracy <= 60);
+  return (
+    <div className="space-y-3">
+      <Field label={tr("Tip for the next driver")}>
+        <textarea value={tip} onChange={(e) => setTip(e.target.value)} rows={3} maxLength={300} placeholder={tr("e.g. Loading zone on Smith St behind the shop; ring the back door bell")} className={cx(inputCls, "h-auto py-2 text-base")} />
+      </Field>
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input type="checkbox" className="mt-0.5 size-5" checked={useSpot} onChange={(e) => setUseSpot(e.target.checked)} />
+        <span>
+          {tr("I'm at the van: save this spot, so Navigate brings the next driver here")}
+          <span className={cx("mt-0.5 flex items-center gap-1 text-xs", fix && fix.accuracy <= 60 ? "text-emerald-700" : "text-slate-500")}>
+            {fix ? <LocateFixed className="size-3.5" /> : <Spinner className="size-3" />}
+            {fix ? tr("Location ±{m} m", { m: Math.round(fix.accuracy) }) : tr("Getting your exact location…")}
+          </span>
+        </span>
+      </label>
+      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{tr(error)}</p>}
+      <button
+        type="button"
+        className={btn("primary", "lg", "w-full rounded-xl")}
+        disabled={pending || !ready}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const r = await saveParking(stopId, useSpot && fix ? fix : null, tip);
+            if (r.ok) onDone(r.message ?? "Saved");
+            else setError(r.error);
+          })
+        }
+      >
+        {pending ? <Spinner className="size-5" /> : <Car className="size-5" />} {tr("Save parking")}
+      </button>
     </div>
   );
 }

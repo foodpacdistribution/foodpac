@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { type DB, getDb } from "./db";
 import {
+  customers,
   depots,
   drivers,
   optimisationRuns,
@@ -16,6 +17,8 @@ import {
   users,
 } from "./db/schema";
 import { checkDayLocations, shownAddress } from "./geo/geocode";
+import { type HoursCheck, prepareShopHours } from "./geo/shop-google";
+import { stopWindow, windowRules } from "./shop-hours";
 import { type LatLng, routeGeometry, travelMatrix } from "./geo/routing";
 import { shiftDate } from "./dates";
 import { nowSecondsIn, todayIn } from "./time";
@@ -37,7 +40,7 @@ export class FieldError extends UserError {
   }
 }
 
-export async function getSettings(db: DB) {
+export async function getSettings(db: Pick<DB, "select">) {
   const [s] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
   return s;
 }
@@ -137,6 +140,25 @@ export type StopView = {
     demand: number;
     pinnedDriverId: string | null;
   };
+  /** The shop: its hours that day and where to park (null = not a known customer). */
+  shop: StopShop | null;
+};
+
+export type StopShop = {
+  customerId: string;
+  /** Minutes after midnight on the delivery day; null = not known. */
+  openMin: number | null;
+  closeMin: number | null;
+  /** Its hours say it's shut that day. */
+  closed: boolean;
+  /** Google's parking options (keys of PARKING_LABEL); null = Google doesn't say. */
+  parking: string[] | null;
+  parkingNote: string | null;
+  /** A parking spot saved for the shop: navigation goes there. */
+  parkingAt: { lat: number; lng: number } | null;
+  mapsUrl: string | null;
+  /** Google: CLOSED_TEMPORARILY / CLOSED_PERMANENTLY are worth a warning. */
+  businessStatus: string | null;
 };
 
 export type RouteView = {
@@ -202,9 +224,22 @@ export async function getPlanView(db: DB, date: string): Promise<PlanView> {
     .orderBy(asc(drivers.name));
   const stopRows = routeRows.length
     ? await db
-        .select({ stop: routeStops, order: orders })
+        .select({
+          stop: routeStops,
+          order: orders,
+          shop: {
+            id: customers.id,
+            parking: customers.parking,
+            parkingNote: customers.parkingNote,
+            parkingLat: customers.parkingLat,
+            parkingLng: customers.parkingLng,
+            mapsUrl: customers.mapsUrl,
+            businessStatus: customers.businessStatus,
+          },
+        })
         .from(routeStops)
         .innerJoin(orders, eq(orders.id, routeStops.orderId))
+        .leftJoin(customers, eq(customers.id, orders.customerId))
         .where(inArray(routeStops.routeId, routeRows.map((r) => r.route.id)))
         .orderBy(asc(routeStops.seq))
     : [];
@@ -257,7 +292,7 @@ export async function getPlanView(db: DB, date: string): Promise<PlanView> {
       geometry: route.geometry,
       stops: stopRows
         .filter((r) => r.stop.routeId === route.id)
-        .map(({ stop, order }) => ({
+        .map(({ stop, order, shop }) => ({
           id: stop.id,
           orderId: order.id,
           seq: stop.seq,
@@ -285,6 +320,19 @@ export async function getPlanView(db: DB, date: string): Promise<PlanView> {
             demand: order.demand,
             pinnedDriverId: order.pinnedDriverId,
           },
+          shop: shop
+            ? {
+                customerId: shop.id,
+                openMin: order.shopOpenMin,
+                closeMin: order.shopCloseMin,
+                closed: order.shopClosed,
+                parking: shop.parking,
+                parkingNote: shop.parkingNote,
+                parkingAt: shop.parkingLat !== null && shop.parkingLng !== null ? { lat: shop.parkingLat, lng: shop.parkingLng } : null,
+                mapsUrl: shop.mapsUrl,
+                businessStatus: shop.businessStatus,
+              }
+            : null,
         })),
     })),
     runs: runRows.map(({ run, userName }) => ({
@@ -462,13 +510,21 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
 
   // A stop pinned in the wrong town would drag the whole route (and its order) there.
   await checkDayLocations(db, input.date);
+  // Each shop's opening hours that day (Google Maps, refreshed when old), so early closers come first.
+  const hours = await prepareShopHours(db, input.date, todayIn(s.timezone));
+  const rules = windowRules(s);
   const dayOrders = await db
     .select()
     .from(orders)
     .where(and(eq(orders.deliveryDate, input.date), inArray(orders.status, ["pending", "planned", "dispatched"])))
     .orderBy(asc(orders.createdAt), asc(orders.orderNumber));
-  const routable = dayOrders.filter((o) => o.lat !== null && o.lng !== null);
-  if (!routable.length) throw new UserError("No geocoded orders left to plan for this date.");
+  const located = dayOrders.filter((o) => o.lat !== null && o.lng !== null);
+  // A shop whose hours say it's shut that day isn't sent out, unless a window was arranged on the
+  // order or it's already on a route. It stays on the map, so a dispatcher can still add it by hand.
+  const onRoute = new Set([...pendingByDriver.values()].flat());
+  const shut = (o: (typeof dayOrders)[number]) => o.shopClosed && o.windowStartMin === null && o.windowEndMin === null && !onRoute.has(o.id);
+  const routable = located.filter((o) => !shut(o));
+  if (!located.length) throw new UserError("No geocoded orders left to plan for this date.");
 
   // ----- nodes -----
   const nodeKeys: string[] = [];
@@ -532,12 +588,12 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
   const driverDepot = new Map(selected.map((d) => [d.id, depotFor(depotList, d.depotId)!.id]));
 
   const selectedIds = new Set(selected.map((d) => d.id));
+  for (const o of located) addNode(`order:${o.id}`, { lat: o.lat!, lng: o.lng! });
   const jobs: Job[] = routable.map((o) => ({
     id: o.id,
-    node: addNode(`order:${o.id}`, { lat: o.lat!, lng: o.lng! }),
+    node: nodeOf.get(`order:${o.id}`)!,
     service: (o.serviceMin ?? input.defaultServiceMin) * 60,
-    twStart: o.windowStartMin !== null ? o.windowStartMin * 60 : null,
-    twEnd: o.windowEndMin !== null ? o.windowEndMin * 60 : null,
+    ...stopWindow(o, rules),
     demand: o.demand,
     priority: o.priority,
     allowedVehicles: allowedFor(o, selectedIds, driverDepot),
@@ -579,6 +635,7 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
 
   const unassigned = [
     ...solution.unassigned.map((u) => ({ orderId: u.jobId, reason: u.reason })),
+    ...located.filter(shut).map((o) => ({ orderId: o.id, reason: "shop_closed" })),
     ...dayOrders.filter((o) => o.lat === null).map((o) => ({ orderId: o.id, reason: "not_geocoded" })),
   ];
 
@@ -597,7 +654,7 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
     settingsSnapshot: { ...input, iterations: solution.iterations },
   });
 
-  return { planId, matrixSource: matrix.source, unassigned: unassigned.length, solverMs: solution.elapsedMs, added };
+  return { planId, matrixSource: matrix.source, unassigned: unassigned.length, solverMs: solution.elapsedMs, added, hours: hours as HoursCheck };
 }
 
 // ---------------------------------------------------------------------------
@@ -609,6 +666,7 @@ export async function applyManualEdit(date: string, assignment: { driverId: stri
   const [plan] = await db.select().from(plans).where(eq(plans.deliveryDate, date)).limit(1);
   if (!plan?.context) throw new UserError("Optimise the plan first.");
   const ctx = plan.context;
+  const rules = windowRules(await getSettings(db));
 
   const nodeOf = new Map(ctx.nodeKeys.map((k, i) => [k, i]));
   const planDrivers = new Set(ctx.vehicles.map((v) => v.driverId));
@@ -632,8 +690,7 @@ export async function applyManualEdit(date: string, assignment: { driverId: stri
       id: o.id,
       node: nodeOf.get(`order:${o.id}`)!,
       service: (o.serviceMin ?? ctx.defaultServiceMin) * 60,
-      twStart: o.windowStartMin !== null ? o.windowStartMin * 60 : null,
-      twEnd: o.windowEndMin !== null ? o.windowEndMin * 60 : null,
+      ...stopWindow(o, rules),
       demand: o.demand,
       priority: o.priority,
     }));
@@ -665,7 +722,10 @@ export async function applyManualEdit(date: string, assignment: { driverId: stri
   });
   const assigned = new Set(allIds);
   const unassigned = [
-    ...dayOrders.filter((o) => o.lat !== null && !assigned.has(o.id)).map((o) => ({ orderId: o.id, reason: "manual" })),
+    // A shop still shut that day keeps saying why, instead of looking like the dispatcher took it off.
+    ...dayOrders
+      .filter((o) => o.lat !== null && !assigned.has(o.id))
+      .map((o) => ({ orderId: o.id, reason: o.shopClosed && o.windowStartMin === null && o.windowEndMin === null ? "shop_closed" : "manual" })),
     ...dayOrders.filter((o) => o.lat === null).map((o) => ({ orderId: o.id, reason: "not_geocoded" })),
   ];
 

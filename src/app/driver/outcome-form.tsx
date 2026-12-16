@@ -1,16 +1,23 @@
 "use client";
 
-import { History, LocateFixed } from "lucide-react";
+import { History, LocateFixed, MapPinOff, Store } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
 import { FormError, SubmitButton } from "@/components/client-ui";
 import { cx, Field, inputCls, Spinner } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 import { FAILURE_REASONS } from "@/lib/orders";
+import { distanceM } from "@/lib/shop-hours";
 import { PhotoCapture, SignaturePad } from "./proof-inputs";
 import { useBestFix } from "./use-location-sharing";
 import { useT } from "@/components/i18n";
 
 type Action<T> = (prev: unknown, form: FormData) => Promise<ActionResult<T>>;
+
+/** The shop and its goods, repeated on the confirm sheet. `at`: the shop and its parking spot. */
+export type Handover = { shop: string; address: string; at: { lat: number; lng: number }[]; items: { qty: string; name: string }[] };
+
+/** Further than this (past the GPS error) from the shop and its parking: likely the wrong shop. */
+const FAR_FROM_SHOP_M = 250;
 
 /**
  * "Delivered" / "Couldn't deliver" sheet shared by the driver app and Quick route: photo,
@@ -27,6 +34,7 @@ export function OutcomeForm<T>({
   reference = "",
   save,
   late = false,
+  handover,
 }: {
   kind: "delivered" | "failed";
   /** Sends the result now (Quick route). Not used with `save`. */
@@ -49,6 +57,11 @@ export function OutcomeForm<T>({
    * album, and the phone's location isn't recorded, as it says nothing about the delivery.
    */
   late?: boolean;
+  /**
+   * Who the goods are for, shown again before confirming so the right goods go to the right shop.
+   * With the phone's location clearly elsewhere, the driver has to say they're at the right shop.
+   */
+  handover?: Handover;
 }) {
   const tr = useT();
   const [state, submit] = useActionState<ActionResult<T> | undefined, FormData>(
@@ -69,6 +82,13 @@ export function OutcomeForm<T>({
   const [recipient, setRecipient] = useState("");
   const [reason, setReason] = useState("");
   const fix = useBestFix(!late);
+  const [rightShop, setRightShop] = useState(false);
+  // How far the phone is from the shop (or its parking spot), once the location is good enough to say.
+  const away =
+    handover && fix && fix.accuracy <= 150 && handover.at.length
+      ? Math.min(...handover.at.map((p) => distanceM(p, fix))) - fix.accuracy
+      : null;
+  const farAway = kind === "delivered" && !late && away !== null && away > FAR_FROM_SHOP_M;
   useEffect(() => {
     if (state?.ok) onDone(state.data);
   }, [state, onDone]);
@@ -76,7 +96,9 @@ export function OutcomeForm<T>({
   // What still stops the driver confirming, said next to the button instead of a silent grey one.
   const missing =
     kind === "delivered"
-      ? requirePhoto && !photo
+      ? farAway && !rightShop
+        ? "Tick that you're at the right shop."
+        : requirePhoto && !photo
         ? "Take a delivery photo."
         : requireSignature && !signature
           ? "Get the customer's signature."
@@ -107,6 +129,41 @@ export function OutcomeForm<T>({
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {kind === "delivered" && handover && (
+        <div className="rounded-xl bg-slate-900 px-3.5 py-3 text-white">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">{tr("Handing over to")}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-lg font-semibold leading-snug">
+            <Store className="size-4 shrink-0 text-slate-400" />
+            {handover.shop}
+          </p>
+          <p className="text-xs text-slate-300">{handover.address}</p>
+          {handover.items.length > 0 && (
+            <ul className="mt-2 space-y-0.5 border-t border-white/15 pt-2 text-sm">
+              {handover.items.slice(0, 8).map((i, k) => (
+                <li key={k} className="flex gap-2">
+                  <span className="w-16 shrink-0 text-right font-semibold tabular-nums">{i.qty}</span>
+                  <span className="min-w-0 text-slate-100">{i.name}</span>
+                </li>
+              ))}
+              {handover.items.length > 8 && <li className="pl-[4.5rem] text-xs text-slate-400">{tr("and {n} more", { n: handover.items.length - 8 })}</li>}
+            </ul>
+          )}
+        </div>
+      )}
+      {farAway && (
+        <div className="space-y-2 rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-900 ring-1 ring-red-200">
+          <p className="flex items-start gap-2 font-medium">
+            <MapPinOff className="mt-0.5 size-4 shrink-0" />
+            {tr("Your phone is {d} from {shop}. Check you're at the right shop before handing over.", {
+              d: away! >= 1000 ? `${(away! / 1000).toFixed(1)} km` : `${Math.round(away! / 10) * 10} m`,
+              shop: handover!.shop,
+            })}
+          </p>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-5 accent-red-600" checked={rightShop} onChange={(e) => setRightShop(e.target.checked)} /> {tr("I'm at the right shop")}
+          </label>
+        </div>
+      )}
       {kind === "delivered" ? (
         <>
           <PhotoCapture value={photo} onChange={setPhoto} required={requirePhoto} />

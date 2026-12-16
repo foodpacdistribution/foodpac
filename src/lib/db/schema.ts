@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { HoursPeriod, HoursSource, HoursWeek } from "../shop-hours";
 import {
   type AnyPgColumn,
   boolean,
@@ -48,6 +49,10 @@ export const settings = pgTable("settings", {
   returnToDepot: boolean("return_to_depot").notNull().default(true),
   /** Time to reload at the depot between trips. */
   reloadMin: integer("reload_min").notNull().default(15),
+  /** Shop hours in routes: arrive at least this many minutes before the shop closes. */
+  closeBufferMin: integer("close_buffer_min").notNull().default(30),
+  /** …and no more than this many minutes before it opens (0 = only once it's open). */
+  beforeOpenMin: integer("before_open_min").notNull().default(0),
   requirePhoto: boolean("require_photo").notNull().default(false),
   requireSignature: boolean("require_signature").notNull().default(false),
   /** Email customers when their delivery is on its way, when they're next, and when it's delivered. */
@@ -210,6 +215,32 @@ export const customers = pgTable("customers", {
   geocodeStatus: text("geocode_status").$type<Exclude<GeocodeStatus, "pending">>(),
   geocodeLabel: text("geocode_label"),
   geocodedAddress: text("geocoded_address"),
+  /**
+   * When the shop can take a delivery (lib/shop-hours). `hoursSource`: google = its Google Maps
+   * listing, refreshed when routes are planned; manual = typed by staff, never overwritten;
+   * off = deliver any time. `hours` null = not known yet.
+   */
+  hoursSource: text("hours_source").$type<HoursSource>().notNull().default("google"),
+  hours: jsonb("hours").$type<HoursPeriod[]>(),
+  /** Google's hours for the week it was looked up (public holidays included). */
+  hoursWeek: jsonb("hours_week").$type<HoursWeek>(),
+  /** Google says it's open around the clock. */
+  alwaysOpen: boolean("always_open").notNull().default(false),
+  /** When Google was last asked about the shop (found or not), so it isn't asked again every plan. */
+  hoursCheckedAt: timestamp("hours_checked_at", { withTimezone: true }),
+  /** The Google Maps listing that is this shop; null = not found (staff can pick it). */
+  placeId: text("place_id"),
+  placeName: text("place_name"),
+  mapsUrl: text("maps_url"),
+  /** Google's OPERATIONAL / CLOSED_TEMPORARILY / CLOSED_PERMANENTLY. */
+  businessStatus: text("business_status"),
+  /** Parking Google lists for the shop (keys of PARKING_LABEL); null = Google doesn't say. */
+  parking: jsonb("parking").$type<string[]>(),
+  /** Where to park and how to get the goods in, from staff or the driver: shown at the stop. */
+  parkingNote: text("parking_note"),
+  /** A parking spot a driver saved for this shop: navigation goes here instead of the front door. */
+  parkingLat: doublePrecision("parking_lat"),
+  parkingLng: doublePrecision("parking_lng"),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("customers_code_key").on(sql`lower(${t.code})`)]);
 
@@ -271,6 +302,14 @@ export const orders = pgTable(
     notes: text("notes"),
     /** What's being delivered, from the imported invoice or delivery order: shown to the driver at the stop. */
     goods: jsonb("goods").$type<GoodsLine[]>(),
+    /**
+     * The shop's hours on the delivery date (minutes), copied from its customer when the day is
+     * planned. Kept apart from the window above, which customers see: the planner combines the
+     * two (lib/shop-hours stopWindow). `shopClosed` = its hours say it's shut that day.
+     */
+    shopOpenMin: integer("shop_open_min"),
+    shopCloseMin: integer("shop_close_min"),
+    shopClosed: boolean("shop_closed").notNull().default(false),
     pinnedDriverId: uuid("pinned_driver_id").references(() => drivers.id, { onDelete: "set null" }),
     /** Ship-from depot: only drivers based there can take it. null = any depot. */
     depotId: uuid("depot_id").references(() => depots.id, { onDelete: "set null" }),
