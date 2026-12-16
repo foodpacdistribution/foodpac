@@ -57,6 +57,8 @@ import { CreditAdjust } from "./credit-adjust";
 import { EditCustomer, ProfileTabs } from "./profile-client";
 import { VisitButton, VisitList } from "./visits-client";
 import { StoreDetails } from "./store-details";
+import { DeliveryHours } from "./delivery-hours";
+import { googleConfigured } from "@/lib/geo/shop-google";
 import { NOT_NOW_REASONS } from "@/lib/visits";
 import { STORE_TYPES } from "@/lib/store-types";
 import { type Offer, WorthOffering } from "./worth-offering";
@@ -285,6 +287,24 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             customerId={c.id}
             canEdit={serve}
             value={{ storeType: c.storeType, contactName: c.contactName, bestTime: c.bestTime, currentSupplier: c.currentSupplier }}
+          />
+          <DeliveryHours
+            customerId={c.id}
+            canEdit={serve}
+            googleReady={googleConfigured()}
+            located={c.lat !== null && c.lng !== null}
+            value={{
+              hoursSource: c.hoursSource,
+              hours: c.hours,
+              alwaysOpen: c.alwaysOpen,
+              hoursCheckedAt: c.hoursCheckedAt?.toISOString() ?? null,
+              placeName: c.placeName,
+              mapsUrl: c.mapsUrl,
+              businessStatus: c.businessStatus,
+              parking: c.parking,
+              parkingNote: c.parkingNote,
+              parkingAt: c.parkingLat !== null && c.parkingLng !== null ? { lat: c.parkingLat, lng: c.parkingLng } : null,
+            }}
           />
           <Card>
             <CardHeader title={<T>{"Contact"}</T>} />

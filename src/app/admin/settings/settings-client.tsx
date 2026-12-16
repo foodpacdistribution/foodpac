@@ -120,6 +120,15 @@ export function SettingsClient({
                 <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
                   <input type="checkbox" name="returnToDepot" defaultChecked={s.returnToDepot} /> {" "}{tr("Drivers return to depot at end of route")}</label>
               </div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tr("Shop opening hours")}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={tr("Arrive before closing (min)")} hint={tr("Routes reach each shop at least this long before it closes")}>
+                  <input name="closeBufferMin" type="number" min={0} max={180} defaultValue={s.closeBufferMin} className={inputCls} />
+                </Field>
+                <Field label={tr("Arrive before opening (min)")} hint={tr("0 = only once it's open; more if staff are in early")}>
+                  <input name="beforeOpenMin" type="number" min={0} max={240} defaultValue={s.beforeOpenMin} className={inputCls} />
+                </Field>
+              </div>
               <div className="h-px bg-line" />
               <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <Camera className="size-3.5" /> {" "}{tr("Proof of delivery")}</p>

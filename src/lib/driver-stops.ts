@@ -5,13 +5,14 @@ import { after } from "next/server";
 import { assertUser, STAFF } from "./auth/dal";
 import { type DB, getDb } from "./db";
 import { emailDelivered, emailHeadsUp, emailNextStop, emailRouteStarted } from "./delivery-emails";
-import { deliveryEvents, deliveryProofs, drivers, orders, plans, routes, routeStops } from "./db/schema";
+import { customers, deliveryEvents, deliveryProofs, drivers, orders, plans, routes, routeStops } from "./db/schema";
 import { shiftDate } from "./dates";
 import { checkProof, LATE_PROOF, type Outcome, type ProofRules } from "./outcome";
 import { getSettings, refreshPlanSummary, UserError, writeStopTimes } from "./planning";
 import { saveProof, sha256 } from "./proofs";
 import { buildShipment } from "./shipments";
 import { nowSecondsIn, todayIn } from "./time";
+import { distanceM, stopWindow, windowRules } from "./shop-hours";
 import { retimeStops } from "./vrp/retime";
 
 export function revalidateDriverPages() {
@@ -112,23 +113,29 @@ type RouteRow = typeof routes.$inferSelect;
  */
 async function retimeRemaining(tx: Tx, route: RouteRow, fromS: number) {
   const stops = await tx
-    .select({ stop: routeStops, twStart: orders.windowStartMin, twEnd: orders.windowEndMin })
+    .select({
+      stop: routeStops,
+      windowStartMin: orders.windowStartMin,
+      windowEndMin: orders.windowEndMin,
+      shopOpenMin: orders.shopOpenMin,
+      shopCloseMin: orders.shopCloseMin,
+    })
     .from(routeStops)
     .innerJoin(orders, eq(orders.id, routeStops.orderId))
     .where(eq(routeStops.routeId, route.id))
     .orderBy(asc(routeStops.seq));
   const pending = stops.filter((r) => r.stop.status === "pending");
+  const rules = windowRules(await getSettings(tx));
   const timed = retimeStops(
     fromS,
-    pending.map(({ stop, twStart, twEnd }) => ({
+    pending.map(({ stop, ...w }) => ({
       id: stop.id,
       seq: stop.seq,
       etaS: stop.etaS,
       etdS: stop.etdS,
       waitS: stop.waitS,
       legDriveS: stop.legDriveS,
-      twStart: twStart === null ? null : twStart * 60,
-      twEnd: twEnd === null ? null : twEnd * 60,
+      ...stopWindow(w, rules),
     })),
     route.reloads,
     route.endS,
@@ -372,4 +379,30 @@ export async function addStopPhotos(stopId: string, photos: { mime: string; data
   });
   revalidateDriverPages();
   return fresh.length;
+}
+
+/** A parking spot further than this from the shop is more likely a slip than where to park. */
+const MAX_PARKING_FROM_SHOP_M = 600;
+
+/**
+ * The driver saves where they parked for this stop's shop (and a tip for the next driver): from
+ * then on, navigating to the shop goes to the parking spot, and the tip shows at the stop.
+ */
+export async function saveParkingSpot(stopId: string, spot: { lat: number; lng: number; accuracy: number } | null, note: string) {
+  const { db, stop } = await ownStop(stopId);
+  const [o] = await db.select({ customerId: orders.customerId, lat: orders.lat, lng: orders.lng }).from(orders).where(eq(orders.id, stop.orderId)).limit(1);
+  if (!o?.customerId) throw new UserError("This delivery isn't linked to a customer, so there's nowhere to keep the parking spot.");
+  const tip = String(note ?? "").trim().slice(0, 300);
+  if (spot) {
+    if (![spot.lat, spot.lng, spot.accuracy].every(Number.isFinite)) throw new UserError("Your location couldn't be read. Try again.");
+    if (spot.accuracy > 60) throw new UserError("Your location isn't exact enough yet. Wait a moment outside and try again.");
+    if (o.lat !== null && o.lng !== null && distanceM({ lat: o.lat, lng: o.lng }, spot) > MAX_PARKING_FROM_SHOP_M) {
+      throw new UserError("You're too far from this shop to save its parking spot. Save it when you've parked for it.");
+    }
+  }
+  await db
+    .update(customers)
+    .set({ ...(spot && { parkingLat: spot.lat, parkingLng: spot.lng }), ...(tip && { parkingNote: tip }) })
+    .where(eq(customers.id, o.customerId));
+  revalidateDriverPages();
 }

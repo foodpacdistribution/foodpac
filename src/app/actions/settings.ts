@@ -44,6 +44,8 @@ export async function saveSettings(_prev: unknown, form: FormData) {
         trafficFactor: num("trafficFactor", 1, 2),
         returnToDepot: form.get("returnToDepot") === "on",
         reloadMin: Math.round(num("reloadMin", 0, 120)),
+        closeBufferMin: Math.round(num("closeBufferMin", 0, 180)),
+        beforeOpenMin: Math.round(num("beforeOpenMin", 0, 240)),
         requirePhoto: form.get("requirePhoto") === "on",
         requireSignature: form.get("requireSignature") === "on",
         notifyCustomers: form.get("notifyCustomers") === "on",

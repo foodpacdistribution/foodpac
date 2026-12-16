@@ -138,3 +138,12 @@ describe("minimum order in Chinese", () => {
     expect(translate(zh, "Add {more} more to check out", { more: "$20.00" })).toBe("再买 $20.00 即可结账");
   });
 });
+
+describe("shop hours and the right shop, in Chinese", () => {
+  it("translates the driver's and planner's lines", () => {
+    expect(translate(zh, "Open {from}–{to} today", { from: "7:00", to: "15:00" })).toBe("今天营业 7:00–15:00");
+    expect(translate(zh, "Your phone is {d} from {shop}. Check you're at the right shop before handing over.", { d: "1.2 km", shop: "Gong Cha" })).toBe("你的手机距离 Gong Cha 有 1.2 km。交货前请确认是这家店。");
+    expect(translate(zh, "Google Maps didn't answer: quota exceeded")).toBe("Google 地图没有响应：quota exceeded");
+    expect(translate(zh, "Free street parking")).toBe("路边免费停车");
+  });
+});
