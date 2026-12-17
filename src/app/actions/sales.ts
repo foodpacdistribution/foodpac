@@ -28,7 +28,7 @@ import { geocodeOrderIds } from "@/lib/sync";
 import { markDeliveredByOffice } from "@/lib/office-delivery";
 import { invoiceNo } from "@/lib/doc-numbers";
 import { declineBackOrder, deliverBackOrder, splitBackOrder, splitWaiting } from "@/lib/back-orders";
-import { editSummary, logOrder } from "@/lib/order-log";
+import { editSummary, logOrder, orderSnapshot } from "@/lib/order-log";
 
 function revalidate(id?: string) {
   revalidatePath("/admin/sales");
@@ -607,12 +607,4 @@ export async function updateOrderForCustomer(id: string, p: StaffOrderPayload) {
     revalidatePath("/", "layout");
     return { message: "Order updated" };
   });
-}
-
-/** An order's day, total and lines, to say in its history what an edit changed. */
-async function orderSnapshot(db: DB, id: string) {
-  const [so] = await db.select({ deliveryDate: salesOrders.deliveryDate, totalCents: salesOrders.totalCents, address: salesOrders.address }).from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
-  if (!so) return null;
-  const lines = await db.select({ sku: salesOrderItems.sku, name: salesOrderItems.name, qty: salesOrderItems.qty, unitPriceCents: salesOrderItems.unitPriceCents }).from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, id));
-  return { ...so, lines };
 }

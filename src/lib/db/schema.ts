@@ -979,6 +979,8 @@ export const salesOrders = pgTable(
     invoiceDate: date("invoice_date", { mode: "string" }),
     /** Last time staff changed the order after its tax invoice was issued (Xero needs changing by hand if it went there before). */
     invoiceChangedAt: timestamp("invoice_changed_at", { withTimezone: true }),
+    /** Last time the customer changed the order themselves (on the day they placed it): flagged in the back office. */
+    customerChangedAt: timestamp("customer_changed_at", { withTimezone: true }),
     /** Last time the final invoice was emailed to the customer, and to which address. */
     invoiceSentAt: timestamp("invoice_sent_at", { withTimezone: true }),
     invoiceSentTo: text("invoice_sent_to"),
@@ -1431,6 +1433,7 @@ export const salesPayments = pgTable(
 export type SalesOrderEventKind =
   | "confirmed"
   | "edited"
+  | "customer_edited"
   | "day_moved"
   | "invoice_date"
   | "invoice_emailed"

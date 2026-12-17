@@ -1,6 +1,7 @@
 import "server-only";
+import { eq } from "drizzle-orm";
 import type { DB } from "./db";
-import { type SalesOrderEventKind, salesOrderEvents } from "./db/schema";
+import { type SalesOrderEventKind, salesOrderEvents, salesOrderItems, salesOrders } from "./db/schema";
 import { reportError } from "./report-error";
 
 /**
@@ -41,4 +42,12 @@ export function editSummary(before: Snapshot, after: Snapshot | null): string | 
   if (before.address !== after.address) parts.push(`address ${after.address}`);
   if (before.totalCents !== after.totalCents) parts.push(`total ${money(before.totalCents)} → ${money(after.totalCents)}`);
   return parts.length ? parts.join(" · ") : null;
+}
+
+/** An order's day, total and lines, to say in its history what an edit changed (with editSummary). */
+export async function orderSnapshot(db: DB, id: string): Promise<Snapshot | null> {
+  const [so] = await db.select({ deliveryDate: salesOrders.deliveryDate, totalCents: salesOrders.totalCents, address: salesOrders.address }).from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
+  if (!so) return null;
+  const lines = await db.select({ sku: salesOrderItems.sku, name: salesOrderItems.name, qty: salesOrderItems.qty, unitPriceCents: salesOrderItems.unitPriceCents }).from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, id));
+  return { ...so, lines };
 }

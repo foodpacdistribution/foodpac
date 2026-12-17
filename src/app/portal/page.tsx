@@ -37,7 +37,7 @@ export default async function PortalOverview() {
   const s = await getSettings(db);
   const site = siteInfo(s);
   const today = todayIn(s.timezone);
-  const [orders, again, storeCredit, list] = await Promise.all([listSalesOrders(db, c.id, 60), recentlyBought(db, c, 4), creditBalance(db, c.id), listSize(db, c.id)]);
+  const [orders, again, storeCredit, list] = await Promise.all([listSalesOrders(db, c.id, 60, { tz: s.timezone }), recentlyBought(db, c, 4), creditBalance(db, c.id), listSize(db, c.id)]);
 
   const month = today.slice(0, 7);
   const monthOf = (d: Date) => todayIn(s.timezone, d).slice(0, 7);

@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "@/components/link";
 import { prettyDate } from "@/lib/dates";
 import { aud } from "@/lib/money";
-import { OrderPill, PaymentPill } from "../badges";
+import { OrderPill, PaymentPill, Pill } from "../badges";
 import { StageBadge } from "../stage";
 import type { listSalesOrders } from "./data";
 import { T, Tx } from "@/components/i18n";
@@ -23,6 +23,7 @@ export function SalesOrderList({ rows }: { rows: Awaited<ReturnType<typeof listS
               <OrderPill s={o.status} />
               {o.status !== "cancelled" && <PaymentPill s={o.paymentStatus} />}
               {o.delivery && <StageBadge stage={o.delivery.stage} />}
+              {o.changeable && <Pill tone="amber">{"Can change until midnight"}</Pill>}
             </div>
           </div>
           <p className="font-display font-semibold tabular-nums">{aud(o.totalCents)}</p>

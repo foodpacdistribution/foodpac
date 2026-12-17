@@ -29,7 +29,7 @@ export function useHoldLiveRefresh(active: boolean) {
   }, [active]);
 }
 
-type Live = { v: string; sales: number; stops: number; enquiries: number };
+type Live = { v: string; sales: number; stops: number; enquiries: number; changed?: string };
 
 export function LiveRefresh({ scope, notify }: { scope: LiveScope; notify?: "staff" | "driver" }) {
   const router = useRouter();
@@ -71,6 +71,7 @@ export function LiveRefresh({ scope, notify }: { scope: LiveScope; notify?: "sta
         if (prev && prev.v !== now.v) {
           if (notify === "staff" && now.sales > prev.sales) setToast({ id: Date.now(), tone: "ok", text: now.sales - prev.sales > 1 ? `${now.sales - prev.sales} new online orders` : "New online order" });
           else if (notify === "staff" && now.enquiries > prev.enquiries) setToast({ id: Date.now(), tone: "ok", text: "New website enquiry" });
+          else if (notify === "staff" && now.changed && prev.changed && now.changed !== prev.changed) setToast({ id: Date.now(), tone: "ok", text: "A customer changed their order" });
           if (notify === "driver" && now.stops > prev.stops) {
             setToast({ id: Date.now(), tone: "ok", text: `${now.stops - prev.stops} new stop(s) added · route re-ordered for the fastest drive` });
             navigator.vibrate?.([120, 60, 120]);

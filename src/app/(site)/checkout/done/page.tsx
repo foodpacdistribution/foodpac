@@ -13,6 +13,8 @@ import { confirmCardReturn } from "@/lib/payments";
 import { T, Tx } from "@/components/i18n";
 import { reportError } from "@/lib/report-error";
 import { stripeEmbedded } from "@/lib/stripe";
+import { getSettings } from "@/lib/planning";
+import { customerChangeBlocker } from "@/lib/order-changes";
 
 export const generateMetadata = translatedTitle("Order placed");
 
@@ -51,6 +53,8 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
   const waitingTransfer = so.paymentMethod === "bank_transfer" && so.status === "pending";
   // Came back without paying (from a bank, Alipay, Afterpay…): said so, with the way to try again.
   const unfinished = waitingCard && (!!sp.cancelled || standing === "open" || standing === "expired");
+  // Just placed and not paid yet: they can still add what they forgot, until midnight.
+  const canChange = !customerChangeBlocker(so, false, (await getSettings(db)).timezone);
   const Icon = paidOrConfirmed ? CheckCircle2 : (waitingCard && !unfinished) || waitingTransfer ? Clock : XCircle;
 
   return (
@@ -84,6 +88,11 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
               ? <T>{"We're confirming your payment with the bank. This page updates when you refresh."}</T>
               : <T>{"This order was cancelled and the stock released."}</T>}
       </p>
+      {canChange && (
+        <p className="mx-auto mt-5 max-w-sm rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-200/70">
+          <T>{"Forgot something? You can add, remove or change products on this order until midnight tonight, from View order."}</T>
+        </p>
+      )}
       <div className="mt-8 flex justify-center gap-2">
         {unfinished && stripeEmbedded() && (
           <Link href={`/checkout/pay?order=${so.id}`} className="inline-flex h-11 items-center rounded-md bg-tomato px-5 text-sm font-semibold text-white">
