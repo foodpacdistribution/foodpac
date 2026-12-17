@@ -12,10 +12,12 @@ import { hashPassword, passwordStamp } from "@/lib/auth/password";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth/session";
 import { countAttempt } from "@/lib/auth/throttle";
 import { type DB, getDb } from "@/lib/db";
-import { accountOpened, accountRequested, orderConfirmed } from "@/lib/notify";
+import { accountOpened, accountRequested, orderChangedByCustomer, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
-import { allowedMethods, canSeePrices, getCart, placeOrder, quote, toPay } from "@/lib/shop";
+import { allowedMethods, canSeePrices, getCart, listCatalog, placeOrder, quote, toPay, usualItems } from "@/lib/shop";
+import { changeMyOrder, type MyLine } from "@/lib/customer-order-edit";
+import { productImageUrl } from "@/lib/product-image";
 import { bindInlineSession, inlineSession, openCardSession, openInlineSession } from "@/lib/payments";
 import { cancelAndRefund } from "@/lib/refunds";
 import { askForReturn, type ReturnRequest } from "@/lib/return-requests";
@@ -413,6 +415,60 @@ export async function cancelMyOrder(salesOrderId: string, to: "original" | "cred
           : r.sent
             ? "Cancelled. Your refund is on its way to how you paid."
             : "Cancelled. Your refund needs a hand from us: we've been told, and will send it.",
+    };
+  });
+}
+
+/**
+ * The customer changes their own order on the day they placed it: add, take off, change how many.
+ * `seen` is the version their page showed, so a change the office made meanwhile isn't overwritten.
+ */
+export async function changeOrder(salesOrderId: string, lines: MyLine[], seen: string) {
+  return attempt(async () => {
+    const { user, customer } = await assertCustomer();
+    const db = await getDb();
+    const r = await changeMyOrder(db, customer, user.id, String(salesOrderId), { lines, seen: String(seen ?? "") }, await getSettings(db));
+    if (!r.changed) return { message: "Nothing to change" };
+    after(() => orderChangedByCustomer(salesOrderId, r.detail));
+    revalidatePath("/portal", "layout");
+    revalidatePath("/admin/sales");
+    revalidatePath(`/admin/sales/${salesOrderId}`);
+    revalidatePath("/admin/products");
+    revalidatePath("/", "layout");
+    return { message: `Order ${r.number} updated` };
+  });
+}
+
+/** A product the customer can add to an order they're changing, at their own price. */
+export type AddableProduct = {
+  id: string;
+  sku: string;
+  name: string;
+  packSize: string;
+  unit: string;
+  minQty: number;
+  stock: number;
+  gst: boolean;
+  priceCents: number;
+  cartonPriceCents: number | null;
+  per: number | null;
+  image: string | null;
+};
+
+/** Products to add while changing an order: matches for `q`, or (with no words) what they usually buy. */
+export async function productsToAdd(q: string) {
+  return attempt<AddableProduct[]>(async () => {
+    const { customer } = await assertCustomer();
+    if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval.");
+    const db = await getDb();
+    const words = String(q ?? "").trim().slice(0, 60);
+    const found = words.length >= 2 ? await listCatalog(db, customer, { q: words, limit: 12, inStockFirst: true }) : words ? [] : await usualItems(db, customer, 12);
+    return {
+      data: found.flatMap((p) =>
+        p.priceCents === null
+          ? []
+          : [{ id: p.id, sku: p.sku, name: p.name, packSize: p.packSize, unit: p.unit, minQty: p.minQty, stock: p.stock, gst: p.gst, priceCents: p.priceCents, cartonPriceCents: p.cartonPriceCents, per: cartonSize(p.packSize, p.unit), image: p.hasImage ? productImageUrl(p) : null }],
+      ),
     };
   });
 }

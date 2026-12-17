@@ -19,6 +19,7 @@ export type HistoryEntry = {
 const LOGGED: Record<SalesOrderEventKind, { kind: HistoryEntry["kind"]; title: string }> = {
   confirmed: { kind: "change", title: "Confirmed" },
   edited: { kind: "change", title: "Order changed" },
+  customer_edited: { kind: "change", title: "Changed by the customer" },
   day_moved: { kind: "delivery", title: "Delivery day moved" },
   invoice_date: { kind: "invoice", title: "Invoice date set" },
   invoice_emailed: { kind: "email", title: "Invoice emailed" },

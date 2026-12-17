@@ -2,7 +2,12 @@ import { desc, eq } from "drizzle-orm";
 import { RotateCcw, ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { requireShopper } from "@/lib/auth/dal";
+import { getCurrentCustomer, requireShopper } from "@/lib/auth/dal";
+import { goodsMoving, orderVersion } from "@/lib/customer-order-edit";
+import { changeDeadline, customerChangeBlocker } from "@/lib/order-changes";
+import { defaultDeliveryFee } from "@/lib/order-totals";
+import { catalogFor } from "@/lib/shop";
+import { productImageUrl } from "@/lib/product-image";
 import { prettyDate } from "@/lib/dates";
 import { offerOtherShop } from "@/lib/other-shop";
 import { getDb } from "@/lib/db";
@@ -18,8 +23,9 @@ import { returnOptions } from "@/lib/return-requests";
 import { toCents } from "@/lib/purchasing/labels";
 import { OrderActions } from "./order-actions";
 import { ReturnForm } from "./return-form";
+import { type EditLine, OrderEditor } from "./order-editor";
 import { Pack, T, Tx } from "@/components/i18n";
-import { asSold } from "@/lib/stock-units";
+import { asEntered, asSold, cartonSize } from "@/lib/stock-units";
 import { dateFormat, getT, translatedTitle } from "@/lib/i18n/server";
 
 export const generateMetadata = translatedTitle("Order");
@@ -54,6 +60,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
   const d = so.deliveryOrderId ? delivery.get(so.deliveryOrderId) : null;
   const canCancel = so.status !== "cancelled" && so.fulfilment === "new" && (!d || d.stage === "received" || d.stage === "scheduled");
   const placed = (await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" })).format(so.createdAt);
+  const change = await changeable(db, so, items, s);
 
   return (
     <>
@@ -94,52 +101,64 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
       )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        {(() => {
+          const lines = (
         <section className="overflow-hidden rounded-2xl bg-white/70 ring-1 ring-leaf-950/8">
-          <table className="w-full text-sm">
-            <thead className="bg-leaf-50/60 text-left text-xs text-leaf-900/60">
-              <tr>
-                <th className="px-4 py-2.5 font-medium"><T>{"Product"}</T></th>
-                <th className="px-2 py-2.5 text-right font-medium"><T>{"Qty"}</T></th>
-                <th className="px-2 py-2.5 text-right font-medium"><T>{"Price"}</T></th>
-                <th className="px-4 py-2.5 text-right font-medium"><T>{"Total"}</T></th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((it) => {
-                const sold = asSold(it);
-                return (
-                  <tr key={it.id} className="border-t border-leaf-950/5">
-                    <td className="px-4 py-3">
-                      <p className="font-medium">{it.name}</p>
-                      <p className="text-xs text-leaf-900/50">
-                        {it.sku}{it.sku && it.packSize && " · "}{it.packSize && <Pack>{it.packSize}</Pack>}
-                      </p>
-                    </td>
-                    <td className="px-2 py-3 text-right tabular-nums">
-                      {sold.qty} <span className="text-xs text-leaf-900/50"><Tx>{sold.unit}</Tx></span>
-                      {sold.units !== null && (
-                        <span className="block text-xs text-leaf-900/50">
-                          {sold.units} <Tx>{it.unit}</Tx>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2 py-3 text-right tabular-nums">{aud(sold.priceCents)}</td>
-                    <td className="px-4 py-3 text-right font-medium tabular-nums">{aud(it.lineCents)}</td>
+              <table className="w-full text-sm">
+                <thead className="bg-leaf-50/60 text-left text-xs text-leaf-900/60">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium"><T>{"Product"}</T></th>
+                    <th className="px-2 py-2.5 text-right font-medium"><T>{"Qty"}</T></th>
+                    <th className="px-2 py-2.5 text-right font-medium"><T>{"Price"}</T></th>
+                    <th className="px-4 py-2.5 text-right font-medium"><T>{"Total"}</T></th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <dl className="space-y-1 border-t border-leaf-950/10 px-4 py-3 text-sm">
-            <Row label={<T>{"Subtotal"}</T>} value={aud(so.subtotalCents)} />
-            <Row label={<T>{"Delivery"}</T>} value={so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"} />
-            <Row label={<T>{"GST"}</T>} value={aud(so.gstCents)} />
-            <Row label={<T>{"Total"}</T>} value={aud(so.totalCents)} strong />
-            {so.creditAppliedCents > 0 && <Row label={<T>{"Paid with store credit"}</T>} value={`−${aud(so.creditAppliedCents)}`} />}
-            {so.paidCents > 0 && <Row label={<T>{"Payments received"}</T>} value={`−${aud(so.paidCents)}`} />}
-            {isPartPaid(so) && <Row label={<T>{"Amount due"}</T>} value={aud(amountDue(so))} strong />}
-          </dl>
-        </section>
+                </thead>
+                <tbody>
+                  {items.map((it) => {
+                    const sold = asSold(it);
+                    return (
+                      <tr key={it.id} className="border-t border-leaf-950/5">
+                        <td className="px-4 py-3">
+                          <p className="font-medium">{it.name}</p>
+                          <p className="text-xs text-leaf-900/50">
+                            {it.sku}{it.sku && it.packSize && " · "}{it.packSize && <Pack>{it.packSize}</Pack>}
+                          </p>
+                        </td>
+                        <td className="px-2 py-3 text-right tabular-nums">
+                          {sold.qty} <span className="text-xs text-leaf-900/50"><Tx>{sold.unit}</Tx></span>
+                          {sold.units !== null && (
+                            <span className="block text-xs text-leaf-900/50">
+                              {sold.units} <Tx>{it.unit}</Tx>
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2 py-3 text-right tabular-nums">{aud(sold.priceCents)}</td>
+                        <td className="px-4 py-3 text-right font-medium tabular-nums">{aud(it.lineCents)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <dl className="space-y-1 border-t border-leaf-950/10 px-4 py-3 text-sm">
+                <Row label={<T>{"Subtotal"}</T>} value={aud(so.subtotalCents)} />
+                <Row label={<T>{"Delivery"}</T>} value={so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"} />
+                <Row label={<T>{"GST"}</T>} value={aud(so.gstCents)} />
+                <Row label={<T>{"Total"}</T>} value={aud(so.totalCents)} strong />
+                {so.creditAppliedCents > 0 && <Row label={<T>{"Paid with store credit"}</T>} value={`−${aud(so.creditAppliedCents)}`} />}
+                {so.paidCents > 0 && <Row label={<T>{"Payments received"}</T>} value={`−${aud(so.paidCents)}`} />}
+                {isPartPaid(so) && <Row label={<T>{"Amount due"}</T>} value={aud(amountDue(so))} strong />}
+              </dl>
+            </section>
+          );
+          return change.editor ? (
+            <OrderEditor {...change.editor}>{lines}</OrderEditor>
+          ) : (
+            <div className="space-y-3">
+              {change.note && <p className="rounded-xl bg-leaf-950/[0.03] px-4 py-2.5 text-sm text-leaf-900/70"><T>{change.note}</T></p>}
+              {lines}
+            </div>
+          );
+        })()}
         <section className="space-y-4">
           {(returns.length > 0 || refunds.length > 0) && (
             <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5 text-sm">
@@ -211,6 +230,60 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
       </div>
     </>
   );
+}
+
+/**
+ * Whether the customer can still change this order here (on the day they placed it, unpaid, not
+ * being packed), and what the editor needs; otherwise, for an order placed today, why not.
+ */
+async function changeable(db: Awaited<ReturnType<typeof getDb>>, so: typeof salesOrders.$inferSelect, items: (typeof salesOrderItems.$inferSelect)[], s: Awaited<ReturnType<typeof getSettings>>) {
+  const now = new Date();
+  const deadline = changeDeadline(so.createdAt, s.timezone);
+  const blocked = customerChangeBlocker(so, await goodsMoving(db, so.deliveryOrderId), s.timezone, now);
+  const viewer = await getCurrentCustomer();
+  if (blocked || !viewer || items.some((i) => !i.productId)) {
+    // Only said on the day: after that, nobody expects to change it.
+    const say = blocked && now < deadline && so.status !== "cancelled" ? blocked : null;
+    return { editor: null, note: say };
+  }
+  const today = new Map((await catalogFor(db, viewer.customer, items.map((i) => i.productId!))).map((p) => [p.id, p]));
+  const lines: EditLine[] = items.map((it) => {
+    const p = today.get(it.productId!);
+    const e = asEntered(it);
+    const byCarton = e.by === "carton";
+    return {
+      productId: it.productId!,
+      name: it.name,
+      sku: it.sku,
+      packSize: it.packSize,
+      unit: it.unit,
+      minQty: p?.minQty ?? 1,
+      stock: p?.stock ?? 0,
+      gst: it.gst,
+      // Switching between loose and cartons needs the carton size and a carton price today.
+      per: byCarton ? it.perCarton : p && p.cartonPriceCents !== null ? cartonSize(p.packSize, p.unit) : null,
+      image: p?.hasImage ? productImageUrl(p) : null,
+      qty: e.qty,
+      byCarton,
+      was: { qty: e.qty, byCarton, priceCents: e.unitPriceCents },
+      unitCents: p?.priceCents ?? null,
+      cartonCents: p?.cartonPriceCents ?? null,
+    };
+  });
+  const setByHand = so.deliveryFeeCents !== defaultDeliveryFee(so.subtotalCents, s);
+  return {
+    note: null,
+    editor: {
+      orderId: so.id,
+      seen: orderVersion(so, items),
+      deadline: deadline.toISOString(),
+      serverNow: now.toISOString(),
+      lines,
+      fee: { feeCents: s.deliveryFeeCents, freeOverCents: s.freeDeliveryOverCents, setByHand: setByHand ? so.deliveryFeeCents : null },
+      totalCents: so.totalCents,
+      minOrderCents: s.minOrderCents,
+    },
+  };
 }
 
 function Status({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {

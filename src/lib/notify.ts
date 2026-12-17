@@ -159,6 +159,44 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
   }
 }
 
+/**
+ * A customer changed their own order (on the day they placed it): the office hears what changed,
+ * in case it's already been picked or printed. The order page in the back office shows it too.
+ */
+export async function orderChangedByCustomer(salesOrderId: string, detail: string | null) {
+  const office = officeEmail();
+  if (!office) return;
+  const db = await getDb();
+  const [row] = await db
+    .select({ so: salesOrders, buyer: customers })
+    .from(salesOrders)
+    .innerJoin(customers, eq(customers.id, salesOrders.customerId))
+    .where(eq(salesOrders.id, salesOrderId))
+    .limit(1);
+  if (!row) return;
+  const { so, buyer } = row;
+  const [items, s, to] = await Promise.all([
+    db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id)).orderBy(asc(salesOrderItems.sku)),
+    getSettings(db),
+    customerEmail(db, so.customerId),
+  ]);
+  const base = emailSiteUrl();
+  const changes = (detail ?? "").split(" · ").filter(Boolean);
+  await sendEmail({
+    to: office,
+    subject: `Order ${so.number} changed by ${buyer.name} · now ${aud(so.totalCents)}`,
+    html: layout({
+      site: siteInfo(s),
+      preview: `${so.number} · ${changes.join(", ")}`,
+      heading: `${buyer.name} changed order ${so.number}`,
+      body: `${changes.length ? `<ul style="margin:0 0 12px;padding-left:18px">${changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}${itemTable(items.map(emailLine))}${rows([["Total", `<strong style="font-size:16px">${aud(so.totalCents)}</strong>`]])}`,
+      button: { label: "Open in the back office", url: `${base}/admin/sales/${so.id}` },
+    }),
+    text: `${buyer.name} changed order ${so.number}\n\n${changes.join("\n")}\n\n${items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`).join("\n")}\nTotal ${aud(so.totalCents)}\n\n${base}/admin/sales/${so.id}`,
+    ...(to ? { replyTo: to } : {}),
+  });
+}
+
 /** Someone used the website's contact form. Replying to the email answers them directly. */
 export async function enquiryReceived(e: { name: string; email: string; message: string; business: string | null; phone: string | null; suburb: string | null }) {
   const office = officeEmail();

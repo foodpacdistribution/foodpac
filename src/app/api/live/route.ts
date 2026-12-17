@@ -35,6 +35,7 @@ export async function GET(req: Request) {
           (select count(*) from sales_orders)::int as sales,
           (select count(*) from sales_orders where status = 'confirmed' and fulfilment = 'new')::int as to_pick,
           (select coalesce(max(greatest(created_at, coalesce(paid_at, created_at), coalesce(cancelled_at, created_at))), 'epoch') from sales_orders)::text as sales_at,
+          (select coalesce(max(customer_changed_at), 'epoch') from sales_orders)::text as changed_at,
           (select count(*) from routes)::int as routes,
           (select coalesce(max(dispatched_at), 'epoch') from routes)::text as sent_at,
           (select count(*) from route_stops)::int as stops,
@@ -91,7 +92,7 @@ export async function GET(req: Request) {
 
   const v = JSON.stringify(row ?? {});
   return Response.json(
-    { v, sales: Number(row?.sales ?? 0), stops: Number(row?.stops ?? 0), enquiries: Number(row?.enquiries ?? 0) },
+    { v, sales: Number(row?.sales ?? 0), stops: Number(row?.stops ?? 0), enquiries: Number(row?.enquiries ?? 0), changed: String(row?.changed_at ?? "") },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

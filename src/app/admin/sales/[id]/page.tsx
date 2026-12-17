@@ -112,6 +112,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <Badge tone={PAYMENT_STATUS[so.paymentStatus].tone}>{<Tx>{isPartPaid(so) ? "Part paid" : PAYMENT_STATUS[so.paymentStatus].label}</Tx>}</Badge>
             {so.status === "confirmed" && <Badge tone={SHIPPING[ship].tone}><Tx>{SHIPPING[ship].label}</Tx></Badge>}
             {delivery && <Badge tone={delivery.tone}><Tx>{delivery.label}</Tx></Badge>}
+            {so.customerChangedAt && (
+              <Badge tone="amber"><T vars={{ when: fmt.format(so.customerChangedAt) }}>{"Changed by the customer {when}"}</T></Badge>
+            )}
             {fromQuote && (
               <Link href={`/admin/quotes/${fromQuote.id}`}>
                 <Badge tone="blue">
