@@ -29,21 +29,20 @@ export const issuedText = (so: Pick<SO, "invoiceStatus" | "invoiceDate" | "creat
 /** A 'YYYY-MM-DD' day as an instant that falls on that day in Australian timezones, for formatting. */
 export const dayAt = (day: string) => new Date(`${day}T12:00:00Z`);
 
-/** A customer's open (final, unpaid) invoices, oldest first, with what's owing and overdue. */
+/** An invoice the customer still has to pay: final, unpaid, not cancelled (card orders are Stripe's). */
+export const openInvoice = () =>
+  and(eq(salesOrders.invoiceStatus, "final"), eq(salesOrders.paymentStatus, "unpaid"), ne(salesOrders.status, "cancelled"), ne(salesOrders.paymentMethod, "card"));
+
+/**
+ * A customer's open (final, unpaid) invoices, oldest first, with what's owing and overdue.
+ * `totalCents` is what's left to pay on each; `billedCents` what it was for.
+ */
 export async function accountStatement(db: DB, customerId: string, today: string, timeZone: string) {
   const issued = invoiceDaySql(timeZone);
   const open = await db
-    .select({ id: salesOrders.id, number: salesOrders.number, issued, dueDate: salesOrders.dueDate, totalCents: sql<number>`(${dueSql})::int` })
+    .select({ id: salesOrders.id, number: salesOrders.number, issued, dueDate: salesOrders.dueDate, totalCents: sql<number>`(${dueSql})::int`, billedCents: salesOrders.totalCents })
     .from(salesOrders)
-    .where(
-      and(
-        eq(salesOrders.customerId, customerId),
-        eq(salesOrders.invoiceStatus, "final"),
-        eq(salesOrders.paymentStatus, "unpaid"),
-        ne(salesOrders.status, "cancelled"),
-        ne(salesOrders.paymentMethod, "card"),
-      ),
-    )
+    .where(and(eq(salesOrders.customerId, customerId), openInvoice()))
     .orderBy(asc(issued), asc(salesOrders.number));
   const invoices = open.map((r) => ({ ...r, number: invoiceNo(r.number), overdue: !!r.dueDate && r.dueDate < today }));
   return {

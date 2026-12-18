@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, eq, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { shiftDate } from "./dates";
 import type { DB } from "./db";
 import { customers, salesOrders } from "./db/schema";
 import { emailEnabled, officeEmail, sendEmail } from "./email";
+import { openInvoice } from "./invoices";
 import { aud } from "./money";
 import { overdueReminder } from "./notify";
 import { getSettings } from "./planning";
@@ -33,16 +34,7 @@ export async function customersOverdue(db: DB, today: string) {
     })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
-    .where(
-      and(
-        eq(salesOrders.invoiceStatus, "final"),
-        eq(salesOrders.paymentStatus, "unpaid"),
-        ne(salesOrders.status, "cancelled"),
-        ne(salesOrders.paymentMethod, "card"),
-        lt(salesOrders.dueDate, today),
-        eq(customers.active, true),
-      ),
-    )
+    .where(and(openInvoice(), lt(salesOrders.dueDate, today), eq(customers.active, true)))
     .groupBy(customers.id)
     .orderBy(asc(sql`min(${salesOrders.dueDate})`));
 }

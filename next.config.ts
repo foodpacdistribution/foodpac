@@ -35,11 +35,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pdfkit"],
   // The embedded database is for local use only; it was 20 MB of every function's 33 MB on Vercel.
   outputFileTracingExcludes: { "/**": ["node_modules/@electric-sql/**"] },
-  // Read at run time by lib/invoice-pdf.ts and lib/pick-list-pdf.ts: on every route that emails an
-  // invoice (staff orders and invoices; the shop's checkout and card payments send the confirmation
+  // Read at run time by lib/invoice-pdf.ts, lib/statement-pdf.ts and lib/pick-list-pdf.ts: on every route that emails an
+  // invoice or a statement (staff orders and invoices; the shop's checkout and card payments send the confirmation
   // with the invoice attached).
   outputFileTracingIncludes: Object.fromEntries(
-    ["/admin/sales/**", "/admin/invoices/**", "/checkout/**", "/api/stripe/webhook"].map((r) => [r, ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"]]),
+    ["/admin/sales/**", "/admin/invoices/**", "/admin/statements/**", "/checkout/**", "/api/stripe/webhook", "/api/cron/restock-reminders"].map((r) => [r, ["assets/fonts/*.ttf", "public/brand/foodpac-logo.png"]]),
   ),
   // Pictures are served as they are, not through Vercel's image service: that has a monthly limit,
   // and once it was reached every product photo came back "402 Payment required" (Dec 2026). Photos

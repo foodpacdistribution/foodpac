@@ -23,7 +23,7 @@ import {
   Gift,
   Heart,
   History,
-  Scale,
+  Scale, ScrollText,
   UserPlus,
   Receipt,
   Tags,
@@ -243,6 +243,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {office && (
             <Link href={`/admin/invoices?customer=${c.id}`} className={btn("secondary")}>
               <Receipt className="size-4" /> <T>{"All invoices"}</T>
+            </Link>
+          )}
+          {office && st.unpaidCents > 0 && (
+            <Link href={`/admin/statements?customer=${c.id}`} className={btn("secondary")}>
+              <ScrollText className="size-4" /> <T>{"Statement"}</T>
             </Link>
           )}
           {/* At the store: what they pay now against our price, and the list they'll order from. */}

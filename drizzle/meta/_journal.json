@@ -484,6 +484,13 @@
       "when": 1797600168322,
       "tag": "0068_account_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797601353085,
+      "tag": "0069_customer_statements",
+      "breakpoints": true
     }
   ]
 }
