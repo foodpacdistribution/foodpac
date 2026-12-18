@@ -14,10 +14,14 @@ const HOURS = /\b(\d+)h (\d{2})m\b/g;
 const MINUTES = /\b(\d+)(?:m| ?mins?)\b/g;
 const AGO = /\b(\d+) ?min ago\b/g;
 const WEEKDAY_ONLY = new RegExp(`^${WD}$`);
+/** A month and its year on their own, as charts label it: "Dec 2026". Spelled out, so "Mark 2026" isn't one. */
+const MONTH_YEAR = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:(?<=Jun)e|(?<=Jul)y|(?<=Sep)t)? (\d{4})$/;
 
 export function zhDates(text: string): string {
   const wd = WEEKDAY_ONLY.exec(text);
   if (wd) return WEEKDAYS[wd[1]];
+  const month = MONTH_YEAR.exec(text);
+  if (month) return `${month[2]}年${MONTHS.indexOf(month[1]) + 1}月`;
   return text
     .replace(DATE, (_, w: string | undefined, d: string, m: string, y: string | undefined) =>
       `${y ? `${y}年` : ""}${MONTHS.indexOf(m) + 1}月${d}日${w ? ` ${WEEKDAYS[w]}` : ""}`,

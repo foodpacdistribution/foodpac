@@ -147,3 +147,10 @@ describe("shop hours and the right shop, in Chinese", () => {
     expect(translate(zh, "Free street parking")).toBe("路边免费停车");
   });
 });
+
+describe("months in Chinese", () => {
+  it("translates a month with its year, and nothing that only starts like one", () => {
+    for (const [en, cn] of [["Dec 2026", "2026年12月"], ["June 2026", "2026年6月"], ["Sept 2026", "2026年9月"], ["May 2026", "2026年5月"]]) expect(translate(zh, en)).toBe(cn);
+    for (const name of ["Marcus", "Jan", "Mark 2026", "Decor 2026"]) expect(translate(zh, name)).toBe(name);
+  });
+});

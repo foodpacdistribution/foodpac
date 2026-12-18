@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Download, Eye, EyeOff, FileUp, ImageIcon, ImageUp, PackageMinus, PackagePlus, Pencil, Percent, Phone, Plus, Search, Star, Tag, Trash2 } from "lucide-react";
+import { ChartColumn, Clock, Download, Eye, EyeOff, FileUp, ImageIcon, ImageUp, PackageMinus, PackagePlus, Pencil, Percent, Phone, Plus, Search, Star, Tag, Trash2 } from "lucide-react";
 import Link from "@/components/link";
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
 import { LoadMore, usePaged } from "@/components/load-more";
@@ -274,7 +274,10 @@ export function ProductsClient({
                 </div>
                 <div className="mt-2 flex items-center gap-1.5 border-t border-line pt-2">
                   <StockAdjust id={p.id} onResult={setToast} />
-                  <button className={cx(btn("ghost", "icon"), "ml-auto")} onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
+                  <Link href={`/admin/product-sales?product=${p.id}`} className={cx(btn("ghost", "icon"), "ml-auto")} title={tr("Sales of this product")} aria-label={tr("Sales of this product")}>
+                    <ChartColumn className="size-4" />
+                  </Link>
+                  <button className={btn("ghost", "icon")} onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
                     <Pencil className="size-4" />
                   </button>
                   {isAdmin && (
@@ -348,6 +351,9 @@ export function ProductsClient({
                     </td>
                     <td className="pr-3">
                       <div className="flex">
+                        <Link href={`/admin/product-sales?product=${p.id}`} className={btn("ghost", "icon")} title={tr("Sales of this product")} aria-label={tr("Sales of this product")}>
+                          <ChartColumn className="size-3.5" />
+                        </Link>
                         <button className={btn("ghost", "icon")} onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
                           <Pencil className="size-3.5" />
                         </button>
