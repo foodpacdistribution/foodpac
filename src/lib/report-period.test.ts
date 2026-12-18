@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DAYS, reportPeriod } from "./report-period";
+import { MAX_DAYS, monthPeriod, reportPeriod } from "./report-period";
 
 const today = "2026-12-06";
 
@@ -38,5 +38,14 @@ describe("the sales report's period", () => {
     expect(reportPeriod({ from: "yesterday" }, today).preset).toBe(30);
     expect(reportPeriod({ from: "2026-02-31" }, today).preset).toBe(30);
     expect(reportPeriod({ from: "2020-01-01", to: "2026-12-06" }, today)).toMatchObject({ from: "2025-12-06", days: MAX_DAYS });
+  });
+});
+
+describe("calendar months", () => {
+  it("is this month so far, or a whole earlier one", () => {
+    expect(monthPeriod(today, 0)).toEqual({ from: "2026-12-01", to: today });
+    expect(monthPeriod(today, 1)).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    expect(monthPeriod("2026-03-31", 1)).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(monthPeriod("2027-01-15", 1)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
   });
 });
