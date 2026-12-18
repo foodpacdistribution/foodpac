@@ -12,6 +12,7 @@ import { amountDue } from "./money";
 import { orderTotals } from "./order-totals";
 import { UserError } from "./planning";
 import { cancelOrder, createDeliveryOrder, dueIn } from "./shop";
+import { assertNotHeld } from "./holds";
 import { chargedLine } from "./staff-orders";
 
 // Back orders. A confirmed order whose goods aren't all in stock keeps only what's there; what's
@@ -293,6 +294,7 @@ export async function deliverBackOrder(db: DB, salesOrderId: string, date: strin
     if (items.every((i) => i.backorderQty === i.qty)) throw new UserError("None of it is in stock yet.");
     const rest = items.some((i) => i.backorderQty > 0) ? await split(tx, so, by) : null;
     const [customer] = await tx.select().from(customers).where(eq(customers.id, so.customerId)).limit(1);
+    assertNotHeld(customer);
     // What's left to pay on what goes now (the split may have taken some off).
     const [now] = rest ? await tx.select().from(salesOrders).where(eq(salesOrders.id, so.id)) : [so];
     if (customer.mustPayFirst && now.paymentStatus === "unpaid" && amountDue(now) > 0) throw new UserError(`${customer.name} must pay before ordering: record the payment for ${so.number} first.`);

@@ -41,6 +41,12 @@ export type Customer = {
   spend90Cents: number;
   unpaidCents: number;
   lastOrderAt: string | null;
+  /** Past its due date (the list only; the customer's page works it out itself). */
+  overdueCents?: number;
+  /** The office has locked the account. */
+  held?: boolean;
+  /** Over their credit limit, or something is overdue. */
+  owes?: boolean;
 };
 
 /** Customers drawn at a time. */
@@ -51,6 +57,8 @@ const FILTERS = [
   ["approval", "Needs approval"],
   ["portal", "Portal on"],
   ["unpaid", "Unpaid"],
+  ["owing", "Owes too much"],
+  ["locked", "Locked"],
   ["inactive", "Inactive"],
 ] as const;
 
@@ -93,6 +101,8 @@ export function CustomersClient({
           (filter === "approval" && !c.approved && c.active) ||
           (filter === "portal" && !!c.login) ||
           (filter === "unpaid" && c.unpaidCents > 0) ||
+          (filter === "owing" && !!c.owes && !c.held && c.active) ||
+          (filter === "locked" && !!c.held) ||
           (filter === "inactive" && !c.active)) &&
         (!s || [c.code, c.name, c.phone, c.email, c.address, c.abn, c.login?.email].some((v) => v?.toLowerCase().includes(s))),
     );
@@ -102,6 +112,8 @@ export function CustomersClient({
     approval: customers.filter((c) => !c.approved && c.active).length,
     portal: customers.filter((c) => c.login).length,
     unpaid: customers.filter((c) => c.unpaidCents > 0).length,
+    owing: customers.filter((c) => c.owes && !c.held && c.active).length,
+    locked: customers.filter((c) => c.held).length,
     inactive: customers.filter((c) => !c.active).length,
   };
 
@@ -179,11 +191,14 @@ export function CustomersClient({
                     <Pencil className="size-4" />
                   </button>
                 </div>
-                {(sales || c.salesStage !== "won" || !c.approved || !c.active || c.login) && (
+                {(sales || c.salesStage !== "won" || !c.approved || !c.active || c.login || c.held || c.owes) && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     {(sales || c.salesStage !== "won") && <Badge tone={STAGE_INFO[c.salesStage].tone}>{tr(STAGE_INFO[c.salesStage].label)}</Badge>}
                     {!c.approved && <Badge tone="amber">{tr("Needs approval")}</Badge>}
                     {!c.active && <Badge>{tr("Inactive")}</Badge>}
+                    {c.held && <Badge tone="red">{tr("Account locked")}</Badge>}
+                    {c.creditLimitCents !== null && c.unpaidCents > c.creditLimitCents && <Badge tone="amber">{tr("{amount} over the credit limit", { amount: aud(c.unpaidCents - c.creditLimitCents) })}</Badge>}
+                    {!!c.overdueCents && <Badge tone="amber">{tr("{amount} overdue", { amount: aud(c.overdueCents) })}</Badge>}
                     {c.login && <Badge tone="green">{tr("Portal on")}</Badge>}
                   </div>
                 )}

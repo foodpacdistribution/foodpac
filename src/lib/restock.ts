@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNotNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, notExists, sql } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { siteInfo } from "@/app/(site)/site-info";
 import { signingKey } from "./auth/session";
@@ -92,7 +92,7 @@ export async function customersDueRestock(db: DB, by: "email" | "text" = "email"
   const list = await db
     .select({ id: customers.id, name: customers.name, deliveryDays: customers.deliveryDays, remindedAt: by === "text" ? customers.restockTextedAt : customers.restockRemindedAt })
     .from(customers)
-    .where(and(eq(customers.active, true), eq(customers.approved, true), by === "text" ? isNotNull(customers.smsConsentAt) : eq(customers.restockEmails, true)));
+    .where(and(eq(customers.active, true), eq(customers.approved, true), isNull(customers.heldAt), by === "text" ? isNotNull(customers.smsConsentAt) : eq(customers.restockEmails, true)));
   if (!list.length) return [];
   const byCustomer = await orderDays(db, s.timezone, today, list.map((c) => c.id));
   return list.flatMap((c) => {

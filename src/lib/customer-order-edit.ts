@@ -4,6 +4,7 @@ import type { DB } from "./db";
 import { orders, salesOrderItems, salesOrders, type settings } from "./db/schema";
 import { aud } from "./money";
 import { customerChangeBlocker } from "./order-changes";
+import { assertCanOrder } from "./holds";
 import { editSummary, logOrder, orderSnapshot } from "./order-log";
 import { defaultDeliveryFee, orderTotals } from "./order-totals";
 import { UserError } from "./planning";
@@ -58,6 +59,7 @@ function merge(lines: MyLine[]) {
  */
 export async function changeMyOrder(db: DB, customer: Customer, userId: string, salesOrderId: string, input: { lines: MyLine[]; seen: string }, s: Settings, now = new Date()) {
   if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval.");
+  assertCanOrder(customer);
   const [so] = await db
     .select()
     .from(salesOrders)

@@ -64,7 +64,7 @@ export function CartDrawer({ shop }: { shop?: string }) {
   const close = useCallback(() => setOpen(false), []);
   const items = cart?.lines.reduce((t, l) => t + l.qty, 0) ?? 0;
   const gap = cart && cart.freeOverCents > 0 ? Math.max(0, cart.freeOverCents - cart.subtotalCents) : 0;
-  const blocked = !cart || !cart.priced || cart.belowMinimum || cart.lines.some((l) => l.issue);
+  const blocked = !cart || !cart.priced || cart.held || cart.belowMinimum || cart.lines.some((l) => l.issue);
   // How far from the shop's minimum order (ex GST); while short, that's shown instead of free delivery.
   const minGap = cart && cart.priced && cart.belowMinimum ? cart.minOrderCents - cart.subtotalCents : 0;
   const onlyShort = minGap > 0 && !cart?.lines.some((l) => l.issue);
@@ -184,7 +184,7 @@ export function CartDrawer({ shop }: { shop?: string }) {
           )}
           {blocked ? (
             <Link href="/cart" className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-leaf-950/8 text-sm font-semibold text-leaf-900/70">
-              {onlyShort ? tr("Add {more} more to check out", { more: aud(minGap) }) : tr("Review your cart")}
+              {cart.held ? tr("Account on hold") : onlyShort ? tr("Add {more} more to check out", { more: aud(minGap) }) : tr("Review your cart")}
             </Link>
           ) : (
             <Link href="/checkout" className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-tomato text-base font-semibold text-white transition-colors hover:bg-tomato-dark">

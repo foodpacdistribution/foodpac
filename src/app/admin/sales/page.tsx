@@ -46,6 +46,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     .select({
       so: salesOrders,
       customer: customers.name,
+      heldAt: customers.heldAt,
       items: sql<number>`(select coalesce(sum(soi.qty), 0)::int from ${salesOrderItems} soi where soi.sales_order_id = ${salesOrders}.id)`,
       waiting: sql<number>`(select coalesce(sum(soi.backorder_qty), 0)::int from ${salesOrderItems} soi where soi.sales_order_id = ${salesOrders}.id)`,
       missed: sql<boolean>`coalesce(${missedDelivery(today)}, false)`,
@@ -95,10 +96,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       missedHidden={missedHidden}
       backCount={backCount}
       draftCount={draftCount}
-      rows={rows.map(({ so, customer, items, waiting, missed, orderedOn }) => ({
+      rows={rows.map(({ so, customer, heldAt, items, waiting, missed, orderedOn }) => ({
         id: so.id,
         number: so.number,
         customer,
+        held: heldAt !== null,
         items,
         totalCents: so.totalCents,
         deliveryDate: so.deliveryDate,

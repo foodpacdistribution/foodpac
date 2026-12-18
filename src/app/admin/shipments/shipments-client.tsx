@@ -25,6 +25,8 @@ type Ready = {
   windowEndMin: number | null;
   demand: number;
   pinnedDriverId: string | null;
+  /** The customer's account is locked: it can't go on a shipment. */
+  held: boolean;
   fulfilment: keyof typeof FULFILMENT | null;
   paymentStatus: string | null;
   lat: number | null;
@@ -123,7 +125,7 @@ export function ShipmentsClient(props: {
   const [recording, setRecording] = useState<Recording | null>(null);
   const earlier = props.unconfirmed.filter((u) => u.date !== props.date);
 
-  const locatable = props.ready.filter((o) => o.located);
+  const locatable = props.ready.filter((o) => o.located && !o.held);
   const chosen = props.ready.filter((o) => selected.has(o.id));
   // Suggest the driver the selected orders are pinned to, if they all agree.
   const pinned = [...new Set(chosen.map((o) => o.pinnedDriverId).filter(Boolean))];
@@ -342,7 +344,7 @@ export function ShipmentsClient(props: {
           ) : (
             <ul className="max-h-[60vh] overflow-y-auto">
               {groups.map(([area, { label, detail, list }]) => {
-                const pickable = list.filter((o) => o.located);
+                const pickable = list.filter((o) => o.located && !o.held);
                 const all = pickable.length > 0 && pickable.every((o) => selected.has(o.id));
                 const units = list.reduce((t, o) => t + o.demand, 0);
                 return (
@@ -374,11 +376,11 @@ export function ShipmentsClient(props: {
                 const w = window_(o.windowStartMin, o.windowEndMin);
                         return (
                           <li key={o.id}>
-                            <label className={cx("flex cursor-pointer items-start gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50", selected.has(o.id) && "bg-blue-50/60", !o.located && "cursor-not-allowed opacity-60")}>
+                            <label className={cx("flex cursor-pointer items-start gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50", selected.has(o.id) && "bg-blue-50/60", (!o.located || o.held) && "cursor-not-allowed opacity-60")}>
                               <input
                                 type="checkbox"
                                 className="mt-1"
-                                disabled={!o.located}
+                                disabled={!o.located || o.held}
                                 checked={selected.has(o.id)}
                                 onChange={() => toggle(o.id)}
                               />
@@ -386,6 +388,7 @@ export function ShipmentsClient(props: {
                                 <span className="flex flex-wrap items-center gap-1.5">
                                   <span className="font-semibold text-slate-900">{o.orderNumber}</span>
                                   <span className="truncate text-slate-600">{o.customerName}</span>
+                                  {o.held && <Badge tone="red">{tr("Account locked")}</Badge>}
                                   {o.fulfilment && <Badge tone={FULFILMENT[o.fulfilment].tone}>{<Tx>{FULFILMENT[o.fulfilment].label}</Tx>}</Badge>}
                                   {o.pinnedDriverId && <Badge tone="violet">{tr("For")}{" "}{props.drivers.find((d) => d.id === o.pinnedDriverId)?.name ?? tr("a driver")}</Badge>}
                                 </span>

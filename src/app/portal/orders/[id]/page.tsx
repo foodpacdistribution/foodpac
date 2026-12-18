@@ -4,6 +4,7 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getCurrentCustomer, requireShopper } from "@/lib/auth/dal";
 import { goodsMoving, orderVersion } from "@/lib/customer-order-edit";
+import { isHeld } from "@/lib/holds";
 import { changeDeadline, customerChangeBlocker } from "@/lib/order-changes";
 import { defaultDeliveryFee } from "@/lib/order-totals";
 import { catalogFor } from "@/lib/shop";
@@ -241,6 +242,8 @@ async function changeable(db: Awaited<ReturnType<typeof getDb>>, so: typeof sale
   const deadline = changeDeadline(so.createdAt, s.timezone);
   const blocked = customerChangeBlocker(so, await goodsMoving(db, so.deliveryOrderId), s.timezone, now);
   const viewer = await getCurrentCustomer();
+  // Locked by the office: the notice at the top of the page says so.
+  if (viewer && isHeld(viewer.customer)) return { editor: null, note: null };
   if (blocked || !viewer || items.some((i) => !i.productId)) {
     // Only said on the day: after that, nobody expects to change it.
     const say = blocked && now < deadline && so.status !== "cancelled" ? blocked : null;

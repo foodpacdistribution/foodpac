@@ -8,7 +8,11 @@ import { noticesToShow } from "@/lib/notices";
 import { AccountMenu } from "@/components/account-menu";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Logo } from "@/components/brand";
+import { AccountHeld } from "@/components/account-held";
+import { siteInfo } from "@/app/(site)/site-info";
 import { requireShopper } from "@/lib/auth/dal";
+import { isHeld } from "@/lib/holds";
+import { getSettings } from "@/lib/planning";
 import { accountLinks } from "@/lib/account";
 import { getDb } from "@/lib/db";
 import { cartItems, customers } from "@/lib/db/schema";
@@ -54,6 +58,7 @@ export default async function PortalLayout({ children }: { children: React.React
       </header>
       {/* Notices from the office (back office: Customer Notices). */}
       <CustomerNotices notices={notices} />
+      {c && isHeld(c) && <AccountHeld phone={siteInfo(await getSettings(db)).phone} />}
       {c && !c.approved && (
         <div className="no-print border-b border-amber-200 bg-amber-50">
           <p className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5 text-sm text-amber-900">

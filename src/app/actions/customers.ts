@@ -12,6 +12,7 @@ import { assertCodeFree, codeOwner, codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
 import { locateCustomersLater } from "@/lib/customer-locations";
+import { holdCustomer, releaseCustomer } from "@/lib/holds";
 import { type DB, getDb } from "@/lib/db";
 import { accountApproved, accountOpened, customerCodeChanged, loginWelcomes } from "@/lib/notify";
 import { emailEnabled } from "@/lib/email";
@@ -113,6 +114,34 @@ export async function saveCustomer(_prev: unknown, form: FormData) {
     revalidatePath("/admin/customers");
     revalidatePath("/admin/pipeline");
     return { message: id ? "Customer updated" : `Customer added: ${saved.code}` };
+  });
+}
+
+function revalidateHold(id: string) {
+  for (const p of ["/admin", "/admin/customers", `/admin/customers/${id}`, "/admin/sales", "/admin/shipments", "/admin/carts"]) revalidatePath(p);
+  // What the customer sees: the notice, and Checkout.
+  revalidatePath("/", "layout");
+}
+
+/** The office locks a customer's account: no new orders, nothing shipped, until it's unlocked. */
+export async function lockCustomer(_prev: unknown, form: FormData) {
+  return attempt(async () => {
+    const me = await assertUser(STAFF);
+    const id = String(form.get("id") ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new UserError("Customer not found.");
+    const r = await holdCustomer(await getDb(), id, String(form.get("reason") ?? "").trim().slice(0, 300) || null, me.id);
+    revalidateHold(id);
+    return { message: r.out ? `${r.name} locked. ${r.out} of their deliveries already with a driver: call the driver if they shouldn't go.` : `${r.name} locked: no new orders, nothing shipped` };
+  });
+}
+
+export async function unlockCustomer(id: string) {
+  return attempt(async () => {
+    await assertUser(STAFF);
+    if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw new UserError("Customer not found.");
+    const c = await releaseCustomer(await getDb(), id);
+    revalidateHold(id);
+    return { message: `${c.name} unlocked` };
   });
 }
 

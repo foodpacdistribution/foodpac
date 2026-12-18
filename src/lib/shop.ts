@@ -28,6 +28,7 @@ import { applyCreditToOrder, creditBalance, releaseOrderCredit } from "./credit"
 import { firstOrderOfferFor, returnFirstOrderOffer, useFirstOrderOffer } from "./first-order-offer";
 import { nowSecondsIn, todayIn } from "./time";
 import { dueSql } from "./sale-payments";
+import { assertCanOrder } from "./holds";
 import { matchProducts, normSearch } from "./search-match";
 
 type Settings = typeof settings.$inferSelect;
@@ -502,6 +503,7 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
   if (existing) return existing;
 
   if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval. We'll email you once you can order.");
+  assertCanOrder(customer);
   if (!allowedMethods(customer, stripeOn).includes(c.method)) throw new UserError("That payment method isn't available on your account.");
   // The shop doesn't ask for a day: an order goes on the next run we can make. A day passed in must still be one we deliver.
   // A customer with fixed delivery days (e.g. every Friday) goes on the next of those.
