@@ -359,7 +359,8 @@ export async function addStopPhotos(stopId: string, photos: { mime: string; data
     .select({ id: deliveryEvents.id })
     .from(deliveryEvents)
     .where(and(eq(deliveryEvents.orderId, stop.orderId), eq(deliveryEvents.driverId, route.driverId), inArray(deliveryEvents.type, ["delivered", "failed"])))
-    .orderBy(sql`abs(extract(epoch from ${deliveryEvents.createdAt} - ${stop.completedAt ?? new Date()}))`)
+    // ISO text, not a Date: the live database's driver can't send a Date inside raw SQL.
+    .orderBy(sql`abs(extract(epoch from ${deliveryEvents.createdAt} - ${(stop.completedAt ?? new Date()).toISOString()}::timestamptz))`)
     .limit(1);
   if (!event) throw new UserError("This stop's delivery record wasn't found. Call the office.");
   const existing = await db

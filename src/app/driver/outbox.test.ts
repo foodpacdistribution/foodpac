@@ -71,4 +71,60 @@ describe("sending photos", () => {
     await delivered("next-stop");
     await vi.waitFor(() => expect(sent).toContain("next-stop"));
   });
+
+  describe("when the server can't save something", () => {
+    /** Answers each upload with what `status` says (200 = saved) and notes what was tried. */
+    const answering = (status: (url: string, stopId: string) => number) => {
+      const tried: string[] = [];
+      vi.stubGlobal("fetch", async (url: string, init: { body: FormData }) => {
+        const stopId = String(init.body.get("stopId"));
+        tried.push(`${url.split("/").pop()} ${stopId}`);
+        const code = status(url, stopId);
+        return Response.json(code === 200 ? { ok: true } : { ok: false, error: "The server couldn't save it.", retry: true }, { status: code });
+      });
+      return tried;
+    };
+    const delivered = (stopId: string) => {
+      const form = new FormData();
+      form.append("stopId", stopId);
+      return outbox.addToOutbox(form, { stopId, kind: "delivered", name: stopId });
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+
+    it("still sends the deliveries behind photos that fail", async () => {
+      const tried = answering((url) => (url.endsWith("photos") ? 500 : 200));
+      await outbox.addPhotosToOutbox([photo(10)], meta);
+      await delivered("next-stop");
+      await vi.waitFor(() => expect(tried).toContain("outcome next-stop"));
+    });
+
+    it("keeps a stop's photos back until its delivery is in", async () => {
+      let down = true;
+      const tried = answering((_url, stopId) => (down && stopId === "stop-1" ? 500 : 200));
+      await delivered("stop-1");
+      await outbox.addPhotosToOutbox([photo(10)], meta);
+      await delivered("next-stop");
+      await vi.waitFor(() => expect(tried).toContain("outcome next-stop"));
+      expect(tried).not.toContain("photos stop-1");
+      down = false;
+      await settle();
+      await outbox.sendOutbox();
+      await vi.waitFor(() => expect(tried.slice(-2)).toEqual(["outcome stop-1", "photos stop-1"]));
+    });
+
+    it("stops after two failures in a row, or when signed out", async () => {
+      let code = 200;
+      const tried = answering(() => code);
+      code = 401;
+      for (const s of ["a", "b", "c"]) await delivered(s);
+      await settle();
+      tried.length = 0;
+      await outbox.sendOutbox();
+      expect(tried).toEqual(["outcome a"]);
+      code = 500;
+      tried.length = 0;
+      await outbox.sendOutbox();
+      expect(tried).toEqual(["outcome a", "outcome b"]);
+    });
+  });
 });

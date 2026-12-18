@@ -73,7 +73,8 @@ async function load() {
 }
 
 async function put(item: OutboxItem) {
-  items = [...items.filter((i) => i.id !== item.id), item].sort((a, b) => a.doneAt - b.doneAt);
+  // Replaced where it stands: a delivery that failed mustn't slip behind its own photos.
+  items = (items.some((i) => i.id === item.id) ? items.map((i) => (i.id === item.id ? item : i)) : [...items, item]).sort((a, b) => a.doneAt - b.doneAt);
   emit();
   try {
     await tx("readwrite", (s) => s.put(item));
@@ -142,7 +143,11 @@ export async function addPhotosToOutbox(files: File[], meta: { stopId: string; n
   void sendOutbox();
 }
 
-/** Uploads what's waiting, oldest first. Stops at the first one that can't get through (no signal). */
+/**
+ * Uploads what's waiting, oldest first. Stops at the first one that can't get through (no signal,
+ * signed out). One the server fails to save stays for the next round without holding up the other
+ * stops behind it; two failures in a row look like trouble with the server itself, so it stops.
+ */
 export async function sendOutbox() {
   await load();
   if (sending) {
@@ -153,8 +158,12 @@ export async function sendOutbox() {
   again = false;
   let sent = 0;
   let noSignal = false;
+  let failedInARow = 0;
+  // Stops with something that didn't go through: photos can't go up before the delivery they belong to.
+  const heldStops = new Set<string>();
   try {
     for (const item of items.filter((i) => !i.rejected)) {
+      if (heldStops.has(item.stopId)) continue;
       const form = new FormData();
       for (const [k, v] of item.fields) form.append(k, v);
       for (const f of item.files) form.append(f.field, new File([f.data], f.name, { type: f.type }));
@@ -170,6 +179,7 @@ export async function sendOutbox() {
       if (res.ok && body?.ok) {
         await remove(item.id);
         sent++;
+        failedInARow = 0;
         continue;
       }
       // Too big to ever get through as it is, and it mustn't hold up the deliveries behind it.
@@ -186,8 +196,13 @@ export async function sendOutbox() {
       }
       const retry = body ? body.retry !== false : true;
       await put({ ...item, error: body?.error ?? `Upload failed (${res.status})`, rejected: !retry });
-      // Signed out or server trouble: the rest would fail the same way.
-      if (retry) {
+      if (!retry) {
+        failedInARow = 0;
+        continue;
+      }
+      heldStops.add(item.stopId);
+      // Signed out, or the server is in trouble: the rest would fail the same way.
+      if (res.status < 500 || ++failedInARow >= 2) {
         noSignal = true;
         break;
       }
