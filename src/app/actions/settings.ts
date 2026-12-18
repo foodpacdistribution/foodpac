@@ -51,6 +51,7 @@ export async function saveSettings(_prev: unknown, form: FormData) {
         notifyCustomers: form.get("notifyCustomers") === "on",
         restockReminders: form.get("restockReminders") === "on",
         overdueReminders: form.get("overdueReminders") === "on",
+        monthlyStatements: form.get("monthlyStatements") === "on",
       })
       .where(eq(settings.id, 1));
     const message = "Settings saved";

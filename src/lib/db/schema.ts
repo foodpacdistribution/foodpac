@@ -63,6 +63,8 @@ export const settings = pgTable("settings", {
   restockTexts: boolean("restock_texts").notNull().default(false),
   /** Email account customers with overdue invoices, once a week while they're overdue (lib/overdue). */
   overdueReminders: boolean("overdue_reminders").notNull().default(false),
+  /** Email every customer who owes something a statement of account on the 1st of the month (lib/statements). */
+  monthlyStatements: boolean("monthly_statements").notNull().default(false),
   /** Online shop. Money is in cents, ex GST. */
   deliveryFeeCents: integer("delivery_fee_cents").notNull().default(1500),
   freeDeliveryOverCents: integer("free_delivery_over_cents").notNull().default(30000),
@@ -1436,6 +1438,24 @@ export const salesPayments = pgTable(
     voidedBy: uuid("voided_by").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [index("sales_payments_order_idx").on(t.salesOrderId), check("sales_payments_amount_ck", sql`${t.amountCents} > 0`)],
+);
+
+/** Each statement of account emailed to a customer, and what it said they owed (lib/statements). */
+export const customerStatements = pgTable(
+  "customer_statements",
+  {
+    id: id(),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    /** The day it's dated, in the business's timezone. */
+    sentOn: date("sent_on", { mode: "string" }).notNull(),
+    sentTo: text("sent_to").notNull(),
+    owingCents: integer("owing_cents").notNull(),
+    overdueCents: integer("overdue_cents").notNull(),
+    /** Who sent it; null = the automatic one on the 1st. */
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_statements_customer_idx").on(t.customerId, t.sentOn)],
 );
 
 /** What staff did to an order, and who: the order's history (alongside what its other records show). */

@@ -168,6 +168,11 @@ export function SettingsClient({
                     ? tr("Nobody has an overdue invoice.")
                     : tr("Overdue now: {names}", { names: overdue.slice(0, 6).join(", ") + (overdue.length > 6 ? ` +${overdue.length - 6}` : "") })}
                 </p>
+                <label className="flex items-center gap-2 pt-2">
+                  <input type="checkbox" name="monthlyStatements" defaultChecked={s.monthlyStatements} /> {" "}{tr("Email monthly statements on the 1st")}</label>
+                <p className="text-xs text-slate-500">
+                  {tr("On the morning of the 1st, every customer with unpaid invoices gets one statement listing them all, with a PDF and your payment details. Customers already sent one that month are skipped, and the office gets a list. You can also send them yourself on the Statements page.")}
+                </p>
               </div>
               <FormError message={state && !state.ok ? state.error : null} />
               {state?.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200">{state.message}</p>}

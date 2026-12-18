@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Megaphone, Menu as MenuIcon, MessageSquareText, Package, PackageCheck, PackagePlus, QrCode, Radio, Receipt, RotateCcw, Scale, ScanText, Settings, ShoppingBag, ShoppingCart, Tags, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
+import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Megaphone, Menu as MenuIcon, MessageSquareText, Package, PackageCheck, PackagePlus, QrCode, Radio, Receipt, RotateCcw, Scale, ScanText, ScrollText, Settings, ShoppingBag, ShoppingCart, Tags, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -19,6 +19,7 @@ const SECTIONS = [
       { href: "/admin/quotes", label: "Quotations", icon: FileText },
       { href: "/admin/sales", label: "Sales", icon: ShoppingBag },
       { href: "/admin/invoices", label: "Invoices", icon: Receipt },
+      { href: "/admin/statements", label: "Statements", icon: ScrollText },
       { href: "/admin/carts", label: "Customer Carts", icon: ShoppingCart },
       { href: "/admin/products", label: "Products & Stock", icon: Boxes },
       { href: "/admin/categories", label: "Categories", icon: Tags },
