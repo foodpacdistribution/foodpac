@@ -629,7 +629,7 @@ function StagePicker({ current, onPick }: { current: SalesStage; onPick: (stage:
               await onPick(st);
             }}
             className={cx(
-              "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left ring-1 transition-[background-color,transform] active:scale-[0.99] disabled:opacity-70",
+              "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left ring-1 transition-[background-color,scale] active:scale-[0.99] disabled:opacity-70",
               on ? "bg-blue-50 ring-blue-300" : "ring-line hover:bg-slate-50",
             )}
           >

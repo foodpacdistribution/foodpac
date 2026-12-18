@@ -118,7 +118,7 @@ export function InvoiceTable({ rows, today }: { rows: InvoiceRow[]; today: strin
   return (
     <>
       {ids.length > 0 && (
-        <div className="sticky top-28 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 text-sm backdrop-blur">
+        <div className="sticky top-28 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
           <span className="font-medium text-blue-900">
             {tr("{n} selected", { n: ids.length })}
             {elsewhere > 0 && <span className="font-normal text-blue-700"> · {tr("{n} on other pages", { n: elsewhere })}</span>}

@@ -359,7 +359,7 @@ export function SalesClient({
       </div>
 
       {ids.length > 0 && (
-        <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 shadow-sm backdrop-blur lg:top-2">
+        <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 shadow-sm lg:top-2">
           <span className="mr-1 text-xs font-semibold text-blue-900">
             {tr("{n} selected", { n: ids.length })}
             {offPage > 0 && <span className="font-normal text-blue-800/80"> · {tr("{n} on other pages", { n: offPage })}</span>}

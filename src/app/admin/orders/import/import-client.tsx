@@ -6,7 +6,7 @@ import Papa from "papaparse";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { geocodeOrders, importOrders, saveGoodsPhotos } from "@/app/actions/orders";
 import { FormError } from "@/components/client-ui";
-import { Badge, btn, Card, CardHeader, cx, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
+import { Badge, BarFill, btn, Card, CardHeader, cx, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
 import { guessMapping, IMPORT_FIELDS, type ImportField, type ImportRow, validateImportRow } from "@/lib/orders";
 import { Tx, useT } from "@/components/i18n";
 
@@ -437,7 +437,7 @@ function LocateStatus({ locate, date }: { locate: Locate | null; date: string })
           </span>
         </p>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full rounded-full bg-blue-600 transition-[width] duration-500 ease-out" style={{ width: `${(locate.done / locate.total) * 100}%` }} />
+          <BarFill pct={(locate.done / locate.total) * 100} className="bg-blue-600" />
         </div>
         <p className="mt-1.5 text-xs text-slate-400">{tr("You can leave this page. Anything left can be checked from Orders.")}</p>
       </div>

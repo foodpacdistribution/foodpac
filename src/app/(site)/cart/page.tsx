@@ -13,6 +13,7 @@ import { prettyDate } from "@/lib/dates";
 import { todayIn } from "@/lib/time";
 import { lastOrder } from "@/app/portal/orders/data";
 import { RepeatOrder } from "@/app/portal/repeat-order";
+import { BarFill } from "@/components/ui";
 import { PageBar } from "../page-bar";
 import { ProductCard, ProductImage } from "../shop-ui";
 import { CartLineRow, CartQty } from "./cart-line";
@@ -170,7 +171,7 @@ export default async function CartPage() {
             <p className="mt-3 text-center text-xs text-leaf-900/50"><T>{"Stock is reserved when you place the order."}</T></p>
           </aside>
           {/* Phones: the total and Checkout stay at the bottom of the screen while scrolling the items. */}
-          <PageBar className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(17_58_39/0.25)] backdrop-blur lg:hidden">
+          <PageBar className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(17_58_39/0.25)] lg:hidden">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="text-xs text-leaf-900/60">
@@ -235,7 +236,7 @@ function Progress({ icon: Icon, done, have, need, children, className = "" }: { 
       </p>
       {!done && (
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-leaf-950/10">
-          <div className="h-full origin-left animate-[grow-x_700ms_cubic-bezier(0.2,0.8,0.2,1)_both] rounded-full bg-leaf-600 transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, Math.round((have / need) * 100))}%` }} />
+          <BarFill pct={(have / need) * 100} className="origin-left animate-[grow-x_700ms_cubic-bezier(0.2,0.8,0.2,1)_both] bg-leaf-600 duration-700" />
         </div>
       )}
     </div>

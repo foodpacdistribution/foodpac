@@ -383,7 +383,7 @@ export function CheckoutForm(props: {
       </aside>
 
       {/* Phones: what's to pay and the button to place the order, always in reach. */}
-      <PageBar className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      <PageBar className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-xs text-leaf-900/60">{props.shop.several ? props.shop.name : tr(creditCents + props.offerCents > 0 ? "To pay" : "Total incl. GST")}</p>

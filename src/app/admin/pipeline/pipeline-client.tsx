@@ -628,10 +628,10 @@ export function PipelineClient({
 
 /**
  * Rows animate when a filter or a save changes the list: those that stay glide to their new
- * place, those that go slip aside, new ones rise in. Only the first rows take part, so a long
- * list stays quick; the rest simply update.
+ * place, those that go slip aside, new ones rise in. Only about a screenful takes part: the browser
+ * photographs each one before it moves, which made a phone stall; the rest simply update.
  */
-const MAX_ANIMATED_ROWS = 40;
+const MAX_ANIMATED_ROWS = 14;
 /** Rows drawn at a time, in the list and in the follow-ups. */
 const PAGE = 60;
 const FOLLOW_PAGE = 30;
@@ -1103,7 +1103,7 @@ function StageTile({
       aria-pressed={on}
       title={hint}
       className={cx(
-        "flex h-10 shrink-0 items-center gap-2 rounded-full border pr-1.5 pl-3.5 text-sm font-medium whitespace-nowrap transition-all duration-200 active:scale-[0.97]",
+        "flex h-10 shrink-0 items-center gap-2 rounded-full border pr-1.5 pl-3.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,scale] duration-200 active:scale-[0.97]",
         on
           ? "border-navy-900 bg-navy-900 text-white shadow-sm"
           : "border-line bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900",

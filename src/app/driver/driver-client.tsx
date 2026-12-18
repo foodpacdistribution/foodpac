@@ -11,7 +11,7 @@ import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
 import { LanguageSwitch } from "@/components/language-switch";
 import { RoleSwitch } from "@/components/role-switch";
 import { DeliveryMap, type MapStop } from "@/components/map";
-import { Badge, btn, cx, Field, inputCls, Spinner } from "@/components/ui";
+import { Badge, BarFill, btn, cx, Field, inputCls, Spinner } from "@/components/ui";
 import { prettyDate, shiftDate } from "@/lib/dates";
 import { multiStopNavigation, navigationUrls } from "@/lib/orders";
 import type { RouteView, StopView } from "@/lib/planning";
@@ -392,7 +392,7 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
             ))}
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(doneCount / Math.max(1, stops.length)) * 100}%` }} />
+            <BarFill pct={(doneCount / Math.max(1, stops.length)) * 100} className="bg-emerald-500" />
           </div>
           <p className="mt-3 flex items-center justify-between text-sm">
             <span className="text-slate-500">{tr("Estimated finish")}</span>
@@ -773,7 +773,7 @@ export function DriverClient({ name, linked, date, today, days, unconfirmed, now
 
       {/* Delivered / Problem always within thumb reach, however long the stop card gets. */}
       {current && (
-        <div className="no-print fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 animate-rise border-t border-line bg-white/95 px-4 py-2.5 backdrop-blur">
+        <div className="no-print fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 animate-rise border-t border-line bg-white px-4 py-2.5">
           <div className="mx-auto max-w-lg">
             <p className="mb-1.5 truncate text-xs text-slate-500">
               {tr("Stop")}{" "}{current.seq} · <span className="font-medium text-slate-800">{current.order.customerName || current.order.orderNumber}</span>

@@ -8,6 +8,10 @@ import { T } from "@/components/i18n";
 
 type Item = { href: string; label: string; n?: number; icon?: boolean };
 
+/** A page that is a list of products; from one to another, the photos stay out of the movement (PhotoMotion). */
+const isList = (path: string) => /^\/(products$|categories\/)/.test(path);
+const LIST_TO_LIST = ["nav", "list"];
+
 /**
  * The link for the page you're on, or the one just clicked: it lights up the moment it's
  * clicked rather than when the next page arrives, so a tap always gets an instant answer.
@@ -20,7 +24,7 @@ function useActive() {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || href.includes("#")) return;
     setClicked({ href, from: pathname });
   };
-  return { active, onClick };
+  return { active, onClick, fromList: isList(pathname) };
 }
 
 /**
@@ -42,11 +46,11 @@ function useIndicator(active: string, mode: "pill" | "underline") {
       }
       if (!animate) bar.style.transition = "none";
       bar.style.opacity = "1";
-      bar.style.width = `${el.offsetWidth}px`;
       if (mode === "pill") {
+        bar.style.width = `${el.offsetWidth}px`;
         bar.style.height = `${el.offsetHeight}px`;
         bar.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
-      } else bar.style.transform = `translateX(${el.offsetLeft}px)`;
+      } else bar.style.transform = `translateX(${el.offsetLeft}px) scaleX(${el.offsetWidth / 100})`; // drawn 100px long
       if (!animate) {
         void bar.offsetWidth;
         bar.style.transition = "";
@@ -71,7 +75,7 @@ function useIndicator(active: string, mode: "pill" | "underline") {
 
 /** The category row under the site header, with an underline that slides to the current page. */
 export function CategoryNav({ items }: { items: Item[] }) {
-  const { active, onClick } = useActive();
+  const { active, onClick, fromList } = useActive();
   const { nav, mark } = useIndicator(active, "underline");
   return (
     <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto overscroll-x-contain px-4 py-0.5 text-sm max-md:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
@@ -82,6 +86,7 @@ export function CategoryNav({ items }: { items: Item[] }) {
             key={it.href}
             href={it.href}
             onClick={onClick(it.href)}
+            transitionTypes={fromList && isList(it.href) ? LIST_TO_LIST : undefined}
             data-active={on || undefined}
             aria-current={on ? "page" : undefined}
             className={cx("relative inline-flex h-10 items-center transition-colors hover:text-leaf-700", on && "font-semibold text-leaf-950", it.href === "/products" && "font-medium text-leaf-950")}
@@ -93,7 +98,7 @@ export function CategoryNav({ items }: { items: Item[] }) {
       <span
         ref={mark}
         aria-hidden
-        className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-leaf-950 opacity-0 transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+        className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-[100px] origin-left bg-leaf-950 opacity-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
       />
     </div>
   );
@@ -101,7 +106,7 @@ export function CategoryNav({ items }: { items: Item[] }) {
 
 /** The category list beside the products: a pill glides to the chosen category. */
 export function CategorySidebar({ items }: { items: Item[] }) {
-  const { active, onClick } = useActive();
+  const { active, onClick, fromList } = useActive();
   const { nav, mark } = useIndicator(active, "pill");
   return (
     <div ref={nav} className="group/nav relative mt-3 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-col lg:overflow-visible">
@@ -117,6 +122,7 @@ export function CategorySidebar({ items }: { items: Item[] }) {
             key={it.href}
             href={it.href}
             onClick={onClick(it.href)}
+            transitionTypes={fromList && isList(it.href) ? LIST_TO_LIST : undefined}
             data-active={on || undefined}
             aria-current={on ? "page" : undefined}
             className={cx(

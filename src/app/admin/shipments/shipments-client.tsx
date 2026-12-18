@@ -347,7 +347,7 @@ export function ShipmentsClient(props: {
                 const units = list.reduce((t, o) => t + o.demand, 0);
                 return (
                   <li key={area}>
-                    <label className="sticky top-0 z-10 flex cursor-pointer items-center gap-3 border-y border-line bg-slate-50/95 px-4 py-1.5 text-xs font-semibold text-slate-700 backdrop-blur">
+                    <label className="sticky top-0 z-10 flex cursor-pointer items-center gap-3 border-y border-line bg-slate-50 px-4 py-1.5 text-xs font-semibold text-slate-700">
                       <input
                         type="checkbox"
                         disabled={!pickable.length}

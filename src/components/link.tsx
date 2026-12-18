@@ -27,8 +27,8 @@ export default function Link({ prefetch, onPointerEnter, onPointerLeave, ...prop
   const ours = typeof href === "string" && href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/api/") && !props.target;
   return (
     <NextLink
-      transitionTypes={["nav"]}
       {...props}
+      transitionTypes={props.transitionTypes ?? ["nav"]}
       prefetch={false}
       onPointerEnter={(e) => {
         onPointerEnter?.(e);

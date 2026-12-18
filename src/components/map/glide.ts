@@ -14,6 +14,7 @@ export function useGlide(lat: number, lng: number, ms = 1500) {
   const shown = useRef({ lat, lng });
   useEffect(() => {
     const from = { ...shown.current };
+    if (from.lat === lat && from.lng === lng) return; // already there (just opened, or parked)
     const far = Math.hypot(lat - from.lat, lng - from.lng) > MAX_GLIDE_DEG;
     const start = performance.now();
     let raf = 0;

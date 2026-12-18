@@ -7,7 +7,7 @@ import { type CartSnapshot, cartSnapshot } from "@/app/actions/shop";
 import { Drawer } from "@/components/drawer";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
-import { cx } from "@/components/ui";
+import { BarFill, cx } from "@/components/ui";
 import { aud } from "@/lib/money";
 import { CartLineRow, CartQty } from "./cart/cart-line";
 import { RollingAmount } from "./cart-badge";
@@ -87,7 +87,7 @@ export function CartDrawer({ shop }: { shop?: string }) {
         <div className="shrink-0 border-b border-leaf-950/10 bg-[#f5f1e8] px-5 py-3 text-xs font-medium text-leaf-950">
           {tr("Add {more} more to reach the {min} minimum order", { more: aud(minGap), min: aud(cart.minOrderCents) })}
           <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-leaf-950/8">
-            <div className="h-full rounded-full bg-leaf-700 transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, Math.round((cart.subtotalCents / cart.minOrderCents) * 100))}%` }} />
+            <BarFill pct={(cart.subtotalCents / cart.minOrderCents) * 100} className="bg-leaf-700 duration-700" />
           </div>
         </div>
       ) : cart && cart.priced && cart.lines.length > 0 && cart.freeOverCents > 0 ? (
@@ -95,7 +95,7 @@ export function CartDrawer({ shop }: { shop?: string }) {
         <div className="shrink-0 border-b border-leaf-950/10 px-5 py-3 text-xs text-leaf-900/70">
           {gap > 0 ? tr("Add {more} more for free delivery", { more: aud(gap) }) : tr("Your order has free delivery")}
           <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-leaf-950/8">
-            <div className="h-full rounded-full bg-leaf-700 transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, Math.round((cart.subtotalCents / cart.freeOverCents) * 100))}%` }} />
+            <BarFill pct={(cart.subtotalCents / cart.freeOverCents) * 100} className="bg-leaf-700 duration-700" />
           </div>
         </div>
       ) : null}

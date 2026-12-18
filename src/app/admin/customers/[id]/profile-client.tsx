@@ -39,8 +39,7 @@ export function ProfileTabs({ tabs }: { tabs: ProfileTab[] }) {
       const tab = l.querySelector<HTMLElement>('[aria-selected="true"]');
       if (!tab) return;
       if (!slide) b.style.transition = "none";
-      b.style.width = `${tab.offsetWidth}px`;
-      b.style.transform = `translateX(${tab.offsetLeft}px)`;
+      b.style.transform = `translateX(${tab.offsetLeft}px) scaleX(${tab.offsetWidth / 100})`; // drawn 100px long
       if (!slide) {
         b.getBoundingClientRect();
         b.style.transition = "";
@@ -57,7 +56,7 @@ export function ProfileTabs({ tabs }: { tabs: ProfileTab[] }) {
   return (
     <div>
       <div ref={list} role="tablist" className="relative -mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
-        <span ref={bar} aria-hidden className="absolute bottom-0 left-0 h-0.5 rounded-full bg-blue-600 transition-[transform,width] duration-200 ease-out" />
+        <span ref={bar} aria-hidden className="absolute bottom-0 left-0 h-0.5 w-[100px] origin-left [transform:scaleX(0)] bg-blue-600 transition-transform duration-200 ease-out" />
         {tabs.map((t) => (
           <button
             key={t.key}

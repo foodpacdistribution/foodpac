@@ -29,7 +29,7 @@ export default async function PortalLayout({ children }: { children: React.React
 
   return (
     <div className="print-plain min-h-dvh bg-cream text-leaf-950">
-      <header className="site-header no-print sticky top-0 z-30 border-b border-leaf-950/10 bg-cream/95 backdrop-blur">
+      <header className="site-header no-print sticky top-0 z-30 border-b border-leaf-950/10 bg-cream">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <Logo className="h-9" />

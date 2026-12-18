@@ -69,7 +69,6 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   // Orders entered in the back office say who took them.
   const enteredBy = by && by.role !== "customer" ? by.name : null;
   const fmt = await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" });
-  const day = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
   const today = todayIn(s.timezone);
   // Same rule as the "Missed day" list: confirmed, its day has passed, not delivered.
   const missed = so.status === "confirmed" && so.deliveryDate < today && d?.status !== "delivered";

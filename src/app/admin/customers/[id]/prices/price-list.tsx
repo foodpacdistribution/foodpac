@@ -92,7 +92,7 @@ export function PriceList({ customerId, rows }: { customerId: string; rows: Row[
         </label>
       </div>
 
-      <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/95 px-3 py-2 shadow-sm backdrop-blur lg:top-2">
+      <div className="sticky top-28 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 shadow-sm lg:top-2">
         <label className="flex items-center gap-2 text-xs font-semibold text-blue-900">
           <input type="checkbox" checked={allShown} onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((r) => r.id)) : new Set())} />
           {ids.length ? tr("{n} selected", { n: ids.length }) : tr("Select all")}

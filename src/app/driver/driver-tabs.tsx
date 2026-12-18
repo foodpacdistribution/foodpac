@@ -19,7 +19,7 @@ export function DriverTabs() {
   const pathname = usePathname();
   const tr = useT();
   return (
-    <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+    <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto grid max-w-lg grid-cols-5">
         {TABS.map(({ href, label, icon: Icon }) => {
           const active = href === "/driver" ? pathname === "/driver" : pathname.startsWith(href);

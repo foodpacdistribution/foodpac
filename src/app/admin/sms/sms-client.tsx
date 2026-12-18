@@ -8,7 +8,7 @@ import { FormError, Modal, Toast, type ToastMessage } from "@/components/client-
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
 import { LoadMore, usePaged } from "@/components/load-more";
-import { Badge, btn, Card, CardHeader, cx, EmptyState, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
+import { Badge, BarFill, btn, Card, CardHeader, cx, EmptyState, Field, inputCls, PageHeader, Spinner } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 import { daysBetween } from "@/lib/follow-up";
 import type { listCampaigns, listReplies, SmsContact } from "@/lib/sms-campaigns";
@@ -379,7 +379,7 @@ function History({ campaigns, say }: { campaigns: Campaign[]; say: (r: Result) =
             <p className="mt-2 text-sm break-words whitespace-pre-line text-slate-900">{c.body}</p>
             {going && (
               <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-blue-600 transition-[width] duration-500" style={{ width: `${Math.round((done / c.total) * 100)}%` }} />
+                <BarFill pct={(done / c.total) * 100} className="bg-blue-600" />
               </div>
             )}
             {c.error && (

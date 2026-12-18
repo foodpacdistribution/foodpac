@@ -1,6 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
-import { shiftDate } from "./dates";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { DB } from "./db";
 import { customers, salesOrderItems, salesOrders } from "./db/schema";
 import { UserError } from "./planning";

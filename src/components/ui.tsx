@@ -14,7 +14,7 @@ type Size = "sm" | "md" | "lg" | "icon" | "icon-sm";
 export function btn(variant: Variant = "secondary", size: Size = "md", extra?: string) {
   return clsx(
     // active:scale gives a tap a physical "press", which matters most on the driver's phone.
-    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500",
+    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500",
     {
       // A faint top highlight gives filled buttons a little depth without a gradient.
       primary: "bg-blue-600 text-white hover:bg-blue-700 shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(15_23_42/0.18)]",
@@ -31,6 +31,15 @@ export function btn(variant: Variant = "secondary", size: Size = "md", extra?: s
 /** Busy indicator for buttons and inline loading; takes the text colour. */
 export function Spinner({ className }: { className?: string }) {
   return <span aria-hidden className={clsx("inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent", className)} />;
+}
+
+/**
+ * The filled part of a progress bar (`pct`: 0 to 100). Full length and slid into place rather than
+ * stretched, so the browser moves it without laying the page out again. The bar around it clips it
+ * (overflow-hidden).
+ */
+export function BarFill({ pct, className }: { pct: number; className?: string }) {
+  return <div className={clsx("h-full rounded-full transition-transform ease-out", !className?.includes("duration-") && "duration-500", className)} style={{ transform: `translateX(${Math.min(100, Math.max(0, pct || 0)) - 100}%)` }} />;
 }
 
 export function Card({ id, className, children }: { id?: string; className?: string; children: React.ReactNode }) {

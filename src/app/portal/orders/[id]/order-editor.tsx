@@ -189,7 +189,7 @@ export function OrderEditor({
 
       <AddProducts onAdd={add} onOrder={new Set(lines.filter((l) => l.qty > 0).map((l) => l.productId))} />
 
-      <footer className="sticky bottom-0 z-10 border-t border-leaf-950/10 bg-white/95 px-4 py-3 backdrop-blur">
+      <footer className="sticky bottom-0 z-10 border-t border-leaf-950/10 bg-white px-4 py-3">
         {(error || empty || underMinimum) && (
           <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error ? tr(error) : empty ? tr("An order needs at least one product. To take everything off, cancel the order instead.") : tr("The minimum order is {amount} before GST.", { amount: aud(minOrderCents) })}

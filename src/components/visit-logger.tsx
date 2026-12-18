@@ -491,7 +491,7 @@ function VisitForm({
 
       <FormError message={error} />
       {/* Always in reach: pick a result, tap Save, done. */}
-      <div className="sticky -bottom-4 -mx-5 -mb-4 space-y-2 border-t border-line bg-white/95 px-5 pt-3 pb-4 backdrop-blur">
+      <div className="sticky -bottom-4 -mx-5 -mb-4 space-y-2 border-t border-line bg-white px-5 pt-3 pb-4">
         <button
           type="button"
           className={btn("primary", "lg", "w-full")}

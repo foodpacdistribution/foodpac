@@ -36,7 +36,7 @@ function SwitchButton({ tone, compact, label, short }: { tone: "dark" | "light";
       title={label}
       aria-label={label}
       className={cx(
-        "flex items-center gap-1.5 rounded-full text-xs font-medium transition-[background-color,transform] active:scale-95 disabled:opacity-60",
+        "flex items-center gap-1.5 rounded-full text-xs font-medium transition-[background-color,scale] active:scale-95 disabled:opacity-60",
         compact ? "h-8 px-2.5" : "h-8 px-3",
         tone === "dark" ? "bg-white/10 text-white hover:bg-white/20" : "bg-blue-50 text-blue-700 hover:bg-blue-100",
       )}

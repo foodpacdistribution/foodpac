@@ -56,11 +56,14 @@ export function ListMotion({ className, children }: { className?: string; childr
   );
 }
 
-/** A product's photo: on wider screens it glides between its card and its page (view transition). */
+/**
+ * A product's photo: on wider screens it glides between its card and its page (view transition). Not
+ * from one list to another ("list" links): dozens of photos crossing the page at once made it stutter.
+ */
 export function PhotoMotion({ id, children }: { id: string; children: React.ReactNode }) {
   const onPhone = useOnPhone();
   return (
-    <ViewTransition name={`product-${id}`} share={onPhone ? "none" : { nav: "morph", default: "none" }} default="none">
+    <ViewTransition name={`product-${id}`} share={onPhone ? "none" : { nav: "morph", list: "none", default: "none" }} default="none">
       {children}
     </ViewTransition>
   );

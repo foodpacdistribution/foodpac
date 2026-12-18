@@ -24,7 +24,7 @@ import { OutcomeForm } from "@/app/driver/outcome-form";
 import { AddressInput } from "@/components/address-input";
 import { FormError, Modal, Toast, type ToastMessage } from "@/components/client-ui";
 import { DeliveryMap, type MapStop } from "@/components/map";
-import { btn, cx, Field, inputCls, Spinner } from "@/components/ui";
+import { BarFill, btn, cx, Field, inputCls, Spinner } from "@/components/ui";
 import { multiStopNavigation, navigationUrls } from "@/lib/orders";
 import { parseAddressList, projectRemaining } from "@/lib/quick-route";
 import { describeAccuracy, GOOD_FIX_M, locateBest, LocationError, ROUGH_FIX_M } from "@/lib/locate";
@@ -401,7 +401,7 @@ export function QuickRouteClient({ backHref, depotName, defaultServiceMin, requi
             </button>
             {progress && (
               <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-blue-600 transition-[width] duration-500 ease-out" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                <BarFill pct={(progress.done / progress.total) * 100} className="bg-blue-600" />
               </div>
             )}
           </section>

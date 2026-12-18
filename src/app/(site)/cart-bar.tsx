@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { useBottomBar } from "@/components/bottom-bar";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
-import { cx } from "@/components/ui";
+import { BarFill, cx } from "@/components/ui";
 import { aud } from "@/lib/money";
 import { RollingAmount, useCartCount } from "./cart-badge";
 import { openCart } from "./cart-drawer";
@@ -44,8 +44,8 @@ export function CartBar({ count, totalCents, minGapCents, freeGapCents, freeOver
       >
         {freeOverCents > 0 && (
           // How close the order is to free delivery: a thin rule along the top edge.
-          <div className="h-[3px] bg-leaf-950/8">
-            <div className="h-full bg-leaf-700 transition-[width] duration-700 ease-out" style={{ width: `${spent}%` }} />
+          <div className="h-[3px] overflow-hidden bg-leaf-950/8">
+            <BarFill pct={spent} className="bg-leaf-700 duration-700" />
           </div>
         )}
         <div className="flex items-center gap-4 px-4 py-2.5">
