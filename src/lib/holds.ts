@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { customers, orders, salesOrders } from "./db/schema";
+import { customerLogins, customers, orders, salesOrders } from "./db/schema";
 import { UserError } from "./planning";
 import { dueSql } from "./sale-payments";
 
@@ -54,6 +54,17 @@ export async function assertShippable(db: Pick<DB, "select">, orderIds: string[]
   if (held.length) throw new UserError(`Account locked, can't ship: ${held.map((h) => `${h.number} (${h.customer})`).join(", ")}. Take it off, or unlock the customer first.`);
 }
 
+/** The same owner's other shops (any login that opens this one): locking one shop leaves these able to order. */
+export async function ownersOtherShops(db: DB, customerId: string) {
+  const logins = db.select({ userId: customerLogins.userId }).from(customerLogins).where(eq(customerLogins.customerId, customerId));
+  const shops = db.select({ id: customerLogins.customerId }).from(customerLogins).where(inArray(customerLogins.userId, logins));
+  return db
+    .select({ id: customers.id, name: customers.name, code: customers.code, heldAt: customers.heldAt })
+    .from(customers)
+    .where(and(inArray(customers.id, shops), ne(customers.id, customerId)))
+    .orderBy(asc(customers.name));
+}
+
 /** Locks an account, or changes the reason on one already locked. */
 export async function holdCustomer(db: DB, id: string, reason: string | null, by: string) {
   const [c] = await db
@@ -74,6 +85,17 @@ export async function releaseCustomer(db: DB, id: string) {
   const [c] = await db.update(customers).set({ heldAt: null, heldReason: null, heldBy: null }).where(eq(customers.id, id)).returning({ name: customers.name });
   if (!c) throw new UserError("Customer not found.");
   return c;
+}
+
+/** Locks a shop and the same owner's other shops. Ones locked already keep their own reason. */
+export async function holdWithOtherShops(db: DB, id: string, reason: string | null, by: string) {
+  const others = (await ownersOtherShops(db, id)).filter((s) => !isHeld(s));
+  return db.transaction(async (tx) => {
+    const first = await holdCustomer(tx as unknown as DB, id, reason, by);
+    let out = first.out;
+    for (const s of others) out += (await holdCustomer(tx as unknown as DB, s.id, reason, by)).out;
+    return { name: first.name, out, others: others.length };
+  });
 }
 
 /** Owes too much: more unpaid than their credit limit, or anything past its due date. */

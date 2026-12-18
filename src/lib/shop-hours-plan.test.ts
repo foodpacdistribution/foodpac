@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type DB, schema } from "./db";
 import { customers, depots, drivers, orders, plans, routes, routeStops, settings, users } from "./db/schema";
 import { stampDayHours } from "./geo/shop-google";
-import { applyManualEdit, optimisePlan } from "./planning";
+import { applyManualEdit, optimisePlan, setPlanDispatched } from "./planning";
 import { buildShipment } from "./shipments";
 
 // Shops that close early are reached before they close; a shop shut that day isn't sent out.
@@ -134,5 +134,38 @@ describe("shop hours in the route planner", () => {
     await stampDayHours(db, DATE);
     const [o] = await db.select().from(orders).where(eq(orders.id, ids.early));
     expect(o).toMatchObject({ shopOpenMin: null, shopCloseMin: null, shopClosed: false });
+  });
+});
+
+describe("a locked customer in the route planner", () => {
+  const lock = (key: string, heldAt: Date | null) => db.update(customers).set({ heldAt }).where(eq(customers.id, ids[`c:${key}`]));
+  const reset = async () => {
+    await db.delete(plans).where(eq(plans.deliveryDate, DATE));
+    await db.update(orders).set({ status: "pending", driverId: null }).where(eq(orders.deliveryDate, DATE));
+  };
+
+  it("is left off the plan, saying why, and can't be put on by hand", async () => {
+    await reset();
+    await lock("near", new Date());
+    await optimisePlan(input(), staffId);
+    const seq = (await dayStops()).map((s) => s.orderId);
+    expect(seq).toContain(ids.near2);
+    expect(seq).not.toContain(ids.near);
+    const [plan] = await db.select().from(plans).where(eq(plans.deliveryDate, DATE));
+    expect(plan.unassigned).toContainEqual({ orderId: ids.near, reason: "account_locked" });
+    await expect(applyManualEdit(DATE, [{ driverId, orderIds: [...seq, ids.near] }], staffId)).rejects.toThrow("Account locked");
+    await lock("near", null);
+  });
+
+  it("stops the day being sent when locked after planning", async () => {
+    await reset();
+    await optimisePlan(input(), staffId);
+    expect((await dayStops()).map((s) => s.orderId)).toContain(ids.near);
+    await lock("near", new Date());
+    await expect(setPlanDispatched(DATE, true)).rejects.toThrow("Account locked");
+    expect((await db.select().from(orders).where(eq(orders.id, ids.near)))[0].status).not.toBe("dispatched");
+    await lock("near", null);
+    await setPlanDispatched(DATE, true);
+    expect((await db.select().from(orders).where(eq(orders.id, ids.near)))[0].status).toBe("dispatched");
   });
 });

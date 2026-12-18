@@ -2,6 +2,7 @@
 
 import { Lock, LockOpen, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "@/components/link";
 import { useState, useTransition } from "react";
 import { lockCustomer, unlockCustomer } from "@/app/actions/customers";
 import { FormError, KeptForm, Modal, SubmitButton, Toast, type ToastMessage, useKeptForm } from "@/components/client-ui";
@@ -21,6 +22,7 @@ export function AccountHold({
   held,
   overLimitCents,
   overdueCents,
+  openShops,
 }: {
   customerId: string;
   name: string;
@@ -29,6 +31,8 @@ export function AccountHold({
   /** How far they're over their credit limit (0 = not over, or no limit). */
   overLimitCents: number;
   overdueCents: number;
+  /** The same owner's other shops that aren't locked. */
+  openShops: { id: string; name: string; code: string }[];
 }) {
   const tr = useT();
   const router = useRouter();
@@ -64,8 +68,19 @@ export function AccountHold({
               <b>{tr("Account locked")}</b> {tr("No new orders, and nothing ships until it's unlocked.")}
             </p>
             <p className="text-xs text-red-800/80">
-              {[held.reason, owing, held.by ? tr("Locked {when} by {name}", { when: held.when, name: held.by }) : tr("Locked {when}", { when: held.when })].filter(Boolean).join(" · ")}
+              {[held.reason, owing || tr("Nothing overdue or over the limit now"), held.by ? tr("Locked {when} by {name}", { when: held.when, name: held.by }) : tr("Locked {when}", { when: held.when })].filter(Boolean).join(" · ")}
             </p>
+            {openShops.length > 0 && (
+              <p className="mt-1 text-xs text-red-800/80">
+                {tr("The owner's other shops can still order:")}{" "}
+                {openShops.map((x, i) => (
+                  <span key={x.id}>
+                    {i > 0 && ", "}
+                    <Link href={`/admin/customers/${x.id}`} className="font-medium underline">{`${x.name} (${x.code})`}</Link>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           {canLock && (
             <button type="button" className={btn("secondary", "sm")} disabled={pending} onClick={unlock}>
@@ -101,6 +116,15 @@ export function AccountHold({
           <Field label="Reason (optional)" hint="Only staff see this. The customer is asked to contact you.">
             <input name="reason" maxLength={300} className={inputCls} />
           </Field>
+          {openShops.length > 0 && (
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input type="checkbox" name="otherShops" className="mt-0.5" />
+              <span>
+                {tr("Also lock the owner's other shops")}
+                <span className="block text-xs text-slate-500">{openShops.map((x) => `${x.name} (${x.code})`).join(", ")}</span>
+              </span>
+            </label>
+          )}
           <FormError message={state && !state.ok ? state.error : null} />
           <SubmitButton>{tr("Lock account")}</SubmitButton>
         </KeptForm>

@@ -1,6 +1,6 @@
 import "server-only";
 import { generateText, Output } from "ai";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "./db";
 import {
@@ -19,6 +19,7 @@ import {
   salesOrders,
 } from "./db/schema";
 import { locateOrder, postcodeOf } from "./geo/geocode";
+import { heldDeliveries } from "./holds";
 import { nameLikeness, parseInvoiceText } from "./invoice-text";
 import { UserError } from "./planning";
 import { buildShipment, sendShipment, transferOrder } from "./shipments";
@@ -359,7 +360,8 @@ export type DeliverResult = { id: string; ok: boolean; error?: string };
  * invoice the office already has as a delivery that day (imported, or a shop order) is that
  * delivery: it moves onto this driver's route if it's elsewhere. Anything else becomes a new
  * delivery, placed on the map from its address (or the customer's). Each docket succeeds or
- * fails on its own; one with an address that can't be found waits for the driver to fix it.
+ * fails on its own; one with an address that can't be found waits for the driver to fix it, and
+ * one for a locked customer stays behind while the others go.
  */
 export async function deliverDockets(db: DB, who: Who, ids: string[], date: string): Promise<DeliverResult[]> {
   const driverId = who.driverId;
@@ -372,6 +374,7 @@ export async function deliverDockets(db: DB, who: Who, ids: string[], date: stri
         .from(deliveryDockets)
         .where(and(inArray(deliveryDockets.id, ids.slice(0, MAX_DOCKETS_AT_ONCE * 2)), eq(deliveryDockets.driverId, driverId), isNull(deliveryDockets.addedAt)))
     : [];
+  const locked = new Set(rows.length ? (await db.select({ id: customers.id }).from(customers).where(isNotNull(customers.heldAt))).map((c) => c.id) : []);
   const results: DeliverResult[] = [];
   const toAdd: { docketId: string; orderId: string }[] = [];
   const linked: { docketId: string; orderId: string }[] = [];
@@ -383,6 +386,11 @@ export async function deliverDockets(db: DB, who: Who, ids: string[], date: stri
       continue;
     }
     const existing = d.orderId ? await orderById(db, d.orderId) : await sameInvoice(db, d.orderNumber, d.read, date);
+    // Already with a driver when the customer was locked: that one carries on.
+    if (existing?.status !== "dispatched" && [existing?.customerId, d.customerId].some((id) => id && locked.has(id))) {
+      fail("This customer's account is locked, so this can't go out. Ask the office.");
+      continue;
+    }
     if (existing) {
       if (existing.status === "delivered") {
         fail(`${existing.orderNumber} has already been delivered.`);
@@ -458,6 +466,13 @@ export async function deliverDockets(db: DB, who: Who, ids: string[], date: stri
     toAdd.push({ docketId: d.id, orderId: order.id });
   }
 
+  // A locked customer's stop the office planned earlier comes off, so it doesn't hold up the rest.
+  const planned = linked.length || toAdd.length ? await routeFor(db, driverId, date) : null;
+  if (planned && !planned.dispatchedAt) {
+    const stops = await db.select({ id: routeStops.orderId }).from(routeStops).where(and(eq(routeStops.routeId, planned.id), eq(routeStops.status, "pending")));
+    const off = await heldDeliveries(db, stops.map((s) => s.id));
+    if (off.length) await buildShipment(db, date, driverId, [], off.map((o) => o.id));
+  }
   if (toAdd.length) {
     try {
       await buildShipment(db, date, driverId, toAdd.map((a) => a.orderId));
