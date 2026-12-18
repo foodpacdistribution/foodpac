@@ -44,7 +44,7 @@ import { PIPELINE, requireUser } from "@/lib/auth/dal";
 import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
 import { type CustomerProfile, customerProfile, type TimelineEvent } from "@/lib/customer-profile";
 import { getDb } from "@/lib/db";
-import { customerPrices, products } from "@/lib/db/schema";
+import { customerPrices, products, users } from "@/lib/db/schema";
 import { aud, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS, SHIPPING, shipStage } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { mayServe } from "@/lib/rep-scope";
@@ -53,6 +53,9 @@ import { money } from "@/lib/purchasing/labels";
 import { quoteState, QUOTE_STATUS } from "@/lib/quote-status";
 import { STAGE_INFO } from "@/lib/sales-stage";
 import { todayIn } from "@/lib/time";
+import { customerCarts } from "@/lib/customer-carts";
+import { CartContents } from "@/components/cart-contents";
+import { AccountHold } from "./account-hold";
 import { CreditAdjust } from "./credit-adjust";
 import { EditCustomer, ProfileTabs } from "./profile-client";
 import { VisitButton, VisitList } from "./visits-client";
@@ -78,7 +81,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const db = await getDb();
   const s = await getSettings(db);
   const today = todayIn(s.timezone);
-  const [p, offers] = await Promise.all([customerProfile(db, id, today), offersFor(db, id)]);
+  const [p, offers, [cart]] = await Promise.all([customerProfile(db, id, today), offersFor(db, id), customerCarts(db, id)]);
   if (!p) notFound();
   const office = me.role !== "sales";
   // Their quotes and orders open for the office, and for the salesperson who looks after them.
@@ -95,6 +98,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const stage = STAGE_INFO[c.salesStage];
   const st = p.stats;
   const creditLeft = c.creditLimitCents !== null ? c.creditLimitCents - st.unpaidCents : null;
+  const [heldBy] = c.heldBy ? await db.select({ name: users.name }).from(users).where(eq(users.id, c.heldBy)).limit(1) : [];
 
   const target = { id: c.id, name: c.name, stage: c.salesStage, storeType: c.storeType, contactName: c.contactName, bestTime: c.bestTime };
   const visitsTab = {
@@ -125,6 +129,27 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     // Sales staff come here to see how their visits went; the office for the whole story.
     ...(office ? [activityTab, visitsTab] : [visitsTab, activityTab]),
     { key: "orders", label: "Orders", count: p.sales.length, panel: <OrdersTable p={p} day={day} at={at} office={office} serve={serve} /> },
+    // What they've put in their cart and not ordered yet (the office, and whoever looks after them).
+    ...(serve
+      ? [
+          {
+            key: "cart",
+            label: "Cart",
+            count: cart?.lines.length ?? 0,
+            panel: cart ? (
+              <Card className="overflow-hidden">
+                <CardHeader
+                  title={<T>{"In their cart, not ordered yet"}</T>}
+                  subtitle={cart.updatedAt ? <T vars={{ when: at(cart.updatedAt) }}>{"changed {when}"}</T> : undefined}
+                />
+                <CartContents cart={cart} />
+              </Card>
+            ) : (
+              <Empty icon={ShoppingCart}>{"Their cart is empty"}</Empty>
+            ),
+          },
+        ]
+      : []),
     { key: "deliveries", label: "Deliveries", count: p.deliveries.length, panel: <DeliveriesTable p={p} day={day} at={at} office={office} /> },
     { key: "quotes", label: "Quotes", count: p.quotes.length, panel: <QuotesTable p={p} day={day} today={today} office={office} serve={serve && c.active} customerId={c.id} /> },
     { key: "returns", label: "Returns", count: p.returns.length, panel: <ReturnsTable p={p} day={day} at={at} office={office} /> },
@@ -162,6 +187,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <Badge tone={stage.tone}>{stage.label}</Badge>
               {c.approved ? <Badge tone="green">{"Approved to order"}</Badge> : <Badge tone="amber">{"Needs approval"}</Badge>}
               {!c.active && <Badge>{"Inactive"}</Badge>}
+              {c.heldAt && <Badge tone="red">{"Account locked"}</Badge>}
               {p.login && <Badge tone="blue">{"Portal on"}</Badge>}
               <span className="ml-1">
                 <T vars={{ date: date.format(c.createdAt) }}>{"Customer since {date}"}</T>
@@ -248,6 +274,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           )}
         </div>
       </div>
+
+      <AccountHold
+        customerId={c.id}
+        name={c.name}
+        canLock={office}
+        held={c.heldAt ? { when: at(c.heldAt), reason: c.heldReason, by: heldBy?.name ?? null } : null}
+        overLimitCents={Math.max(0, -(creditLeft ?? 0))}
+        overdueCents={st.overdueCents}
+      />
 
       {/* ---------------------------------------------------------------- numbers */}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">

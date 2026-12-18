@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { aud } from "@/lib/money";
+import { isHeld } from "@/lib/holds";
 import { getSettings } from "@/lib/planning";
 import { canSeePrices, catalogFor, type CatalogItem, getCart, quote, recentlyBought } from "@/lib/shop";
 import { firstOrderOfferFor, openOffer } from "@/lib/first-order-offer";
@@ -31,7 +32,9 @@ export default async function CartPage() {
   const priced = canSeePrices(viewer.customer);
   const [last, again] = lines.length === 0 && priced ? await Promise.all([lastOrder(db, viewer.customer.id), recentlyBought(db, viewer.customer, 4)]) : [null, []];
   const q = quote(lines, s);
-  const blocked = lines.some((l) => l.issue) || q.belowMinimum || !canSeePrices(viewer.customer);
+  // Locked by the office: the notice under the header says to call.
+  const held = isHeld(viewer.customer);
+  const blocked = lines.some((l) => l.issue) || q.belowMinimum || !canSeePrices(viewer.customer) || held;
   // How far from the shop's minimum order (ex GST); while short, that's shown instead of free delivery.
   const minGap = q.belowMinimum && priced ? s.minOrderCents - q.subtotalCents : 0;
   const onlyShort = minGap > 0 && !lines.some((l) => l.issue);
@@ -156,7 +159,9 @@ export default async function CartPage() {
             </dl>
             {blocked ? (
               <span className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-leaf-950/10 text-sm font-semibold text-leaf-900/50">
-                {onlyShort ? (
+                {held ? (
+                  <T>{"Account on hold"}</T>
+                ) : onlyShort ? (
                   <T vars={{ more: aud(minGap) }}>{"Add {more} more to check out"}</T>
                 ) : canSeePrices(viewer.customer) ? (
                   <T>{"Fix the items above to continue"}</T>
@@ -181,7 +186,9 @@ export default async function CartPage() {
               </div>
               {blocked ? (
                 <span className="flex h-12 items-center rounded-md bg-leaf-950/10 px-4 text-sm font-semibold text-leaf-900/50">
-                  {onlyShort ? (
+                  {held ? (
+                    <T>{"Account on hold"}</T>
+                  ) : onlyShort ? (
                     <T vars={{ more: aud(minGap) }}>{"Add {more} more"}</T>
                   ) : canSeePrices(viewer.customer) ? (
                     <T>{"Fix the items above"}</T>

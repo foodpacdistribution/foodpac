@@ -2,10 +2,11 @@ import "server-only";
 import { splitWaiting } from "./back-orders";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { drivers, orders, plans, routes, routeStops, salesOrders, vehicleLocations } from "./db/schema";
+import { customers, drivers, orders, plans, routes, routeStops, salesOrders, vehicleLocations } from "./db/schema";
 import { type LatLng, routeGeometry, travelMatrix } from "./geo/routing";
 import { prepareShopHours } from "./geo/shop-google";
 import { stopWindow, windowRules } from "./shop-hours";
+import { assertShippable, heldDeliveries } from "./holds";
 import { depotFor, getDepots, getSettings, learnTiming, refreshPlanSummary, renumberCompleted, UserError } from "./planning";
 import { nowSecondsIn, todayIn } from "./time";
 import { evaluateRoute } from "./vrp/evaluate";
@@ -28,6 +29,7 @@ export const MAX_SHIPMENT_STOPS = 80;
  * `opts.order` keeps the stops still to do in the order given (order ids) instead of working
  * one out: the driver's own order, re-timed with road times. `opts.keepStart` keeps the route's
  * planned start for a route not yet started (else it's the driver's shift start).
+ * `opts.allowHeld` lets an order whose customer was locked since move between drivers.
  */
 export async function buildShipment(
   db: DB,
@@ -35,8 +37,9 @@ export async function buildShipment(
   driverId: string,
   addOrderIds: string[],
   removeOrderIds: string[] = [],
-  opts: { order?: string[]; keepStart?: boolean } = {},
+  opts: { order?: string[]; keepStart?: boolean; allowHeld?: boolean } = {},
 ) {
+  if (!opts.allowHeld) await assertShippable(db, addOrderIds);
   const s = await getSettings(db);
   const [driver] = await db.select().from(drivers).where(eq(drivers.id, driverId)).limit(1);
   if (!driver || !driver.active) throw new UserError("Choose an active driver.");
@@ -282,13 +285,14 @@ export async function deleteShipment(db: DB, routeId: string) {
 }
 
 /** Puts the shipment on the driver's phone. Linked shop orders move to "Loaded" in the warehouse. */
-export async function sendShipment(db: DB, routeId: string) {
+export async function sendShipment(db: DB, routeId: string, opts: { allowHeld?: boolean } = {}) {
   const [r] = await db.select().from(routes).where(eq(routes.id, routeId)).limit(1);
   if (!r) throw new UserError("Shipment not found.");
   const stopOrders = (await db.select({ orderId: routeStops.orderId }).from(routeStops).where(and(eq(routeStops.routeId, routeId), eq(routeStops.status, "pending")))).map(
     (s) => s.orderId,
   );
   if (!stopOrders.length) throw new UserError("This shipment has no stops left to deliver.");
+  if (!opts.allowHeld) await assertShippable(db, stopOrders);
   // Goods still waiting for stock aren't on the van: they come off onto back orders first.
   const onVan = await db.select({ id: salesOrders.id }).from(salesOrders).where(and(inArray(salesOrders.deliveryOrderId, stopOrders), eq(salesOrders.status, "confirmed")));
   await splitWaiting(db, onVan.map((o) => o.id), null);
@@ -361,11 +365,11 @@ export async function transferOrder(db: DB, routeId: string, orderId: string, to
 
   let target: Awaited<ReturnType<typeof buildShipment>>;
   try {
-    target = await buildShipment(db, date, toDriverId, [orderId]);
+    target = await buildShipment(db, date, toDriverId, [orderId], [], { allowHeld: true });
   } catch (e) {
     // Never leave the order off every route: put it back where it was.
-    const back = await buildShipment(db, date, from.driverId, [orderId], [], { order: fromOrder, keepStart: true }).catch(() => null);
-    if (back && wasSent && !back.dispatchedAt) await sendShipment(db, back.id).catch(() => {});
+    const back = await buildShipment(db, date, from.driverId, [orderId], [], { order: fromOrder, keepStart: true, allowHeld: true }).catch(() => null);
+    if (back && wasSent && !back.dispatchedAt) await sendShipment(db, back.id, { allowHeld: true }).catch(() => {});
     throw e;
   }
   if (!target) throw new UserError("The order couldn't be added to the driver's shipment. Reload the page.");
@@ -380,7 +384,7 @@ export async function transferOrder(db: DB, routeId: string, orderId: string, to
       .from(routeStops)
       .where(and(eq(routeStops.routeId, target.id), sql`${routeStops.orderId} <> ${orderId}`));
     if (others === 0) {
-      await sendShipment(db, target.id);
+      await sendShipment(db, target.id, { allowHeld: true });
       sent = true;
     }
   }
@@ -417,6 +421,7 @@ export async function splitIntoShipments(db: DB, date: string, driverIds: string
     if (o.lat === null || o.lng === null) throw new UserError(`Order ${o.orderNumber}'s address hasn't been located yet. Verify it on the Orders page first.`);
   }
   if (fresh.length !== new Set(orderIds).size) throw new UserError("An order no longer exists. Reload the page.");
+  await assertShippable(db, orderIds);
 
   // What each driver already carries today counts against their van and their day.
   const [plan] = await db.select().from(plans).where(eq(plans.deliveryDate, date)).limit(1);
@@ -534,6 +539,7 @@ export async function shipSalesOrders(db: DB, salesOrderIds: string[], driverId:
     await db.update(orders).set({ status: "pending", driverId: null, updatedAt: new Date() }).where(and(inArray(orders.id, stray), inArray(orders.status, ["planned", "dispatched"])));
     for (const f of found) if (f.deliveryId && stray.includes(f.deliveryId)) f.deliveryStatus = "pending";
   }
+  const held = new Set((await heldDeliveries(db, found.flatMap((f) => (f.deliveryId ? [f.deliveryId] : [])))).map((h) => h.id));
   const byDate = new Map<string, { id: string; number: string }[]>();
   for (const f of found) {
     const on = f.deliveryId ? onShipment.get(f.deliveryId) : undefined;
@@ -552,9 +558,11 @@ export async function shipSalesOrders(db: DB, salesOrderIds: string[], driverId:
             ? "already delivered"
             : f.deliveryStatus !== "pending"
               ? "already on a shipment"
-              : f.lat === null
-                ? "address not located yet: check it on Delivery Orders"
-                : null;
+              : held.has(f.deliveryId)
+                ? "the customer's account is locked"
+                : f.lat === null
+                  ? "address not located yet: check it on Delivery Orders"
+                  : null;
     if (why) skipped.push({ number: f.number, reason: why });
     else byDate.set(f.date!, [...(byDate.get(f.date!) ?? []), { id: f.deliveryId!, number: f.number }]);
   }
@@ -575,13 +583,15 @@ export async function shipSalesOrders(db: DB, salesOrderIds: string[], driverId:
 /** Orders for the day that aren't on any shipment yet, with their shop order (if any) for warehouse status. */
 export async function readyToShip(db: DB, date: string) {
   const rows = await db
-    .select({ o: orders, so: salesOrders })
+    .select({ o: orders, so: salesOrders, heldAt: customers.heldAt })
     .from(orders)
     .leftJoin(salesOrders, eq(salesOrders.deliveryOrderId, orders.id))
+    .leftJoin(customers, eq(customers.id, orders.customerId))
     .where(and(eq(orders.deliveryDate, date), eq(orders.status, "pending")))
     .orderBy(asc(orders.createdAt), asc(orders.orderNumber));
-  return rows.map(({ o, so }) => ({
+  return rows.map(({ o, so, heldAt }) => ({
     id: o.id,
+    held: heldAt !== null,
     orderNumber: o.orderNumber,
     customerName: o.customerName,
     address: o.address,

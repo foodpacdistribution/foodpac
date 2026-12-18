@@ -10,6 +10,8 @@ import { getCurrentCustomer, getCurrentUser } from "@/lib/auth/dal";
 import { accountLinks } from "@/lib/account";
 import { getDb } from "@/lib/db";
 import { getSettings } from "@/lib/planning";
+import { AccountHeld } from "@/components/account-held";
+import { isHeld } from "@/lib/holds";
 import { canSeePrices, getCart, quote } from "@/lib/shop";
 import { categoryHref, SITE } from "./content";
 import { categoryCounts, stockedCategories } from "./live-categories";
@@ -97,6 +99,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       </header>
       {/* Notices from the office, for signed-in customers (back office: Customer Notices). */}
       <CustomerNotices notices={notices} className="max-w-6xl sm:px-6" />
+      {viewer && isHeld(viewer.customer) && <AccountHeld phone={site.phone} className="max-w-6xl sm:px-6" />}
 
 
       {/* Links carry the "nav" type (components/link.tsx): only they move the page. Anything else (the

@@ -30,6 +30,7 @@ export async function orderFormData(db: DB, opts: { customerId?: string; user?: 
         address: customers.address,
         paymentTerms: customers.paymentTerms,
         mustPayFirst: customers.mustPayFirst,
+        held: sql<boolean>`${customers.heldAt} is not null`,
         deliveryDays: customers.deliveryDays,
         approved: customers.approved,
         active: customers.active,

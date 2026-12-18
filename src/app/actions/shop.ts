@@ -16,6 +16,7 @@ import { accountOpened, accountRequested, orderChangedByCustomer, orderConfirmed
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
 import { allowedMethods, canSeePrices, getCart, listCatalog, placeOrder, quote, toPay, usualItems } from "@/lib/shop";
+import { assertCanOrder, isHeld } from "@/lib/holds";
 import { changeMyOrder, type MyLine } from "@/lib/customer-order-edit";
 import { productImageUrl } from "@/lib/product-image";
 import { bindInlineSession, inlineSession, openCardSession, openInlineSession } from "@/lib/payments";
@@ -69,10 +70,11 @@ async function addLines(customerId: string, lines: CartAdd[], mode: "add" | "set
       next = old.byCarton === next.byCarton ? { ...next, qty: old.qty + q } : { qty: units(old) + units(next), byCarton: false };
     }
     next.qty = Math.min(MAX_QTY, next.qty);
+    const line = { ...next, updatedAt: new Date() };
     await db
       .insert(cartItems)
-      .values({ customerId, productId, ...next })
-      .onConflictDoUpdate({ target: [cartItems.customerId, cartItems.productId], set: next });
+      .values({ customerId, productId, ...line })
+      .onConflictDoUpdate({ target: [cartItems.customerId, cartItems.productId], set: line });
   }
 }
 
@@ -208,6 +210,8 @@ export type CartSnapshot = {
   belowMinimum: boolean;
   /** Prices are hidden until the account is approved. */
   priced: boolean;
+  /** The office has locked the account: the cart can't be checked out. */
+  held: boolean;
 };
 
 /** The cart for the slide-in cart panel: its lines and totals. */
@@ -245,6 +249,7 @@ export async function cartSnapshot(): Promise<CartSnapshot | null> {
     minOrderCents: s.minOrderCents,
     belowMinimum: q.belowMinimum,
     priced: canSeePrices(viewer.customer),
+    held: isHeld(viewer.customer),
   };
 }
 
@@ -292,6 +297,7 @@ export async function startCardPayment(useCredit: boolean) {
   return attempt<{ sessionId: string; clientSecret: string; amountCents: number }>(async () => {
     const { user, customer } = await assertCustomer();
     if (!stripeEmbedded() || !canSeePrices(customer) || !allowedMethods(customer, true).includes("card")) throw new UserError("Card payments aren't available right now.");
+    assertCanOrder(customer);
     const db = await getDb();
     const [lines, s] = await Promise.all([getCart(db, customer), getSettings(db)]);
     if (!lines.length) throw new UserError("Your cart is empty.");
@@ -307,6 +313,8 @@ export async function checkout(_prev: unknown, form: FormData) {
     const { user, customer } = await assertCustomer();
     const db = await getDb();
     const s = await getSettings(db);
+    // Before anything is charged or placed.
+    assertCanOrder(customer);
     const method = String(form.get("method")) as PaymentMethod;
     const recipient = str(form, "recipient", 120);
     const address = str(form, "address", 300);

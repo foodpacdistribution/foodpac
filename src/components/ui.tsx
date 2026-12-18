@@ -99,6 +99,7 @@ export const UNASSIGNED_REASON: Record<string, string> = {
   no_vehicles: "No drivers selected",
   not_geocoded: "Address not located",
   shop_closed: "Shop is closed that day (its hours)",
+  account_locked: "Customer's account is locked",
   manual: "Removed by dispatcher",
 };
 

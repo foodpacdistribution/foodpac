@@ -18,6 +18,7 @@ import {
 } from "./db/schema";
 import { checkDayLocations, shownAddress } from "./geo/geocode";
 import { type HoursCheck, prepareShopHours } from "./geo/shop-google";
+import { assertShippable, heldDeliveries } from "./holds";
 import { stopWindow, windowRules } from "./shop-hours";
 import { type LatLng, routeGeometry, travelMatrix } from "./geo/routing";
 import { shiftDate } from "./dates";
@@ -523,7 +524,10 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
   // order or it's already on a route. It stays on the map, so a dispatcher can still add it by hand.
   const onRoute = new Set([...pendingByDriver.values()].flat());
   const shut = (o: (typeof dayOrders)[number]) => o.shopClosed && o.windowStartMin === null && o.windowEndMin === null && !onRoute.has(o.id);
-  const routable = located.filter((o) => !shut(o));
+  // A locked customer's order stays in the warehouse, unless a driver has it already. (Adding to
+  // routes as they are keeps their stops; the plan then can't be sent until it's taken off.)
+  const held = new Set((await heldDeliveries(db, located.map((o) => o.id))).map((h) => h.id).filter((id) => !onRoute.has(id)));
+  const routable = located.filter((o) => !shut(o) && !held.has(o.id));
   if (!located.length) throw new UserError("No geocoded orders left to plan for this date.");
 
   // ----- nodes -----
@@ -635,7 +639,8 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
 
   const unassigned = [
     ...solution.unassigned.map((u) => ({ orderId: u.jobId, reason: u.reason })),
-    ...located.filter(shut).map((o) => ({ orderId: o.id, reason: "shop_closed" })),
+    ...located.filter((o) => held.has(o.id)).map((o) => ({ orderId: o.id, reason: "account_locked" })),
+    ...located.filter((o) => shut(o) && !held.has(o.id)).map((o) => ({ orderId: o.id, reason: "shop_closed" })),
     ...dayOrders.filter((o) => o.lat === null).map((o) => ({ orderId: o.id, reason: "not_geocoded" })),
   ];
 
@@ -683,6 +688,9 @@ export async function applyManualEdit(date: string, assignment: { driverId: stri
     if (!byId.has(id)) throw new UserError("One of the orders is no longer pending. Reload the page.");
     if (!nodeOf.has(`order:${id}`)) throw new UserError("Orders were added after the last optimisation — run Optimise again.");
   }
+  // Nothing new goes on a route for a locked customer (one already there can stay or come off).
+  await assertShippable(db, allIds.filter((id) => byId.get(id)!.status === "pending"));
+  const held = new Set((await heldDeliveries(db, dayOrders.map((o) => o.id))).map((h) => h.id));
 
   const jobs: Job[] = dayOrders
     .filter((o) => nodeOf.has(`order:${o.id}`))
@@ -725,7 +733,7 @@ export async function applyManualEdit(date: string, assignment: { driverId: stri
     // A shop still shut that day keeps saying why, instead of looking like the dispatcher took it off.
     ...dayOrders
       .filter((o) => o.lat !== null && !assigned.has(o.id))
-      .map((o) => ({ orderId: o.id, reason: o.shopClosed && o.windowStartMin === null && o.windowEndMin === null ? "shop_closed" : "manual" })),
+      .map((o) => ({ orderId: o.id, reason: held.has(o.id) ? "account_locked" : o.shopClosed && o.windowStartMin === null && o.windowEndMin === null ? "shop_closed" : "manual" })),
     ...dayOrders.filter((o) => o.lat === null).map((o) => ({ orderId: o.id, reason: "not_geocoded" })),
   ];
 
@@ -1061,6 +1069,10 @@ export async function setPlanDispatched(date: string, dispatched: boolean) {
     throw new UserError("A driver has already started — the plan can't be recalled. Re-optimise instead.");
   }
   const routeIds = rs.map((r) => r.id);
+  if (dispatched && routeIds.length) {
+    const stops = await db.select({ orderId: routeStops.orderId }).from(routeStops).where(and(inArray(routeStops.routeId, routeIds), eq(routeStops.status, "pending")));
+    await assertShippable(db, stops.map((st) => st.orderId));
+  }
   await db.transaction(async (tx) => {
     await tx
       .update(plans)

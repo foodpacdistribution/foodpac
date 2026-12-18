@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { ArrowLeft, ClipboardList, PackageOpen, Pencil, Truck, Undo2 } from "lucide-react";
+import { ArrowLeft, ClipboardList, Lock, PackageOpen, Pencil, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { LinkPending } from "@/components/client-ui";
@@ -158,6 +158,17 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} />
         </div>}
       </div>
+
+      {c.heldAt && (so.status === "confirmed" || so.status === "pending" || backOrder) && d?.status !== "delivered" && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <Lock className="size-5 shrink-0 text-red-600" />
+          <p className="min-w-0 flex-1">
+            <b><T>{"Account locked"}</T></b>{" "}
+            <span className="text-red-800/80"><T>{"Don't pack or ship this order until the customer is unlocked."}</T></span>
+          </p>
+          <Link href={`/admin/customers/${c.id}`} className={btn("secondary", "sm")}><T>{"Open customer"}</T></Link>
+        </div>
+      )}
 
       {backOrder && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">

@@ -158,6 +158,13 @@ export const customers = pgTable("customers", {
   /** Max unpaid invoice balance for account customers. null = no limit. */
   creditLimitCents: integer("credit_limit_cents"),
   /**
+   * Account locked by the office (lib/holds): no new orders and nothing shipped until it's
+   * unlocked. Null = not locked. The reason is for staff; the customer is only told to call.
+   */
+  heldAt: timestamp("held_at", { withTimezone: true }),
+  heldReason: text("held_reason"),
+  heldBy: uuid("held_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  /**
    * A first-order offer set when the account is opened: `firstOrderOffCents` off a first order of
    * at least `firstOrderMinCents` (before GST), given as store credit on that order. Null = none.
    * `firstOrderOfferOrderId` is the order that used it; cancelling that order makes it usable again.
@@ -895,6 +902,8 @@ export const cartItems = pgTable(
     qty: integer("qty").notNull(),
     /** Ordered by the carton (packs × carton size, at the same price per pack). */
     byCarton: boolean("by_carton").notNull().default(false),
+    /** When the customer last added it or changed how many. Null = before this was kept. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
   },
   (t) => [uniqueIndex("cart_items_uq").on(t.customerId, t.productId), index("cart_items_product_idx").on(t.productId)],
 );

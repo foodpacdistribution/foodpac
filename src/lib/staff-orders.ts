@@ -9,6 +9,7 @@ import { UserError } from "./planning";
 import { applyCreditToOrder, releaseOrderCredit } from "./credit";
 import { firstOrderOfferFor, useFirstOrderOffer } from "./first-order-offer";
 import { createDeliveryOrder, dueIn } from "./shop";
+import { assertNotHeld } from "./holds";
 import { fillWaiting, reserveStock, returnStock } from "./stock-allocation";
 import { cartonSize } from "./stock-units";
 import { aud } from "./money";
@@ -98,6 +99,7 @@ export async function createStaffOrder(db: DB, staffId: string, input: StaffOrde
   if (!STAFF_METHODS.includes(input.method)) throw new UserError("Choose invoice or bank transfer.");
   const [customer] = await db.select().from(customers).where(eq(customers.id, input.customerId)).limit(1);
   if (!customer) throw new UserError("Choose a customer.");
+  assertNotHeld(customer);
   if (customer.mustPayFirst && input.method === "invoice") throw new UserError("This customer must pay before ordering, so they can't be invoiced. Choose bank transfer.");
 
   return db.transaction(async (t) => {

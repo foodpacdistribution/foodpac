@@ -33,6 +33,8 @@ export type FormCustomer = {
   nextDay?: string | null;
   /** Must pay before ordering: no invoice, and the order waits until the payment is recorded. */
   mustPayFirst?: boolean;
+  /** Account locked by the office: no new order can be placed. */
+  held?: boolean;
 };
 export type FormProduct = { id: string; sku: string; name: string; packSize: string; unit: string; priceCents: number; cartonPriceCents: number | null; gst: boolean; stock: number; minQty: number; active: boolean; waiting: number };
 
@@ -356,6 +358,7 @@ export function OrderForm(p: OrderFormProps) {
                       {[customer.phone, customer.email].filter(Boolean).join(" · ") || tr("No contact details")} · {tr(PAYMENT_TERMS_LABEL[customer.paymentTerms])}
                     </p>
                     {!customer.approved && <Badge tone="amber" className="mt-1.5">{tr("Not yet approved for the shop")}</Badge>}
+                    {customer.held && <p className="mt-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800 ring-1 ring-red-200">{tr("This customer's account is locked: no new orders, and nothing ships until the office unlocks it.")}</p>}
                   </div>
                   {p.mode === "new" && !fromQuote && (
                     <button className={btn("ghost", "sm")} onClick={() => setCustomerId("")}>

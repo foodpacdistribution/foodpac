@@ -26,6 +26,8 @@ type Row = {
   id: string;
   number: string;
   customer: string;
+  /** The customer's account is locked: it can't ship. */
+  held: boolean;
   items: number;
   totalCents: number;
   deliveryDate: string;
@@ -456,6 +458,7 @@ export function SalesClient({
                       {paymentBadge(r)}
                       {r.status === "confirmed" && shippingBadge(r)}
                       {missedBadge(r)}
+                      {r.held && r.status !== "cancelled" && r.delivery !== "delivered" && <Badge tone="red">{tr("Account locked")}</Badge>}
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
                       {r.status === "back_order" && r.waiting === 0 && <Badge tone="green">{tr("Goods in: check with the customer")}</Badge>}
                     </span>
@@ -493,6 +496,7 @@ export function SalesClient({
                       <p className="text-xs text-slate-500">
                         {r.customer} · {tr(r.items === 1 ? "{n} item" : "{n} items", { n: r.items })}
                       </p>
+                      {r.held && r.status !== "cancelled" && r.delivery !== "delivered" && <Badge tone="red" className="mt-1 mr-1">{tr("Account locked")}</Badge>}
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red" className="mt-1">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
                       {r.status === "back_order" && r.waiting === 0 && <Badge tone="green" className="mt-1">{tr("Goods in: check with the customer")}</Badge>}
                     </td>

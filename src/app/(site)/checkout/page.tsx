@@ -8,6 +8,7 @@ import { creditBalance } from "@/lib/credit";
 import { firstOrderOfferFor } from "@/lib/first-order-offer";
 import { getDb } from "@/lib/db";
 import { customerAddresses } from "@/lib/db/schema";
+import { isHeld } from "@/lib/holds";
 import { getSettings } from "@/lib/planning";
 import { allowedMethods, canSeePrices, getCart, openBalance, quote } from "@/lib/shop";
 import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
@@ -28,7 +29,7 @@ export default async function CheckoutPage() {
     openBalance(db, c.id),
     creditBalance(db, c.id),
   ]);
-  if (!lines.length || lines.some((l) => l.issue) || !canSeePrices(c)) redirect("/cart");
+  if (!lines.length || lines.some((l) => l.issue) || !canSeePrices(c) || isHeld(c)) redirect("/cart");
   const q = quote(lines, s);
   if (q.belowMinimum) redirect("/cart");
   const offerCents = Math.min(await firstOrderOfferFor(db, c, q.subtotalCents), q.totalCents);

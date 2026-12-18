@@ -19,6 +19,7 @@ import { isRealDate, prettyDate } from "@/lib/dates";
 import { cancelAndRefund, sendRefund } from "@/lib/refunds";
 import { recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
+import { heldSales } from "@/lib/holds";
 import { reportError } from "@/lib/report-error";
 import { confirmOrder, daysFor, deliveryDates } from "@/lib/shop";
 import { pruneEmptyRoutes } from "@/lib/shipments";
@@ -272,6 +273,12 @@ export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
     const user = await assertUser(STAFF);
     if (!["new", "picking", "packed", "loaded"].includes(status)) throw new UserError("Unknown status.");
     const db = await getDb();
+    // Locked customers' orders stay in the warehouse; the rest of the ticked ones still go.
+    const held = status === "loaded" ? await heldSales(db, ids) : [];
+    if (held.length) {
+      ids = ids.filter((id) => !held.some((h) => h.id === id));
+      if (!ids.length) throw new UserError(`Account locked, can't ship: ${held.map((h) => `${h.number} (${h.customer})`).join(", ")}. Unlock the customer first.`);
+    }
     // Shipped: goods still waiting for stock didn't go, so they come off onto back orders.
     const split = status === "loaded" ? await splitWaiting(db, ids, user.id) : null;
     const rows = await db
@@ -281,7 +288,7 @@ export async function setFulfilment(ids: string[], status: FulfilmentStatus) {
       .returning({ id: salesOrders.id });
     if (status === "loaded" || status === "new") await logOrder(db, rows.map((r) => r.id), user.id, status === "loaded" ? "shipped" : "unshipped");
     revalidate(ids.length === 1 ? ids[0] : undefined);
-    return { message: status === "loaded" ? `${rows.length} order${rows.length === 1 ? "" : "s"} marked shipped${splitNote(split)}` : `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
+    return { message: status === "loaded" ? `${rows.length} order${rows.length === 1 ? "" : "s"} marked shipped${held.length ? ` · not shipped, account locked: ${held.map((h) => h.number).join(", ")}` : ""}${splitNote(split)}` : `${rows.length} order${rows.length === 1 ? "" : "s"} updated` };
   });
 }
 
