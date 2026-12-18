@@ -7,8 +7,8 @@ import { deliverBackOrder } from "./back-orders";
 import { customerCarts } from "./customer-carts";
 import { changeMyOrder } from "./customer-order-edit";
 import { type DB, schema } from "./db";
-import { cartItems, customerPrices, customers, depots, drivers, orders, plans, products, routes, routeStops, salesOrders, settings, users } from "./db/schema";
-import { assertShippable, heldSales, holdCustomer, owesTooMuch, owingCount, releaseCustomer } from "./holds";
+import { cartItems, customerPrices, customers, depots, drivers, orders, plans, products, routes, routeStops, salesOrders, settings, users, userShops } from "./db/schema";
+import { assertShippable, heldSales, holdCustomer, holdWithOtherShops, owesTooMuch, owingCount, ownersOtherShops, releaseCustomer } from "./holds";
 import { getSettings } from "./planning";
 import { buildShipment, sendShipment, shipSalesOrders, splitIntoShipments, transferOrder } from "./shipments";
 import { getCart, placeOrder } from "./shop";
@@ -136,6 +136,37 @@ describe("a locked customer", () => {
     expect(moved).toMatchObject({ driver: "Bob", sent: true });
     expect((await delivery(so.deliveryOrderId!)).status).toBe("dispatched");
     expect(await db.select().from(routeStops).where(eq(routeStops.orderId, so.deliveryOrderId!))).toHaveLength(1);
+  });
+});
+
+describe("a locked customer's goods that haven't left", () => {
+  it("can't be handed to a driver who is already out", async () => {
+    await db.delete(plans);
+    const [locked, fine] = [await customer(), await customer()];
+    const [a, b] = [await staffOrder(locked.id), await staffOrder(fine.id)];
+    const unsent = (await buildShipment(db, DAY, ann, [a.deliveryOrderId!]))!;
+    const out = (await buildShipment(db, DAY, bob, [b.deliveryOrderId!]))!;
+    await sendShipment(db, out.id);
+    await holdCustomer(db, locked.id, null, staff);
+    await expect(transferOrder(db, unsent.id, a.deliveryOrderId!, bob)).rejects.toThrow("Account locked");
+    // Still where it was, and not on anyone's phone.
+    expect((await db.select().from(routeStops).where(eq(routeStops.orderId, a.deliveryOrderId!))).map((s) => s.routeId)).toEqual([unsent.id]);
+    expect((await delivery(a.deliveryOrderId!)).status).toBe("planned");
+  });
+});
+
+describe("an owner with several shops", () => {
+  it("can have every shop locked at once; one locked before keeps its own reason", async () => {
+    const [one, two, three, stranger] = [await customer(), await customer(), await customer(), await customer()];
+    const [owner] = await db.insert(users).values({ email: "boss@x.test", name: "Boss", role: "customer", passwordHash: "x", customerId: one.id }).returning();
+    await db.insert(userShops).values([{ userId: owner.id, customerId: two.id }, { userId: owner.id, customerId: three.id }]);
+    expect((await ownersOtherShops(db, two.id)).map((s) => s.id).sort()).toEqual([one.id, three.id].sort());
+    expect(await ownersOtherShops(db, stranger.id)).toEqual([]);
+    await holdCustomer(db, three.id, "Bounced cheque", staff);
+    expect(await holdWithOtherShops(db, one.id, "Owes $900", staff)).toEqual({ name: one.name, out: 0, others: 1 });
+    expect((await load(two.id)).heldReason).toBe("Owes $900");
+    expect((await load(three.id)).heldReason).toBe("Bounced cheque");
+    expect((await load(stranger.id)).heldAt).toBeNull();
   });
 });
 

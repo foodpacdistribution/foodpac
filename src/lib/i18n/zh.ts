@@ -23,6 +23,12 @@ export const ZH: Record<string, string> = {
   "This customer's account is locked: no new orders, and nothing ships until the office unlocks it.": "这个客户的账号已锁定：办公室解锁之前不能下新订单，也不能发货。",
   "Your account is on hold, so new orders can't be placed. Please contact us.": "您的账号已暂停，暂时不能下新订单。请联系我们。",
   "Account on hold": "账号已暂停",
+  "Nothing overdue or over the limit now": "现在没有逾期，也没有超额度",
+  "The owner's other shops can still order:": "老板的其他店仍可下单：",
+  "Also lock the owner's other shops": "同时锁定老板的其他店",
+  "Left off, account locked:": "账号已锁定，未列入：",
+  "Account locked, can't ship until unlocked:": "账号已锁定，解锁前不能发货：",
+  "This customer's account is locked, so this can't go out. Ask the office.": "这个客户的账号已锁定，这单不能送。请联系办公室。",
   "Customer Carts": "顾客购物车",
   "What customers have put in their cart and haven't ordered yet. Reload the page for the latest.": "顾客加进购物车但还没下单的产品。刷新页面可看最新内容。",
   "All carts are empty": "所有购物车都是空的",
@@ -4168,6 +4174,8 @@ export const ZH: Record<string, string> = {
 
 /** Messages with a variable part. */
 export const ZH_PATTERNS: [RegExp, string][] = [
+  [new RegExp("^(.+) and (\\d+) more of their shops locked: no new orders, nothing shipped$"), "$1 和老板的其他 $2 家店已锁定：不能下单，也不能发货"],
+  [new RegExp("^(.+) and (\\d+) more of their shops locked\\. (\\d+) of their deliveries already with a driver: call the driver if they shouldn't go\\.$"), "$1 和老板的其他 $2 家店已锁定。有 $3 个配送已在司机手上，如果不该送请给司机打电话。"],
   [new RegExp("^(.+) locked: no new orders, nothing shipped$"), "$1 已锁定：不能下单，也不能发货"],
   [new RegExp("^(.+) locked\\. (\\d+) of their deliveries already with a driver: call the driver if they shouldn't go\\.$"), "$1 已锁定。有 $2 个配送已在司机手上，如果不该送请给司机打电话。"],
   [new RegExp("^(.+) unlocked$"), "$1 已解锁"],

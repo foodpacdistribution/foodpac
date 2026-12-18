@@ -12,7 +12,7 @@ import { assertCodeFree, codeOwner, codeTaken } from "@/lib/customer-code";
 import { cleanCode, type CustomerImportRow, MAX_CUSTOMER_ROWS } from "@/lib/customer-import";
 import { applyCustomerImport, type CustomerImportResult, linkOrdersToCustomer, removeCustomer } from "@/lib/customers";
 import { locateCustomersLater } from "@/lib/customer-locations";
-import { holdCustomer, releaseCustomer } from "@/lib/holds";
+import { holdCustomer, holdWithOtherShops, releaseCustomer } from "@/lib/holds";
 import { type DB, getDb } from "@/lib/db";
 import { accountApproved, accountOpened, customerCodeChanged, loginWelcomes } from "@/lib/notify";
 import { emailEnabled } from "@/lib/email";
@@ -129,9 +129,12 @@ export async function lockCustomer(_prev: unknown, form: FormData) {
     const me = await assertUser(STAFF);
     const id = String(form.get("id") ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new UserError("Customer not found.");
-    const r = await holdCustomer(await getDb(), id, String(form.get("reason") ?? "").trim().slice(0, 300) || null, me.id);
+    const reason = String(form.get("reason") ?? "").trim().slice(0, 300) || null;
+    const db = await getDb();
+    const r = form.get("otherShops") === "on" ? await holdWithOtherShops(db, id, reason, me.id) : { ...(await holdCustomer(db, id, reason, me.id)), others: 0 };
     revalidateHold(id);
-    return { message: r.out ? `${r.name} locked. ${r.out} of their deliveries already with a driver: call the driver if they shouldn't go.` : `${r.name} locked: no new orders, nothing shipped` };
+    const who = r.others ? `${r.name} and ${r.others} more of their shops` : r.name;
+    return { message: r.out ? `${who} locked. ${r.out} of their deliveries already with a driver: call the driver if they shouldn't go.` : `${who} locked: no new orders, nothing shipped` };
   });
 }
 

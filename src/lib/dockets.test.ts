@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type DB, schema } from "./db";
 import { customers, deliveryDockets, depots, drivers, orders, routes, routeStops, settings, users } from "./db/schema";
 import { addDocket, cleanRead, deliverDockets, listDockets, readProblem, searchForDocket, updateDocket } from "./dockets";
-import { buildShipment } from "./shipments";
+import { buildShipment, sendShipment } from "./shipments";
 
 const DATE = "2026-11-18";
 let db: DB;
@@ -153,6 +153,47 @@ describe("photographed invoices", () => {
     const [samDocket] = await db.insert(deliveryDockets).values({ driverId: sam.driverId, deliveryDate: DATE, mime: "image/jpeg", bytes: 1, data: photo.data, customerName: "X", address: "Y" }).returning();
     await expect(deliverDockets(db, kim, [samDocket.id], DATE)).resolves.toEqual([]);
     await expect(updateDocket(db, kim, samDocket.id, { orderNumber: null, customerName: "Z", address: "Z", phone: null })).rejects.toThrow(/gone/);
+  });
+});
+
+describe("a locked customer's invoice", () => {
+  const DAY = "2026-11-25";
+  const spot = { lat: -27.47, lng: 153.025, geocodeStatus: "ok" as const };
+  const shop = async (name: string, heldAt: Date | null) =>
+    (await db.insert(customers).values({ name, address: `${name} St, Brisbane QLD 4000`, ...spot, geocodedAddress: `${name} St, Brisbane QLD 4000`, heldAt }).returning())[0];
+  const office = async (n: string, c: { id: string; name: string; address: string | null }) =>
+    (await db.insert(orders).values({ orderNumber: n, deliveryDate: DAY, customerName: c.name, address: c.address!, ...spot, customerId: c.id }).returning())[0];
+  const docket = async (n: string, c: { id: string; name: string; address: string | null }) =>
+    (await db.insert(deliveryDockets).values({ driverId: sam.driverId, deliveryDate: DAY, mime: "image/jpeg", bytes: 1, data: photo.data, orderNumber: n, customerName: c.name, address: c.address, customerId: c.id }).returning())[0].id;
+  const status = async (n: string) => (await db.select({ s: orders.status }).from(orders).where(eq(orders.orderNumber, n)))[0]?.s;
+
+  it("stays behind while the others go, and a locked stop already planned comes off", async () => {
+    const fine = await shop("Fine Cafe", null);
+    const bad = await shop("Owing Cafe", null);
+    const planned = await office("LK-1", bad);
+    await buildShipment(db, DAY, sam.driverId, [planned.id]);
+    await db.update(customers).set({ heldAt: new Date() }).where(eq(customers.id, bad.id));
+    const [ok, fresh, onRoute] = [await docket("LK-2", fine), await docket("LK-3", bad), await docket("LK-1", bad)];
+    const res = new Map((await deliverDockets(db, sam, [ok, fresh, onRoute], DAY)).map((r) => [r.id, r]));
+    expect(res.get(ok)).toEqual({ id: ok, ok: true });
+    for (const id of [fresh, onRoute]) expect(res.get(id)).toMatchObject({ ok: false, error: expect.stringMatching(/account is locked/) });
+    expect(await status("LK-2")).toBe("dispatched");
+    expect(await status("LK-1")).toBe("pending"); // back with the office
+    expect(await status("LK-3")).toBeUndefined(); // no delivery made for it
+    expect(await db.select().from(routeStops).where(eq(routeStops.orderId, planned.id))).toHaveLength(0);
+    // Unlocked: the same photos can be added.
+    await db.update(customers).set({ heldAt: null }).where(eq(customers.id, bad.id));
+    expect((await deliverDockets(db, sam, [fresh, onRoute], DAY)).every((r) => r.ok)).toBe(true);
+  });
+
+  it("carries on when the delivery was already out", async () => {
+    const c = await shop("Late Lock", null);
+    const o = await office("LK-9", c);
+    // Kim has it out already.
+    await sendShipment(db, (await buildShipment(db, DAY, kim.driverId, [o.id]))!.id);
+    const id = await docket("LK-9", c);
+    await db.update(customers).set({ heldAt: new Date() }).where(eq(customers.id, c.id));
+    expect(await deliverDockets(db, sam, [id], DAY)).toEqual([{ id, ok: true }]);
   });
 });
 

@@ -18,7 +18,8 @@ export const metadata: Metadata = { title: "Pick list" };
  * Warehouse pick list: one list of what to take off the shelf, with photos, counted the way it was
  * bought (see pickRows). Each customer's share is on their invoice.
  * Chosen orders (?ids=), one delivery day (?date=), or by default everything not yet packed from
- * today on, since goods are usually picked the day before they go out.
+ * today on, since goods are usually picked the day before they go out. Locked customers' orders can't
+ * ship, so they're named but left off, unless they were chosen.
  */
 export default async function PickListPage({ searchParams }: { searchParams: Promise<{ ids?: string; date?: string }> }) {
   await requireUser(STAFF);
@@ -32,12 +33,14 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
     : date
       ? eq(salesOrders.deliveryDate, date)
       : and(inArray(salesOrders.fulfilment, ["new", "picking"]), gte(salesOrders.deliveryDate, today));
-  const so = await db
-    .select({ so: salesOrders, customer: customers.name })
+  const found = await db
+    .select({ so: salesOrders, customer: customers.name, heldAt: customers.heldAt })
     .from(salesOrders)
     .innerJoin(customers, eq(customers.id, salesOrders.customerId))
     .where(and(eq(salesOrders.status, "confirmed"), which))
     .orderBy(asc(salesOrders.deliveryDate), asc(salesOrders.number));
+  const locked = found.filter((r) => r.heldAt && r.so.fulfilment !== "loaded");
+  const so = ids.length ? found : found.filter((r) => !locked.includes(r));
   const items = so.length
     ? await db.select().from(salesOrderItems).where(inArray(salesOrderItems.salesOrderId, so.map((r) => r.so.id))).orderBy(asc(salesOrderItems.sku))
     : [];
@@ -67,6 +70,11 @@ export default async function PickListPage({ searchParams }: { searchParams: Pro
               </p>
               {so.length > 0 && <p className="mt-1 text-xs text-slate-500">{so.map((r) => `${r.so.number} ${r.customer}`).join(" · ")}</p>}
             </>
+          )}
+          {locked.length > 0 && (
+            <p className="mt-1 text-xs font-medium text-red-700">
+              <T>{ids.length ? "Account locked, can't ship until unlocked:" : "Left off, account locked:"}</T> {locked.map((r) => `${r.so.number} ${r.customer}`).join(" · ")}
+            </p>
           )}
         </div>
         <PrintAllButton auto={false} className={btn("primary", "md", "no-print")} label="Print" />

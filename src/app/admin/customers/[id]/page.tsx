@@ -62,6 +62,7 @@ import { VisitButton, VisitList } from "./visits-client";
 import { StoreDetails } from "./store-details";
 import { DeliveryHours } from "./delivery-hours";
 import { googleConfigured } from "@/lib/geo/shop-google";
+import { ownersOtherShops } from "@/lib/holds";
 import { NOT_NOW_REASONS } from "@/lib/visits";
 import { STORE_TYPES } from "@/lib/store-types";
 import { type Offer, WorthOffering } from "./worth-offering";
@@ -99,6 +100,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const st = p.stats;
   const creditLeft = c.creditLimitCents !== null ? c.creditLimitCents - st.unpaidCents : null;
   const [heldBy] = c.heldBy ? await db.select({ name: users.name }).from(users).where(eq(users.id, c.heldBy)).limit(1) : [];
+  // The same owner's other shops order on their own: locking this one doesn't stop them.
+  const openShops = (await ownersOtherShops(db, id)).filter((x) => !x.heldAt).map((x) => ({ id: x.id, name: x.name, code: x.code }));
 
   const target = { id: c.id, name: c.name, stage: c.salesStage, storeType: c.storeType, contactName: c.contactName, bestTime: c.bestTime };
   const visitsTab = {
@@ -267,9 +270,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <Link href={`/admin/quotes/new?customer=${c.id}`} className={btn("secondary")}>
                 <FileText className="size-4" /> <T>{"New quote"}</T>
               </Link>
-              <Link href={`/admin/sales/new?customer=${c.id}`} className={btn("primary")}>
-                <ShoppingCart className="size-4" /> <T>{"New order"}</T>
-              </Link>
+              {!c.heldAt && (
+                <Link href={`/admin/sales/new?customer=${c.id}`} className={btn("primary")}>
+                  <ShoppingCart className="size-4" /> <T>{"New order"}</T>
+                </Link>
+              )}
             </>
           )}
         </div>
@@ -282,6 +287,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         held={c.heldAt ? { when: at(c.heldAt), reason: c.heldReason, by: heldBy?.name ?? null } : null}
         overLimitCents={Math.max(0, -(creditLeft ?? 0))}
         overdueCents={st.overdueCents}
+        openShops={openShops}
       />
 
       {/* ---------------------------------------------------------------- numbers */}

@@ -358,6 +358,9 @@ export async function transferOrder(db: DB, routeId: string, orderId: string, to
     if (n + 1 > MAX_SHIPMENT_STOPS) throw new UserError(`A shipment can hold up to ${MAX_SHIPMENT_STOPS} stops.`);
   }
 
+  // Onto a shipment that's already out means sent: not for a locked customer's goods that haven't left.
+  if (toRoute?.dispatchedAt) await assertShippable(db, [orderId]);
+
   const wasSent = !!from.dispatchedAt;
   const fromOrder = stops.filter((st) => st.status === "pending").map((st) => st.orderId);
   // The first driver's remaining stops stay in the order they have them (they may have arranged it).
