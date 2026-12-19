@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isTheme, THEME_COOKIE } from "@/lib/theme";
 import { attempt } from "@/lib/action";
-import { getCurrentUser, renewSession, shopCount } from "@/lib/auth/dal";
+import { assertUser, getCurrentUser, renewSession, shopCount, STAFF } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp, verifyPassword } from "@/lib/auth/password";
 import { afterLogin, CHOOSE_PASSWORD, CHOOSE_SHOP, homeFor, SESSION_COOKIE, sessionCookieOptions, signResetToken, signSession, verifyResetToken, verifySession } from "@/lib/auth/session";
 import { findLogin, loginId, loginsByCode } from "@/lib/auth/login-id";
@@ -18,7 +18,7 @@ import { emailEnabled } from "@/lib/email";
 import { passwordReset, passwordResetNoAccount } from "@/lib/notify";
 import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
 import { UserError } from "@/lib/planning";
-import { SHOP_COOKIE } from "@/lib/shop-cookie";
+import { ACTING_COOKIE, SHOP_COOKIE } from "@/lib/shop-cookie";
 
 export async function login(_prev: { error?: string } | undefined, form: FormData) {
   // An email, or a customer code.
@@ -45,6 +45,7 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
   const token = await signSession({ sub: user.id, role: user.role, name: user.name, driverId: user.driverId, stamp: passwordStamp(user.passwordHash), pwc: user.mustChangePassword, shop: customerId, pick });
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, sessionCookieOptions);
+  jar.delete(ACTING_COOKIE);
   if (customerId) jar.set(SHOP_COOKIE, customerId, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 7 });
   // The account's language wins over whatever this device had.
   if (isLocale(user.locale)) jar.set(LOCALE_COOKIE, user.locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
@@ -70,6 +71,36 @@ export async function chooseShop(shopId: string, next: string) {
 }
 
 /**
+ * Opens a customer's account in the shop for office staff, to fill their list or cart for them. They
+ * stay signed in as themselves (the back office carries on in other tabs, and what they do is noted
+ * as theirs); the customer's password isn't needed or touched.
+ */
+export async function openAsCustomer(customerId: string) {
+  return attempt(async () => {
+    const me = await assertUser(STAFF);
+    const id = String(customerId);
+    const [c] = /^[0-9a-f-]{36}$/i.test(id) ? await (await getDb()).select({ id: customers.id, active: customers.active, approved: customers.approved }).from(customers).where(eq(customers.id, id)).limit(1) : [];
+    if (!c) throw new UserError("Customer not found.");
+    if (!c.active) throw new UserError("This customer is inactive.");
+    if (!c.approved) throw new UserError("Approve this customer first: they can't see prices or order yet.");
+    // An admin's own shop account is simply theirs.
+    await renewSession(me, me.role, undefined, c.id === me.id ? undefined : c.id);
+    // Shop pages kept on the device are someone else's.
+    revalidatePath("/", "layout");
+    redirect("/products");
+  });
+}
+
+/** Closes the customer's account again, back to their page in the back office. */
+export async function leaveCustomer() {
+  const me = await getCurrentUser();
+  if (!me) redirect("/login");
+  await renewSession(me, me.role);
+  revalidatePath("/", "layout");
+  redirect(me.actingFor ? `/admin/customers/${me.actingFor.id}` : homeFor(me.role));
+}
+
+/**
  * Switches the login to another job this person does (a driver who also sells), and opens that
  * role's pages. Only roles an admin has given them.
  */
@@ -86,6 +117,7 @@ export async function logout(form?: FormData) {
   const jar = await cookies();
   const session = await verifySession(jar.get(SESSION_COOKIE)?.value);
   jar.delete(SESSION_COOKIE);
+  jar.delete(ACTING_COOKIE);
   // Customers go back to the shop; staff, drivers and "Switch account" go to the sign-in page.
   redirect(form?.get("switch") || session?.role !== "customer" ? "/login" : "/");
 }

@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cleanAbn } from "@/lib/abn";
 import { attempt } from "@/lib/action";
-import { assertCustomer, getCurrentCustomer } from "@/lib/auth/dal";
+import { assertCustomer, assertCustomerThemselves, getCurrentCustomer } from "@/lib/auth/dal";
 import { hashPassword, passwordStamp } from "@/lib/auth/password";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth/session";
 import { countAttempt } from "@/lib/auth/throttle";
@@ -102,12 +102,12 @@ export async function setCartQty(productId: string, qty: number, byCarton = fals
 /** Adds a product to the customer's own list ("My list"), or takes it off. */
 export async function setFavourite(productId: string, on: boolean) {
   return attempt(async () => {
-    const { customer } = await assertCustomer();
+    const { user, customer } = await assertCustomer();
     const db = await getDb();
     if (on) {
       const [p] = await db.select({ id: products.id }).from(products).where(and(eq(products.id, productId), eq(products.active, true))).limit(1);
       if (!p) throw new UserError("This product isn't available.");
-      await db.insert(favourites).values({ customerId: customer.id, productId }).onConflictDoNothing();
+      await db.insert(favourites).values({ customerId: customer.id, productId, addedBy: user.actingFor ? user.id : null }).onConflictDoNothing();
     } else {
       await db.delete(favourites).where(and(eq(favourites.customerId, customer.id), eq(favourites.productId, productId)));
     }
@@ -435,9 +435,10 @@ export async function changeOrder(salesOrderId: string, lines: MyLine[], seen: s
   return attempt(async () => {
     const { user, customer } = await assertCustomer();
     const db = await getDb();
-    const r = await changeMyOrder(db, customer, user.id, String(salesOrderId), { lines, seen: String(seen ?? "") }, await getSettings(db));
+    const r = await changeMyOrder(db, customer, user.id, String(salesOrderId), { lines, seen: String(seen ?? ""), byStaff: !!user.actingFor }, await getSettings(db));
     if (!r.changed) return { message: "Nothing to change" };
-    after(() => orderChangedByCustomer(salesOrderId, r.detail));
+    // The office needn't be told of its own change.
+    if (!user.actingFor) after(() => orderChangedByCustomer(salesOrderId, r.detail));
     revalidatePath("/portal", "layout");
     revalidatePath("/admin/sales");
     revalidatePath(`/admin/sales/${salesOrderId}`);
@@ -617,7 +618,7 @@ async function requestOrigin() {
 /** The customer's own "time to reorder" emails, on or off. */
 export async function setMyRestockEmails(on: boolean) {
   return attempt(async () => {
-    const { customer } = await assertCustomer();
+    const { customer } = await assertCustomerThemselves();
     const db = await getDb();
     await db.update(customers).set({ restockEmails: on === true }).where(eq(customers.id, customer.id));
     revalidatePath("/portal/profile");
@@ -628,7 +629,7 @@ export async function setMyRestockEmails(on: boolean) {
 /** The customer's own texts (offers and reorder reminders), on or off, and the mobile they go to. */
 export async function setMyTexts(on: boolean, mobile: string) {
   return attempt(async () => {
-    const { customer } = await assertCustomer();
+    const { customer } = await assertCustomerThemselves();
     await setOwnTexts(await getDb(), customer.id, on === true, String(mobile ?? ""));
     revalidatePath("/portal/profile");
     return { message: on ? "Texts on" : "Texts off" };

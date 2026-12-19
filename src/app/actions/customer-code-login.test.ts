@@ -16,7 +16,7 @@ vi.mock("@/lib/auth/dal", async (orig) => ({ ...(await orig<typeof import("@/lib
 vi.mock("@/lib/customer-locations", () => ({ locateCustomersLater: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/server", () => ({ after: () => {} }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ set: (k: string, v: string) => void cookieJar.set(k, v) }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ set: (k: string, v: string) => void cookieJar.set(k, v), delete: (k: string) => void cookieJar.delete(k) }) }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw Object.assign(new Error(`to ${to}`), { digest: `NEXT_REDIRECT;${to}` });

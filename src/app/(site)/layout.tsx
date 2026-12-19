@@ -1,6 +1,7 @@
 import { Clock, Heart, Mail, Phone, ShoppingCart, UserRound } from "lucide-react";
 import { AccountMenu } from "@/components/account-menu";
 import { LanguageSwitch } from "@/components/language-switch";
+import { ActingStrip } from "@/components/acting-strip";
 import { ShopStrip } from "@/components/shop-strip";
 import { CustomerNotices } from "@/components/customer-notices";
 import { noticesToShow } from "@/lib/notices";
@@ -55,7 +56,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           <SearchBox className="hidden flex-1 md:flex" />
           <nav className="ml-auto flex items-center gap-1 text-sm font-medium">
             {user ? (
-              <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={user.role === "customer" ? viewer?.customer.name : undefined} links={accountLinks(user.role)} />
+              <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={user.role === "customer" ? viewer?.customer.name : undefined} links={accountLinks(user.role, !!user.actingFor)} />
             ) : (
               <>
                 <LanguageSwitch className="mr-1 hidden sm:inline-flex" />
@@ -96,6 +97,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           />
         </nav>
         {shop && <ShopStrip shop={shop} shops={user!.shops} />}
+        {user && user.role !== "customer" && <ActingStrip shop={user.actingFor} />}
       </header>
       {/* Notices from the office, for signed-in customers (back office: Customer Notices). */}
       <CustomerNotices notices={notices} className="max-w-6xl sm:px-6" />
@@ -185,7 +187,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           </div>
         </div>
       </footer>
-      {viewer && <CartDrawer shop={shop?.name} />}
+      {viewer && <CartDrawer shop={shop?.name ?? user?.actingFor?.name} />}
       {viewer && <CartBar count={cartCount} totalCents={q?.totalCents ?? 0} minGapCents={q?.belowMinimum ? settings.minOrderCents - q.subtotalCents : 0} freeGapCents={Math.max(0, freeGap)} freeOverCents={q && settings.deliveryFeeCents > 0 && settings.freeDeliveryOverCents > 0 ? settings.freeDeliveryOverCents : 0} />}
       <SiteAnalytics />
     </div>

@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { Clock, ShoppingCart, Store } from "lucide-react";
 import Link from "@/components/link";
 import { ViewTransition } from "react";
+import { ActingStrip } from "@/components/acting-strip";
 import { ShopStrip } from "@/components/shop-strip";
 import { CustomerNotices } from "@/components/customer-notices";
 import { noticesToShow } from "@/lib/notices";
@@ -50,11 +51,12 @@ export default async function PortalLayout({ children }: { children: React.React
               <ShoppingCart className="size-4 sm:size-3.5" /> <span className="max-sm:sr-only"><T>{"Cart"}</T></span>
               <CartBadge count={cartCount} />
             </Link>
-            <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={user.role === "customer" ? c?.name : undefined} links={accountLinks(user.role)} />
+            <AccountMenu name={user.name} email={user.email} role={user.role} subtitle={user.role === "customer" ? c?.name : undefined} links={accountLinks(user.role, !!user.actingFor)} />
           </div>
         </div>
         <PortalNav />
         {shop && <ShopStrip shop={shop} shops={user.shops} />}
+        {user.role !== "customer" && <ActingStrip shop={user.actingFor} />}
       </header>
       {/* Notices from the office (back office: Customer Notices). */}
       <CustomerNotices notices={notices} />

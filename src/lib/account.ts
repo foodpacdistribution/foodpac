@@ -14,8 +14,9 @@ export function initials(name: string) {
     .toUpperCase();
 }
 
-/** Links for each role's menu. */
-export function accountLinks(role: keyof typeof ROLE_LABEL): AccountLink[] {
+/** Links for each role's menu; `acting` while office staff have a customer's account open in the shop. */
+export function accountLinks(role: keyof typeof ROLE_LABEL, acting = false): AccountLink[] {
+  if (acting) return [...accountLinks("customer").filter((l) => l.href !== "/portal/profile"), { href: "/admin", label: "Back office" }];
   if (role === "customer")
     return [
       { href: "/portal", label: "My account" },

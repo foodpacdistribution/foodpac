@@ -8,6 +8,7 @@ import { getCurrentCustomer, isStaffShop } from "@/lib/auth/dal";
 import { linkOrdersToCustomer } from "@/lib/customers";
 import { prettyDate } from "@/lib/dates";
 import { creditBalance } from "@/lib/credit";
+import { loginOf } from "@/lib/customer-account";
 import { getDb } from "@/lib/db";
 import { amountDue, aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
@@ -37,7 +38,7 @@ export default async function PortalOverview() {
   const s = await getSettings(db);
   const site = siteInfo(s);
   const today = todayIn(s.timezone);
-  const [orders, again, storeCredit, list] = await Promise.all([listSalesOrders(db, c.id, 60, { tz: s.timezone }), recentlyBought(db, c, 4), creditBalance(db, c.id), listSize(db, c.id)]);
+  const [orders, again, storeCredit, list, contact] = await Promise.all([listSalesOrders(db, c.id, 60, { tz: s.timezone }), recentlyBought(db, c, 4), creditBalance(db, c.id), listSize(db, c.id), user.actingFor ? loginOf(db, c.id) : user]);
 
   const month = today.slice(0, 7);
   const monthOf = (d: Date) => todayIn(s.timezone, d).slice(0, 7);
@@ -59,7 +60,7 @@ export default async function PortalOverview() {
       {/* Who's signed in and their account, as a plain heading; the shop is one tap away. */}
       <section className="stagger pt-2" style={{ "--i": 0 } as React.CSSProperties}>
         <p className="text-sm text-leaf-900/55">
-          <T>{greeting(s.timezone)}</T>, {user.name.split(" ")[0]}
+          <T>{greeting(s.timezone)}</T>{contact && `, ${contact.name.split(" ")[0]}`}
         </p>
         <div className="mt-1.5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="min-w-0">
@@ -223,7 +224,7 @@ export default async function PortalOverview() {
             </div>
             <dl className="mt-3 space-y-2.5 text-leaf-900/75">
               <Detail label={<T>{"Customer code"}</T>} value={c.code} />
-              <Detail label={<T>{"Contact"}</T>} value={`${user.name} · ${user.email}`} />
+              <Detail label={<T>{"Contact"}</T>} value={contact ? `${contact.name} · ${contact.email}` : "—"} />
               {c.phone && <Detail label={<T>{"Phone"}</T>} value={c.phone} />}
               {c.address && <Detail label={<T>{"Delivery address"}</T>} value={c.address} />}
               {c.abn && <Detail label={<T>{"ABN"}</T>} value={c.abn} />}

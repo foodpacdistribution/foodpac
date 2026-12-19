@@ -55,6 +55,7 @@ import { STAGE_INFO } from "@/lib/sales-stage";
 import { todayIn } from "@/lib/time";
 import { customerCarts } from "@/lib/customer-carts";
 import { CartContents } from "@/components/cart-contents";
+import { OpenAsCustomer } from "@/components/acting-strip";
 import { AccountHold } from "./account-hold";
 import { CreditAdjust } from "./credit-adjust";
 import { EditCustomer, ProfileTabs } from "./profile-client";
@@ -199,6 +200,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {/* Their account in the shop, to fill their list or cart for them (the office). */}
+          {office && c.active && c.approved && <OpenAsCustomer customerId={c.id} />}
           {serve && <VisitButton customer={target} today={today} />}
           {c.phone && (
             <a href={`tel:${c.phone.replace(/\s+/g, "")}`} className={btn("secondary")}>

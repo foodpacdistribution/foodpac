@@ -6,6 +6,7 @@ import { cache } from "react";
 import { getDb } from "../db";
 import { customerLogins, customers, type Role, users } from "../db/schema";
 import { passwordStamp, sessionMatchesPassword } from "./password";
+import { ACTING_COOKIE } from "../shop-cookie";
 import { rolesOf } from "./roles";
 import { CHOOSE_SHOP, homeFor, SESSION_COOKIE, sessionCookieOptions, signSession, verifySession } from "./session";
 
@@ -26,6 +27,8 @@ export type CurrentUser = {
   shops: Shop[];
   /** Has several shops and must choose one before doing anything else. */
   mustChooseShop: boolean;
+  /** Office staff: the customer whose account they've opened in the shop. The cart, list and My account pages are that customer's. */
+  actingFor: Shop | null;
   /** The login was switched to a role that has since been taken away. */
   staleRole: boolean;
   /** Still on the starting password the office gave them. */
@@ -53,7 +56,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const roles = rolesOf(u);
   // The role the login was switched to, as long as this person still has it.
   const role = roles.includes(session.role) ? session.role : u.role;
-  return { id: u.id, name: u.name, email: u.email, role, roles, driverId: u.driverId, ...currentShop(role === "customer" ? row.shops : [], session), staleRole: role !== session.role, mustChangePassword: u.mustChangePassword };
+  // Only the office, and only while the customer exists: otherwise they're simply themselves.
+  const [actingFor = null] = session.as && STAFF.includes(role) ? await db.select({ id: customers.id, code: customers.code, name: customers.name }).from(customers).where(eq(customers.id, session.as)).limit(1) : [];
+  return { id: u.id, name: u.name, email: u.email, role, roles, driverId: u.driverId, actingFor, ...currentShop(role === "customer" ? row.shops : [], session), staleRole: role !== session.role, mustChangePassword: u.mustChangePassword };
 });
 
 /** The shop a session is for, out of those its login opens now. One shop is never asked about; a shop taken off the login isn't followed. */
@@ -66,8 +71,9 @@ function currentShop(shops: Shop[], session: { shop?: string | null; pick?: bool
 /**
  * Signs this login in again on this device as `role`, tied to the password it has now. `shop` is
  * the shop it's for; left out, the one it was for (an owner of several who hadn't said is asked).
+ * `as`: the customer whose account office staff open in the shop; left out, none from now on.
  */
-export async function renewSession(user: Pick<CurrentUser, "id" | "name" | "driverId">, role: Role, shop?: string) {
+export async function renewSession(user: Pick<CurrentUser, "id" | "name" | "driverId">, role: Role, shop?: string, as?: string) {
   const [{ passwordHash, mustChangePassword }] = await (await getDb())
     .select({ passwordHash: users.passwordHash, mustChangePassword: users.mustChangePassword })
     .from(users)
@@ -77,8 +83,10 @@ export async function renewSession(user: Pick<CurrentUser, "id" | "name" | "driv
   const was = await verifySession(jar.get(SESSION_COOKIE)?.value);
   const at = shop ?? (was?.sub === user.id ? was.shop : null);
   const pick = role === "customer" && !at && (await shopCount(user.id)) > 1;
-  const token = await signSession({ sub: user.id, role, name: user.name, driverId: user.driverId, stamp: passwordStamp(passwordHash), pwc: mustChangePassword, shop: at, pick });
+  const token = await signSession({ sub: user.id, role, name: user.name, driverId: user.driverId, stamp: passwordStamp(passwordHash), pwc: mustChangePassword, shop: at, pick, as });
   jar.set(SESSION_COOKIE, token, sessionCookieOptions);
+  if (as) jar.set(ACTING_COOKIE, as, { path: "/", sameSite: "lax", maxAge: sessionCookieOptions.maxAge });
+  else jar.delete(ACTING_COOKIE);
 }
 
 /** How many shops a customer login opens. */
@@ -113,22 +121,23 @@ export const STAFF: Role[] = ["admin", "dispatcher"];
 /** Everyone who works the sales pipeline: office staff and sales staff. */
 export const PIPELINE: Role[] = ["admin", "dispatcher", "sales"];
 
-/** Who may use the shop's own pages (cart, checkout, My account): customers, and admins with their own shop account. */
-export const SHOPPERS: Role[] = ["customer", "admin"];
+/** Who may use the shop's own pages (cart, checkout, My account): customers, admins with their own shop account, and office staff who've opened a customer's. */
+const mayShop = (user: CurrentUser) => user.role === "customer" || user.role === "admin" || !!user.actingFor;
 
 /**
- * The shop someone orders for: a customer's, or an admin's own. An admin's shop account is the
+ * The shop someone orders for: a customer's, the one office staff have opened, or an admin's own. An admin's shop account is the
  * customer with the admin's own id. It isn't in customer_logins: it opens nothing for anyone else,
  * and changing it (or deleting it) as a customer never touches the admin's login.
  */
-const shopIdOf = (user: CurrentUser) => (user.role === "admin" ? user.id : user.customerId);
+const shopIdOf = (user: CurrentUser) => user.actingFor?.id ?? (user.role === "admin" ? user.id : user.customerId);
 
 /** An admin's own shop account, by the admin's id. */
 export const isStaffShop = (customer: { id: string }, user: { id: string }) => customer.id === user.id;
 
-/** For My account pages: `customerId` is the shop they order for, an admin's own too. */
+/** For My account pages: `customerId` is the shop they order for, an admin's own (or the one they've opened) too. */
 export async function requireShopper(): Promise<CurrentUser> {
-  const user = await requireUser(SHOPPERS);
+  const user = await requireUser();
+  if (!mayShop(user)) redirect(homeFor(user.role));
   return { ...user, customerId: shopIdOf(user) };
 }
 
@@ -145,14 +154,14 @@ function staffShopToBe(user: CurrentUser): Customer {
   return { ...(blank as Customer), code: "", ...staffShop(user) };
 }
 
-/** The signed-in customer's business (or an admin's own shop account); null for guests, other staff and drivers. */
+/** The signed-in customer's business (or the one office staff have opened, or an admin's own shop account); null for guests, other staff and drivers. */
 export const getCurrentCustomer = cache(async () => {
   const user = await getCurrentUser();
-  const id = user && SHOPPERS.includes(user.role) ? shopIdOf(user) : null;
+  const id = user && mayShop(user) ? shopIdOf(user) : null;
   if (!user || !id) return null;
   const db = await getDb();
   const [c] = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
-  if (user.role === "admin") return { user, customer: c ?? staffShopToBe(user) };
+  if (user.role === "admin" && !user.actingFor) return { user, customer: c ?? staffShopToBe(user) };
   return c ? { user, customer: c } : null;
 });
 
@@ -160,7 +169,7 @@ export const getCurrentCustomer = cache(async () => {
 export async function assertCustomer() {
   let r = await getCurrentCustomer();
   // An admin's shop account is made the first time they do something with it.
-  if (r?.user.role === "admin" && !r.customer.code) {
+  if (r?.user.role === "admin" && !r.user.actingFor && !r.customer.code) {
     const db = await getDb();
     await db.insert(customers).values(staffShop(r.user)).onConflictDoNothing();
     const [c] = await db.select().from(customers).where(eq(customers.id, r.user.id)).limit(1);
@@ -168,7 +177,14 @@ export async function assertCustomer() {
   }
   if (!r && (await getCurrentUser())?.mustChooseShop) throw new AuthError("Choose which shop you're ordering for first.");
   if (!r) throw new AuthError("Please sign in with your customer account.");
-  if (!r.customer.active) throw new AuthError("Your account is inactive. Please contact us.");
+  if (!r.customer.active) throw new AuthError(r.user.actingFor ? "This customer is inactive." : "Your account is inactive. Please contact us.");
   if (r.user.mustChangePassword) throw new AuthError("Choose your own password first: Profile → Password.");
+  return r;
+}
+
+/** The same, for what only the customer can decide (agreeing to texts and emails): not office staff in their account. */
+export async function assertCustomerThemselves() {
+  const r = await assertCustomer();
+  if (r.user.actingFor) throw new AuthError("Only the customer can change this.");
   return r;
 }

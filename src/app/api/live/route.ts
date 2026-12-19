@@ -21,8 +21,8 @@ export async function GET(req: Request) {
   const scope = new URL(req.url).searchParams.get("scope") ?? "";
   const db = await getDb();
   let row: Row | undefined;
-  // My account pages: a customer's shop, or an admin's own.
-  const shopId = user.role === "customer" ? user.customerId : user.role === "admin" && scope === "customer" ? user.id : null;
+  // My account pages: a customer's shop, the one office staff have opened, or an admin's own.
+  const shopId = user.role === "customer" ? user.customerId : scope === "customer" ? (user.actingFor?.id ?? (user.role === "admin" ? user.id : null)) : null;
 
   if (STAFF.includes(user.role) && (scope === "admin" || scope === "tracking")) {
     row = await staffFingerprint(scope, async () => {
