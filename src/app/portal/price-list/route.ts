@@ -36,7 +36,6 @@ export async function GET() {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${name}"`,
-      // Prices are this customer's own: never cached anywhere shared.
       "Cache-Control": "private, no-store",
     },
   });

@@ -8,7 +8,7 @@ import { todayIn } from "@/lib/time";
 import { SmsClient } from "./sms-client";
 
 export const metadata: Metadata = { title: "Text Messages" };
-// Sending goes on after the answer (a few hundred texts take a minute or two).
+
 export const maxDuration = 300;
 
 export default async function SmsPage() {

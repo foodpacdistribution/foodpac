@@ -10,10 +10,7 @@ import { Logo } from "./brand";
 import { T } from "./i18n";
 import { PrintButton } from "./print-button";
 
-/**
- * Quantity and unit price cells of a printed line (invoice, quote): a carton line reads "3 carton"
- * with the units it holds, at the carton price.
- */
+
 export function SoldCells({ it }: { it: Parameters<typeof asSold>[0] }) {
   const sold = asSold(it);
   return (

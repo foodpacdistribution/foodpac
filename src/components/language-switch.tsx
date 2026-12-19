@@ -43,7 +43,7 @@ export function LanguageSwitch({ tone = "light", className }: { tone?: "light" |
             start(async () => {
               await setLocale(l.code);
               const next = pathFor(l.code);
-              // A full load: the other address may already be cached in the old language.
+             
               if (next) window.location.assign(next + window.location.search);
             })
           }

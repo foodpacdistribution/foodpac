@@ -27,7 +27,7 @@ export function LoginForm({ next, defaultEmail }: { next?: string; defaultEmail?
       <label className="block">
         <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium text-leaf-900/80">
           {tr("Password")}<Link href="/forgot-password" className="text-xs font-normal text-leaf-700 hover:underline">
-            {tr("Forgot password?")}</Link>
+            {tr("Forgot password?")}</Link> 
         </span>
         <span className="relative block">
           <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-leaf-900/35" />

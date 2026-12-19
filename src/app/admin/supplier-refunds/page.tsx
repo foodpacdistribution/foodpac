@@ -29,7 +29,7 @@ export default async function SupplierRefundsPage() {
       .leftJoin(users, eq(users.id, supplierRefunds.createdBy))
       .orderBy(desc(supplierRefunds.refundDate), desc(supplierRefunds.createdAt))
       .limit(300),
-    // Goods have gone back and the supplier hasn't paid it all yet.
+      
     db
       .select({ id: purchaseReturns.id, number: purchaseReturns.returnNumber, supplier: suppliers.name, method: purchaseReturns.refundMethod })
       .from(purchaseReturns)

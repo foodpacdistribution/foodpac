@@ -19,7 +19,7 @@ import { T, Tx } from "@/components/i18n";
 
 export const metadata: Metadata = { title: "Shipment docket" };
 
-/** The paper that goes with the driver: stops in delivery order, items, and a signature box per drop. */
+
 export default async function DocketPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(STAFF);
   const { id } = await params;

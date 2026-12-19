@@ -9,7 +9,6 @@ import { useT } from "./i18n";
 import { LanguageSwitch } from "./language-switch";
 import { cx } from "./ui";
 
-/** Avatar button with the signed-in person's links, switch account and sign out. */
 export function AccountMenu({
   name,
   email,
