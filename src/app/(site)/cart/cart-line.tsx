@@ -68,7 +68,9 @@ export function CartQty({
       show({ qty: n, byCarton: carton });
       if (n === 0) fold?.(true);
       try {
-        await setCartQty(productId, n, carton);
+        const r = await setCartQty(productId, n, carton);
+        // Refused (the account was switched off, say): said, and the line goes back.
+        if (!r.ok) return setToast({ id: Date.now(), text: r.error, tone: "warn" });
         await onChanged?.();
       } catch {
         // No signal: the line goes back to what's saved.

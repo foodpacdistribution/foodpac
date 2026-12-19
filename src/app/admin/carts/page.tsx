@@ -1,5 +1,6 @@
 import { Phone, ShoppingCart } from "lucide-react";
 import type { Metadata } from "next";
+import { OpenAsCustomer } from "@/components/acting-strip";
 import { CartContents } from "@/components/cart-contents";
 import { T } from "@/components/i18n";
 import Link from "@/components/link";
@@ -58,6 +59,9 @@ export default async function CartsPage() {
                 )}
               </div>
               <CartContents cart={c} />
+              <div className="border-t border-line p-3">
+                <OpenAsCustomer customerId={c.customer.id} size="sm" className="w-full" />
+              </div>
             </Card>
           ))}
         </div>

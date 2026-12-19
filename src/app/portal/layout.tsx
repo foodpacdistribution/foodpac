@@ -39,8 +39,9 @@ export default async function PortalLayout({ children }: { children: React.React
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <Logo className="h-9" />
             <span className="min-w-0 border-l border-leaf-950/15 pl-2.5 leading-tight">
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-leaf-800"><T>{"My account"}</T></span>
-              <span className="block truncate text-xs text-leaf-900/60">{c?.name ?? user.name}</span>
+              {/* Phones have no room for both: the name alone, over two lines if it needs them. */}
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-leaf-800 max-sm:hidden"><T>{"My account"}</T></span>
+              <span className="text-xs text-leaf-900/60 max-sm:line-clamp-2 sm:block sm:truncate">{c?.name ?? user.name}</span>
             </span>
           </Link>
           <div className="flex items-center gap-1 text-xs font-medium">
@@ -56,7 +57,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </div>
         <PortalNav />
         {shop && <ShopStrip shop={shop} shops={user.shops} />}
-        {user.role !== "customer" && <ActingStrip shop={user.actingFor} />}
+        {user.role !== "customer" && <ActingStrip shop={user.actingFor} className="max-w-5xl" />}
       </header>
       {/* Notices from the office (back office: Customer Notices). */}
       <CustomerNotices notices={notices} />

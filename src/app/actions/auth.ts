@@ -91,13 +91,13 @@ export async function openAsCustomer(customerId: string) {
   });
 }
 
-/** Closes the customer's account again, back to their page in the back office. */
+/** Closes the customer's account again, back to their page in the back office, open on their cart. */
 export async function leaveCustomer() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
   await renewSession(me, me.role);
   revalidatePath("/", "layout");
-  redirect(me.actingFor ? `/admin/customers/${me.actingFor.id}` : homeFor(me.role));
+  redirect(me.actingFor ? `/admin/customers/${me.actingFor.id}#cart` : homeFor(me.role));
 }
 
 /**
