@@ -33,6 +33,8 @@ export default async function ProfilePage() {
     );
   // An admin's own shop account: their login is under Profile & password in the back office.
   const staff = isStaffShop(c, user);
+  // Office staff in a customer's account: the login and what the customer agreed to are the customer's own.
+  const acting = !!user.actingFor;
   const texts = await ownTexts(await getDb(), c);
   return (
     <div className="space-y-4">
@@ -49,16 +51,16 @@ export default async function ProfilePage() {
       <ProfileCard title={<T>{"Business details"}</T>} description={<T>{"Shown on your invoices and used for deliveries."}</T>}>
         <BusinessForm name={c.name} phone={c.phone} email={c.email} address={c.address} abn={c.abn} />
       </ProfileCard>
-      <ProfileCard title={<T>{"Emails"}</T>}>
+      {!acting && <ProfileCard title={<T>{"Emails"}</T>}>
         <RestockToggle on={c.restockEmails} />
-      </ProfileCard>
+      </ProfileCard>}
       {/* Shown while texts are on, or to anyone who agreed, so they can always stop. */}
-      {(smsEnabled() || texts.on) && (
+      {!acting && (smsEnabled() || texts.on) && (
         <ProfileCard title={<T>{"Text messages"}</T>}>
           <TextsForm on={texts.on} mobile={texts.mobile} />
         </ProfileCard>
       )}
-      {!staff && <><ProfileCard title={<T>{"Your login"}</T>} description={<T>{"The person signed in on this account. Sign in with this email or your customer code."}</T>}>
+      {!staff && !acting && <><ProfileCard title={<T>{"Your login"}</T>} description={<T>{"The person signed in on this account. Sign in with this email or your customer code."}</T>}>
         <NameForm name={user.name} email={user.email} />
       </ProfileCard>
       <ProfileCard title={<T>{"Password"}</T>}>

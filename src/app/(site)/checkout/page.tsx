@@ -5,6 +5,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth/dal";
 import { creditBalance } from "@/lib/credit";
+import { loginOf } from "@/lib/customer-account";
 import { firstOrderOfferFor } from "@/lib/first-order-offer";
 import { getDb } from "@/lib/db";
 import { customerAddresses } from "@/lib/db/schema";
@@ -22,12 +23,14 @@ export default async function CheckoutPage() {
   if (!viewer) redirect("/login?next=%2Fcart");
   const { customer: c, user } = viewer;
   const db = await getDb();
-  const [lines, s, addresses, balance, storeCredit] = await Promise.all([
+  const [lines, s, addresses, balance, storeCredit, login] = await Promise.all([
     getCart(db, c),
     getSettings(db),
     db.select().from(customerAddresses).where(eq(customerAddresses.customerId, c.id)).orderBy(asc(customerAddresses.createdAt)),
     openBalance(db, c.id),
     creditBalance(db, c.id),
+    // Staff ordering from the customer's account: it's still the customer who receives it.
+    user.actingFor ? loginOf(db, c.id) : undefined,
   ]);
   if (!lines.length || lines.some((l) => l.issue) || !canSeePrices(c) || isHeld(c)) redirect("/cart");
   const q = quote(lines, s);
@@ -44,7 +47,7 @@ export default async function CheckoutPage() {
       </h1>
       <CheckoutForm
         idempotencyKey={crypto.randomUUID()}
-        shop={{ id: c.id, name: c.name, code: c.code, several: user.shops.length > 1 }}
+        shop={{ id: c.id, name: c.name, code: c.code, several: user.shops.length > 1 || !!user.actingFor }}
         lines={lines.map((l) => ({
           id: l.id,
           name: l.name,
@@ -65,7 +68,7 @@ export default async function CheckoutPage() {
         offerCents={offerCents}
         bankDetails={s.bankDetails}
         addresses={addresses.map((a) => ({ id: a.id, label: a.label, recipient: a.recipient, phone: a.phone, address: a.address, instructions: a.instructions }))}
-        defaults={{ recipient: user.name, phone: c.phone ?? "", address: c.address ?? "" }}
+        defaults={{ recipient: user.actingFor ? (login?.name ?? c.contactName ?? c.name) : user.name, phone: c.phone ?? "", address: c.address ?? "" }}
       />
     </main>
   );

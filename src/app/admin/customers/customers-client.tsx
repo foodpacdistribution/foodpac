@@ -13,6 +13,7 @@ import type { PaymentTerms, SalesStage } from "@/lib/db/schema";
 import { SALES_STAGES, STAGE_INFO } from "@/lib/sales-stage";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { useT } from "@/components/i18n";
+import { OpenAsCustomer } from "@/components/acting-strip";
 import { AddressInput } from "@/components/address-input";
 import { OpenAccountForm } from "../pipeline/open-account-form";
 import { SameContact, SameOwner, useEmailUse } from "./same-owner";
@@ -266,6 +267,7 @@ export function CustomersClient({
                     <Link href={`/admin/quotes/new?customer=${c.id}`} className={btn("secondary", "sm", "h-9")}>
                       <FileText className="size-3.5" /> {tr("New quote")}
                     </Link>
+                    {c.active && c.approved && <OpenAsCustomer customerId={c.id} size="sm" className="col-span-2" />}
                   </div>
                 )}
               </Card>

@@ -18,6 +18,8 @@ export type SessionPayload = {
   shop?: string | null;
   /** Has several shops and hasn't said which yet: only the page to choose, until they do. */
   pick?: boolean;
+  /** Office staff only: the customer whose account they've opened in the shop (checked on every request). */
+  as?: string | null;
 };
 
 /** Where an owner of several shops chooses which one to order for. */
@@ -66,7 +68,7 @@ export function afterLogin(role: Role, next: string | null | undefined) {
 }
 
 export async function signSession(payload: SessionPayload & { stamp: string }) {
-  return new SignJWT({ role: payload.role, name: payload.name, driverId: payload.driverId, stamp: payload.stamp, ...(payload.pwc ? { pwc: true } : {}), ...(payload.shop ? { shop: payload.shop } : {}), ...(payload.pick ? { pick: true } : {}) })
+  return new SignJWT({ role: payload.role, name: payload.name, driverId: payload.driverId, stamp: payload.stamp, ...(payload.pwc ? { pwc: true } : {}), ...(payload.shop ? { shop: payload.shop } : {}), ...(payload.pick ? { pick: true } : {}), ...(payload.as ? { as: payload.as } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
@@ -88,6 +90,7 @@ export async function verifySession(token: string | undefined): Promise<SessionP
       pwc: payload.pwc === true,
       shop: typeof payload.shop === "string" ? payload.shop : null,
       pick: payload.pick === true,
+      as: typeof payload.as === "string" ? payload.as : null,
     };
   } catch {
     return null;

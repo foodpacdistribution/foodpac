@@ -55,9 +55,10 @@ function merge(lines: MyLine[]) {
 /**
  * Applies the customer's change. Refused (nothing changes) once the order is paid, packing has
  * started, or it's past midnight on the day it was placed; when there isn't enough stock for what's
- * added; or when the order would drop under the minimum or past their credit limit.
+ * added; or when the order would drop under the minimum or past their credit limit. `byStaff`:
+ * office staff made it from the customer's account, so it's noted as theirs.
  */
-export async function changeMyOrder(db: DB, customer: Customer, userId: string, salesOrderId: string, input: { lines: MyLine[]; seen: string }, s: Settings, now = new Date()) {
+export async function changeMyOrder(db: DB, customer: Customer, userId: string, salesOrderId: string, input: { lines: MyLine[]; seen: string; byStaff?: boolean }, s: Settings, now = new Date()) {
   if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval.");
   assertCanOrder(customer);
   const [so] = await db
@@ -155,8 +156,8 @@ export async function changeMyOrder(db: DB, customer: Customer, userId: string, 
     },
     todayIn(s.timezone, now),
   );
-  await db.update(salesOrders).set({ customerChangedAt: now }).where(eq(salesOrders.id, so.id));
+  if (!input.byStaff) await db.update(salesOrders).set({ customerChangedAt: now }).where(eq(salesOrders.id, so.id));
   const detail = before ? editSummary(before, await orderSnapshot(db, so.id)) : null;
-  await logOrder(db, so.id, userId, "customer_edited", detail);
+  await logOrder(db, so.id, userId, input.byStaff ? "edited" : "customer_edited", detail);
   return { changed: true as const, number: so.number, detail, filled: r.filled };
 }

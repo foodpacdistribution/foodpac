@@ -56,6 +56,8 @@ export async function proxy(request: NextRequest) {
   if (session.role === "driver" && !pathname.startsWith("/driver") && pathname !== "/quick-route" && pathname !== "/account") {
     return NextResponse.redirect(new URL("/driver", request.url));
   }
+  // Office staff who've opened a customer's account in the shop have its My account pages.
+  const acting = !!session.as && (session.role === "admin" || session.role === "dispatcher");
   // Sales staff only have the pipeline and the customer map (and their own profile).
   if (session.role === "sales" && !salesMayOpen(pathname)) {
     return NextResponse.redirect(new URL(SALES_HOME, request.url));
@@ -64,7 +66,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(pathname === "/account" ? "/portal/profile" : "/portal", request.url));
   }
   // Admins have a shop account of their own, so they have My account too.
-  if (session.role !== "customer" && session.role !== "admin" && pathname.startsWith("/portal")) return NextResponse.redirect(new URL(homeFor(session.role), request.url));
+  if (session.role !== "customer" && session.role !== "admin" && !acting && pathname.startsWith("/portal")) return NextResponse.redirect(new URL(homeFor(session.role), request.url));
   return NextResponse.next();
 }
 

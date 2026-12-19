@@ -1,6 +1,13 @@
 // English → 中文 for the language switch. Keys are the exact English text shown in the app.
 // Missing keys simply show in English. Generated from the translation sheets; edit freely.
 export const ZH: Record<string, string> = {
+  "Open their account": "登入客户账号",
+  "Shop as this customer: fill their list or cart for them": "以这个客户的身份进入商城，帮他们添加清单或购物车",
+  "In the account of": "正在操作客户账号：",
+  "Done, back to customer": "完成，返回客户页",
+  "This customer is inactive.": "这个客户已停用。",
+  "Approve this customer first: they can't see prices or order yet.": "请先审批这个客户：他们现在还看不到价格，也不能下单。",
+  "Only the customer can change this.": "这一项只能由客户自己修改。",
   "Account locked": "账号已锁定",
   "Locked": "已锁定",
   "Lock account": "锁定账号",
