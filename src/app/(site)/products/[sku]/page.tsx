@@ -98,7 +98,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
       </nav>
       <div className="mt-3 grid gap-5 sm:mt-4 sm:gap-8 lg:mt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
         {/* The photo: edge to edge on a phone; on a computer it stays in view beside the details. */}
-        <div className="-mx-4 sm:mx-0 lg:sticky lg:top-32 lg:self-start">
+        <div className="-mx-4 sm:mx-0 lg:sticky lg:top-[calc(8rem+var(--strip,0px))] lg:self-start">
           <ProductImage p={p} morph priority sizes="(min-width: 1024px) 600px, 100vw" className={PRODUCT_PHOTO(p)}>
             <PhotoUnderlay sku={p.sku} />
           </ProductImage>

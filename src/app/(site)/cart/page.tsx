@@ -122,7 +122,7 @@ export default async function CartPage() {
               </CartLineRow>
             ))}
           </section>
-          <aside className="h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-36">
+          <aside className="h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-[calc(9rem+var(--strip,0px))]">
             {offerOn && (
               <Progress icon={Gift} done={q.subtotalCents >= offerOn.minCents} have={q.subtotalCents} need={offerOn.minCents}>
                 {q.subtotalCents >= offerOn.minCents ? (

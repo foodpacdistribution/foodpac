@@ -81,7 +81,7 @@ describe("opening a customer's account", () => {
     // No shop account of their own was made on the way.
     expect(await state.db.select().from(customers)).toHaveLength(3);
 
-    await expect(leaveCustomer()).rejects.toThrow(`to /admin/customers/${cafe}`);
+    await expect(leaveCustomer()).rejects.toThrow(`to /admin/customers/${cafe}#cart`);
     expect(jar.has("acting")).toBe(false);
     expect((await getCurrentUser())!.actingFor).toBeNull();
     expect((await getCurrentCustomer())?.customer.id ?? null).toBe(role === "admin" ? u.id : null);

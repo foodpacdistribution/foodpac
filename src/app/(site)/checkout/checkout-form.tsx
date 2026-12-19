@@ -328,7 +328,7 @@ export function CheckoutForm(props: {
         </Section>
       </div>
 
-      <aside className="stagger h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-32" style={{ "--i": 2 } as React.CSSProperties}>
+      <aside className="stagger h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-[calc(8rem+var(--strip,0px))]" style={{ "--i": 2 } as React.CSSProperties}>
         <h2 className="font-display text-lg font-semibold tracking-tight">{tr("Order summary")}</h2>
         <ul className="mt-4 space-y-3.5">
           {props.lines.map((l) => (

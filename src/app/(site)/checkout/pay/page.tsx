@@ -76,7 +76,7 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
           </p>
         </section>
 
-        <aside className="h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-32 max-lg:-order-1">
+        <aside className="h-fit rounded-2xl bg-white/70 p-6 ring-1 ring-leaf-950/8 lg:sticky lg:top-[calc(8rem+var(--strip,0px))] max-lg:-order-1">
           <h2 className="font-display text-lg font-semibold tracking-tight">
             <T>{"Order summary"}</T>
           </h2>

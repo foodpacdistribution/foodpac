@@ -4,6 +4,7 @@ import { Check, LogIn, UserRoundCog } from "lucide-react";
 import { useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { leaveCustomer, openAsCustomer } from "@/app/actions/auth";
+import { NO_SIGNAL } from "@/app/(site)/no-signal";
 import { ACTING_COOKIE } from "@/lib/shop-cookie";
 import { Toast } from "./client-ui";
 import { T, useT } from "./i18n";
@@ -15,9 +16,16 @@ let opening = false;
 /** Back office: opens the customer's account in the shop, to fill their list or cart for them. */
 export function OpenAsCustomer({ customerId, size = "md", className }: { customerId: string; size?: "sm" | "md"; className?: string }) {
   const tr = useT();
-  const [state, action, pending] = useActionState(() => {
+  const [state, action, pending] = useActionState(async () => {
     opening = true;
-    return openAsCustomer(customerId);
+    const r = await openAsCustomer(customerId).catch((e: unknown) => {
+      // Opening the shop comes back this way too (a redirect): Next's to handle. Anything else is no signal.
+      if (e && typeof e === "object" && "digest" in e) throw e;
+      return { ok: false as const, error: NO_SIGNAL };
+    });
+    // Still here: the next shop page opened isn't this one.
+    if (r && !r.ok) opening = false;
+    return r;
   }, undefined);
   // The answer already shown as a message.
   const [seen, setSeen] = useState<typeof state>(undefined);
@@ -29,7 +37,8 @@ export function OpenAsCustomer({ customerId, size = "md", className }: { custome
         {pending ? <Spinner className={size === "sm" ? "size-3.5" : "size-4"} /> : <LogIn className={size === "sm" ? "size-3.5" : "size-4"} />}
         {tr("Open their account")}
       </button>
-      <Toast toast={failed && { id: 1, text: failed.error, tone: "warn" }} onDone={() => setSeen(state)} />
+      {/* At the page's root: a card in the list would hold it inside itself. */}
+      <Toast float toast={failed && { id: 1, text: failed.error, tone: "warn" }} onDone={() => setSeen(state)} />
     </form>
   );
 }
@@ -41,7 +50,7 @@ const actingNow = () => new RegExp(`(?:^|; )${ACTING_COOKIE}=([^;]+)`).exec(docu
  * out. Also keeps tabs honest: one left open on another customer (or on their own account) reloads
  * when it's come back to, so nothing goes into the wrong cart. Shows nothing with no account open.
  */
-export function ActingStrip({ shop }: { shop: { id: string; code: string; name: string } | null }) {
+export function ActingStrip({ shop, className = "max-w-6xl sm:px-6" }: { shop: { id: string; code: string; name: string } | null; /** The width of the page it's on. */ className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const id = shop?.id ?? "";
 
@@ -71,8 +80,8 @@ export function ActingStrip({ shop }: { shop: { id: string; code: string; name: 
 
   if (!shop) return null;
   return (
-    <div ref={box} className="border-t border-amber-300/60 bg-amber-100">
-      <div className="mx-auto flex h-10 max-w-6xl items-center gap-2 px-4 text-xs text-amber-950 sm:px-6">
+    <div ref={box} className="shop-strip border-t border-amber-300/60 bg-amber-100">
+      <div className={cx("mx-auto flex h-10 items-center gap-2 px-4 text-xs text-amber-950", className)}>
         <UserRoundCog className="size-4 shrink-0 text-amber-700" />
         <span className="min-w-0 truncate">
           <span className="max-sm:sr-only">
@@ -92,8 +101,11 @@ function LeaveButton() {
   const tr = useT();
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-amber-950 px-3 font-semibold text-white transition-[background-color,scale] hover:bg-amber-900 active:scale-95 disabled:opacity-70">
-      {pending ? <Spinner className="size-3.5" /> : <Check className="size-3.5" />} {tr("Done, back to customer")}
+    <button type="submit" disabled={pending} aria-busy={pending} aria-label={tr("Done, back to customer")} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-amber-950 px-3 font-semibold text-white transition-[background-color,scale] hover:bg-amber-900 active:scale-95 disabled:opacity-70">
+      {pending ? <Spinner className="size-3.5" /> : <Check className="size-3.5" />}
+      {/* Phones: the customer's name needs the room. */}
+      <span className="sm:hidden">{tr("Done")}</span>
+      <span className="max-sm:hidden">{tr("Done, back to customer")}</span>
     </button>
   );
 }

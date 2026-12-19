@@ -35,7 +35,7 @@ export function ShopStrip({ shop, shops }: { shop: Shop; shops: Shop[] }) {
   // Back to where they are after switching, unless that page is one of this shop's own (an order).
   const back = /^\/(portal\/(orders|track)\/|checkout)/.test(pathname) ? "" : `?next=${encodeURIComponent(pathname)}`;
   return (
-    <div className="border-t border-leaf-950/10 bg-leaf-50">
+    <div className="shop-strip border-t border-leaf-950/10 bg-leaf-50">
       <div className="mx-auto flex h-9 max-w-6xl items-center gap-2 px-4 text-xs text-leaf-900 sm:px-6">
         <Store className="size-3.5 shrink-0 text-leaf-700" />
         <span className="min-w-0 truncate">
