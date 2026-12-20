@@ -11,6 +11,7 @@ import { getDb } from "@/lib/db";
 import { enquiryReceived } from "@/lib/notify";
 import { type EnquiryStatus, enquiries } from "@/lib/db/schema";
 import { UserError } from "@/lib/planning";
+import { cleanSource } from "@/lib/visit-source";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -34,7 +35,7 @@ export async function submitEnquiry(_prev: unknown, form: FormData) {
       throw new UserError("You've sent a few messages already. Please try again a little later, or give us a call.");
     }
 
-    const enquiry = { name, email, message, business: get("business") || null, phone: get("phone", 40) || null, suburb: get("suburb", 80) || null };
+    const enquiry = { name, email, message, business: get("business") || null, phone: get("phone", 40) || null, suburb: get("suburb", 80) || null, source: cleanSource(get("source")) };
     await db.insert(enquiries).values(enquiry);
     after(() => enquiryReceived(enquiry));
     revalidatePath("/admin/enquiries");

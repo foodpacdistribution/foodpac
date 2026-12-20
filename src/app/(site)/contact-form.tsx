@@ -5,6 +5,7 @@ import { submitEnquiry } from "@/app/actions/enquiries";
 import { FormError, SubmitButton, KeptForm, useKeptForm } from "@/components/client-ui";
 import { cx } from "@/components/ui";
 import { Tx, useT } from "@/components/i18n";
+import { SourceField } from "./source-field";
 
 const input =
   "h-11 w-full rounded-md border border-leaf-950/20 bg-white px-3.5 text-sm text-leaf-950 placeholder:text-leaf-900/40 focus:border-leaf-600 focus:outline-none focus:ring-2 focus:ring-leaf-600/20";
@@ -61,6 +62,7 @@ export function ContactForm() {
           className={cx(input, "h-auto py-3")}
         />
       </Label>
+      <SourceField />
       {/* Hidden from people; bots that fill every field get ignored. */}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] size-px opacity-0" />
       {state && !state.ok && (

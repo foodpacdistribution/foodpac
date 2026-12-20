@@ -32,7 +32,7 @@ export function LanguageSwitch({ tone = "light", className }: { tone?: "light" |
         className,
       )}
     >
-      <Languages className="mx-1 size-3.5 opacity-60" aria-hidden />
+      <Languages className="mx-1 size-3.5 opacity-60 max-[359px]:hidden" aria-hidden />
       {LOCALES.map((l) => (
         <button
           key={l.code}

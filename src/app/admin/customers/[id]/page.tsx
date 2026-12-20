@@ -196,6 +196,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <span className="ml-1">
                 <T vars={{ date: date.format(c.createdAt) }}>{"Customer since {date}"}</T>
               </span>
+              {c.signupSource && <span className="break-all">· <T vars={{ source: c.signupSource }}>{"Came from {source}"}</T></span>}
             </div>
           </div>
         </div>

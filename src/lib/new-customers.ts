@@ -33,6 +33,7 @@ export async function newCustomerFunnel(db: DB, from: Date, to: Date, now = new 
       .select({
         id: customers.id,
         online: customers.registeredOnline,
+        source: customers.signupSource,
         approved: customers.approved,
         createdAt: customers.createdAt,
         approvedAt: customers.approvedAt,
@@ -66,12 +67,22 @@ export async function newCustomerFunnel(db: DB, from: Date, to: Date, now = new 
   const ordered = opened.filter((c) => c.firstOrderAt);
   const toFirst = ordered.map((c) => days(c.createdAt, c.firstOrderAt!)).sort((a, b) => a - b);
   const approvals = opened.filter((c) => c.online && c.approvedAt).map((c) => days(c.createdAt, c.approvedAt!)).sort((a, b) => a - b);
+  // Which ads and searches bring website sign-ups, and which of those go on to order.
+  const bySource = new Map<string | null, { source: string | null; opened: number; ordered: number }>();
+  for (const c of opened.filter((x) => x.online)) {
+    const row = bySource.get(c.source) ?? { source: c.source, opened: 0, ordered: 0 };
+    row.opened += 1;
+    if (c.firstOrderAt) row.ordered += 1;
+    bySource.set(c.source, row);
+  }
   const median = (xs: number[]) => (xs.length ? xs[xs.length >> 1] : null);
   return {
     opened: opened.length,
     online: opened.filter((c) => c.online).length,
     approved: opened.filter((c) => c.approved).length,
     ordered: ordered.length,
+    /** Website sign-ups by where they came from (null = not known), most accounts first. */
+    sources: [...bySource.values()].sort((a, b) => b.opened - a.opened || b.ordered - a.ordered),
     /** Median days from account to first order, for the ones that ordered. */
     daysToFirstOrder: median(toFirst),
     /** Median days a website sign-up waited for approval. */

@@ -198,7 +198,7 @@ export async function orderChangedByCustomer(salesOrderId: string, detail: strin
 }
 
 /** Someone used the website's contact form. Replying to the email answers them directly. */
-export async function enquiryReceived(e: { name: string; email: string; message: string; business: string | null; phone: string | null; suburb: string | null }) {
+export async function enquiryReceived(e: { name: string; email: string; message: string; business: string | null; phone: string | null; suburb: string | null; source?: string | null }) {
   const office = officeEmail();
   if (!office) return;
   const base = emailSiteUrl();
@@ -216,6 +216,7 @@ export async function enquiryReceived(e: { name: string; email: string; message:
         ["Email", mailto(e.email)],
         ["Phone", esc(e.phone ?? "—")],
         ["Suburb", esc(e.suburb ?? "—")],
+        ...(e.source ? [["Came from", esc(e.source)] as [string, string]] : []),
       ])}${note(esc(e.message).replace(/\n/g, "<br>"))}`,
       button: { label: "Open enquiries", url: `${base}/admin/enquiries` },
       footer: "Reply to this email to answer them directly.",
@@ -225,7 +226,7 @@ export async function enquiryReceived(e: { name: string; email: string; message:
 }
 
 /** A business opened a trade account on the website and is waiting to be approved. */
-export async function accountRequested(c: { id: string; name: string; contact: string; email: string; phone: string | null; address: string | null; abn: string | null }) {
+export async function accountRequested(c: { id: string; name: string; contact: string; email: string; phone: string | null; address: string | null; abn: string | null; source?: string | null }) {
   const office = officeEmail();
   if (!office) return;
   const base = emailSiteUrl();
@@ -244,6 +245,7 @@ export async function accountRequested(c: { id: string; name: string; contact: s
         ["Email", mailto(c.email)],
         ["Phone", esc(c.phone ?? "—")],
         ["Address", esc(c.address ?? "—")],
+        ...(c.source ? [["Came from", esc(c.source)] as [string, string]] : []),
       ])}<p style="margin:12px 0 0">Approve the account (and set their price list) so they can see prices and order.</p>`,
       button: { label: "Review the customer", url: `${base}/admin/customers/${c.id}` },
     }),

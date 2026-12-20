@@ -33,7 +33,7 @@ export function HowItWorks({ site }: { site: SiteInfo }) {
             <T>{"Delivery"}</T>
           </h2>
           <p className="mt-4 leading-relaxed text-leaf-900/75">
-            <T>{"Our own drivers do the runs every weekday morning. Tell us when your kitchen can take a delivery and we'll fit you into the run."}</T>
+            <T>{"Our own drivers do the runs on weekday mornings. Tell us when your kitchen can take a delivery and we'll fit you into the run."}</T>
           </p>
           <dl className="mt-6 divide-y divide-leaf-950/15 border-y border-leaf-950/15 text-sm">
             <Fact label="Area">

@@ -7,6 +7,7 @@ import { registerCustomer } from "@/app/actions/shop";
 import { FormError, SubmitButton, KeptForm, useKeptForm } from "@/components/client-ui";
 import { cx } from "@/components/ui";
 import { Tx, useT } from "@/components/i18n";
+import { SourceField } from "../source-field";
 import { LegalConsent } from "../legal-consent";
 
 const input =
@@ -58,6 +59,7 @@ export function RegisterForm({ invite = null }: { invite?: { ref: string; rep: s
       <Label text={tr("Password (8+ characters)")} className="sm:col-span-2">
         <input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} />
       </Label>
+      <SourceField />
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] size-px opacity-0" />
       {/* Never ticked for them: agreeing to texts is theirs to do. */}
       <label className="flex items-start gap-3 text-sm text-leaf-900/75 sm:col-span-2">

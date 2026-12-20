@@ -9,7 +9,7 @@ export type LegalDoc = { title: string; description: string; intro: string; sect
 export type LegalKey = "privacy" | "terms" | "returns";
 
 /** Change this whenever the wording below changes. */
-export const LEGAL_UPDATED: Record<Locale, string> = { en: "18 November 2026", zh: "2026年11月18日" };
+export const LEGAL_UPDATED: Record<Locale, string> = { en: "20 December 2026", zh: "2026年12月20日" };
 
 export const LEGAL_PATH: Record<LegalKey, string> = { privacy: "/privacy", terms: "/terms", returns: "/returns" };
 
@@ -35,7 +35,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "Enquiries: the name, business, email, phone, suburb and message you send us.",
             "Sales visits: notes and photos our sales staff record when they visit your business.",
             "Drivers: the van's location while a driver is sharing it on a delivery route.",
-            "Website use: your IP address, to limit repeated sign-in and form attempts, and statistics about pages visited and how fast they load.",
+            "Website use: your IP address, to limit repeated sign-in and form attempts, and statistics about pages visited and how fast they load. If you open an account or send an enquiry, we also keep which ad, search engine or website brought you to us.",
           ],
           paragraphs: ["When you pay by card you enter your details on a secure page run by Stripe. We never see or keep your full card number."],
         },
@@ -79,6 +79,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "lang remembers your language, for up to 1 year.",
             "shop-view remembers how you like products listed, for up to 1 year.",
             "theme remembers the back office's light or dark setting, for staff, for up to 1 year.",
+            "visit-source is kept in your browser's storage rather than a cookie. It remembers which ad, search engine or website brought you here, for up to 30 days, and is sent to us only with a sign-up or an enquiry.",
           ],
         },
         {
@@ -116,7 +117,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "咨询信息:您发送给我们的姓名、企业名称、电子邮箱、电话、所在区域和留言内容。",
             "销售拜访:我们的销售人员拜访贵公司时记录的备注和照片。",
             "司机信息:司机在配送路线上共享位置时的车辆位置。",
-            "网站使用信息:用于限制重复登录和表单提交的 IP 地址,以及页面访问量和加载速度的统计数据。",
+            "网站使用信息:用于限制重复登录和表单提交的 IP 地址,以及页面访问量和加载速度的统计数据。如果您开通账户或提交咨询,我们还会记录您是通过哪个广告、搜索引擎或网站找到我们的。",
           ],
           paragraphs: ["使用银行卡付款时,您是在 Stripe 运营的安全页面上填写卡片信息。我们不会看到,也不会保存您的完整卡号。"],
         },
@@ -156,6 +157,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "lang:记住您选择的语言,最长 1 年。",
             "shop-view:记住您喜欢的商品列表样式,最长 1 年。",
             "theme:为员工记住后台的浅色或深色设置,最长 1 年。",
+            "visit-source:保存在您浏览器的本地存储中,不是 Cookie。它会记住您是通过哪个广告、搜索引擎或网站来到这里的,最长 30 天,仅在您开户或提交咨询时发送给我们。",
           ],
         },
         {

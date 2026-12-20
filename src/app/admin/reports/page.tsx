@@ -478,6 +478,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               )}
             </div>
           </div>
+          {funnel.sources.length > 0 && (
+            <div className="px-4 pb-4">
+              <p className="text-sm font-semibold text-slate-900"><T>{"Where website sign-ups came from"}</T></p>
+              <ul className="mt-1.5 divide-y divide-line text-sm">
+                {funnel.sources.slice(0, 12).map((r) => (
+                  <li key={r.source ?? ""} className="flex justify-between gap-3 py-1.5">
+                    <span className="min-w-0 truncate">{r.source ?? <T>{"Typed the address, or not known"}</T>}</span>
+                    <span className="shrink-0 text-xs text-slate-500 tabular-nums">
+                      <T vars={{ opened: r.opened, ordered: r.ordered }}>{"{opened} opened · {ordered} ordered"}</T>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {funnel.reminders.sent > 0 && (
             <p className="mx-4 mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
               <T vars={{ sent: funnel.reminders.sent, ordered: funnel.reminders.ordered }}>{"Reorder reminders: {sent} sent, {ordered} ordered within a week."}</T>

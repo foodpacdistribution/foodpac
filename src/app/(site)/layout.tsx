@@ -61,7 +61,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
               <>
                 <LanguageSwitch className="mr-1 hidden sm:inline-flex" />
                 <Link href="/login" className="flex h-10 items-center gap-1.5 rounded-md px-3 hover:bg-leaf-950/5">
-                  <UserRound className="size-4" /> {" "}<T>{"Sign in"}</T></Link>
+                  {/* The smallest phones (320px) only have room for the words. */}
+                  <UserRound className="size-4 max-[359px]:hidden" /> {" "}<T>{"Sign in"}</T></Link>
                 <Link href="/register" className="hidden h-10 items-center rounded-md bg-leaf-800 px-4 font-semibold text-white hover:bg-leaf-900 sm:flex">
                   <T>{"Open an account"}</T></Link>
               </>

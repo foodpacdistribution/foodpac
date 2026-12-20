@@ -28,10 +28,10 @@ export async function generateMetadata(): Promise<Metadata> {
   );
   const alternates = await languageAlternates("/about");
   return {
-    title: tr("About us"),
+    title: tr("Food packaging supplier in Brisbane"),
     description,
     alternates,
-    openGraph: await shareCard({ title: `${tr("About us")} · ${SITE.name}`, description, url: alternates.canonical }),
+    openGraph: await shareCard({ title: `${tr("Food packaging supplier in Brisbane")} · ${SITE.name}`, description, url: alternates.canonical }),
   };
 }
 
