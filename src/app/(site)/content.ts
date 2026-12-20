@@ -30,7 +30,7 @@ export type CategoryCount = { name: string; n: number; text: string; showInMenu:
 
 export const STEPS = [
   { title: "Open an account", text: "Tell us about your business and what you go through each week. We'll set up your account and price list." },
-  { title: "Order your way", text: "Send an order by phone or email, or set up a standing order that repeats automatically." },
+  { title: "Order your way", text: "Order online any time at your own prices, send it by phone or email, or set up a standing order that repeats automatically." },
   { title: "We plan the run", text: "Every morning our routing system plans the day's deliveries around your delivery window." },
   { title: "Delivered with proof", text: "Our driver delivers to your door, and every drop is recorded with a photo and signature." },
 ];
@@ -65,8 +65,8 @@ export const POSTERS: Poster[] = [
     id: "welcome",
     tab: "Order online",
     tone: "leaf",
-    eyebrow: "Wholesale · South East Queensland",
-    title: "Packaging and kitchen supplies for food businesses.",
+    eyebrow: "Wholesale · Brisbane and South East Queensland",
+    title: "Food packaging and kitchen supplies for Brisbane food businesses.",
     text: "Order by the carton at your account prices. Our drivers deliver on weekday mornings, and you can follow the van on the day.",
     cta: { label: "Shop all products", href: "/products" },
     secondary: { guest: { label: "Open a trade account", href: "/register" }, customer: { label: "Quick order", href: "/portal/quick-order" } },

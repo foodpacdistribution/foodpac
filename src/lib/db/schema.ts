@@ -150,6 +150,8 @@ export const customers = pgTable("customers", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   /** Signed up on the website's trade account form (rather than added by staff or imported). */
   registeredOnline: boolean("registered_online").notNull().default(false),
+  /** The ad, search engine or site that brought a website sign-up ("google / cpc / spring"): lib/visit-source. Null = not known. */
+  signupSource: text("signup_source"),
   /** prepay = card or bank transfer up front; netN = invoice due N days after delivery. */
   paymentTerms: text("payment_terms").$type<PaymentTerms>().notNull().default("prepay"),
   /**
@@ -688,6 +690,8 @@ export const enquiries = pgTable(
     phone: text("phone"),
     suburb: text("suburb"),
     message: text("message").notNull(),
+    /** The ad, search engine or site that brought them (lib/visit-source). Null = not known. */
+    source: text("source"),
     status: text("status").$type<EnquiryStatus>().notNull().default("new"),
     createdAt: createdAt(),
   },

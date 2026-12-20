@@ -39,7 +39,8 @@ async function englishPages(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/returns`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${base}/privacy`, changeFrequency: "yearly", priority: 0.3 },
   ];
-  const category = (name: string) => ({ url: `${base}${categoryHref(name)}`, changeFrequency: "weekly" as const, priority: 0.8 });
+  // Encoded: a category can be named in Chinese, and sitemap addresses have to be plain ASCII.
+  const category = (name: string) => ({ url: `${base}${encodeURI(categoryHref(name))}`, changeFrequency: "weekly" as const, priority: 0.8 });
   try {
     const db = await getDb();
     const [rows, cats] = await Promise.all([

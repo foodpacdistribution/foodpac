@@ -14,6 +14,7 @@ import { T } from "@/components/i18n";
 import { getT, languageAlternates } from "@/lib/i18n/server";
 import { getShopper } from "../../shopper";
 import { shareCard } from "../../share-card";
+import { GuestSignup, OrderingFacts } from "../../guest-signup";
 
 type Search = { q?: string; category?: string; sort?: string; stock?: string; show?: string };
 
@@ -29,10 +30,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const description = tr("Takeaway packaging, cups, bags, cutlery, cleaning supplies and dry goods at trade prices, delivered across {area}.", { area: tr(SITE.serviceArea) });
   const alternates = await languageAlternates("/products");
   return {
-    title: tr("All products"),
+    // What people search for, not just "All products".
+    title: tr("Wholesale food packaging and supplies, Brisbane"),
     description,
     alternates,
-    openGraph: await shareCard({ title: `${tr("All products")} · ${SITE.name}`, description, url: alternates.canonical }),
+    openGraph: await shareCard({ title: `${tr("Wholesale food packaging and supplies, Brisbane")} · ${SITE.name}`, description, url: alternates.canonical }),
   };
 }
 
@@ -95,6 +97,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               <T>{"to see your prices"}</T></>
           )}
         </p>
+        {!viewer && !staff && <GuestSignup />}
         <div className="mt-4 flex items-center gap-2 text-sm">
           {/* Phones: the sort order in one compact menu; wider screens: the choices side by side. */}
           <div className="flex min-w-0 flex-1 sm:hidden">
@@ -151,6 +154,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </p>
           </div>
         )}
+        {!viewer && !staff && !q && <OrderingFacts category={category} />}
     </CatalogView>
   );
 }

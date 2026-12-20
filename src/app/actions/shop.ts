@@ -31,6 +31,7 @@ import { geocodeOrderIds } from "@/lib/sync";
 import { locateCustomersLater } from "@/lib/customer-locations";
 import { inputToMinutes } from "@/lib/time";
 import { asSold, cartonSize } from "@/lib/stock-units";
+import { cleanSource } from "@/lib/visit-source";
 
 const MAX_QTY = 9999;
 
@@ -531,6 +532,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
     if (ref?.customer?.hasLogin) throw new UserError("Your business already has an account. Sign in instead, or ask us for a login of your own.");
 
     const details = { phone: str(form, "phone", 40), address: str(form, "address", 300), abn };
+    const signupSource = cleanSource(str(form, "source"));
     const { user, customer } = await db.transaction(async (tx) => {
       let c: typeof customers.$inferSelect;
       if (ref?.customer) {
@@ -543,6 +545,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
             address: sql`coalesce(${customers.address}, ${details.address})`,
             abn: sql`coalesce(${customers.abn}, ${details.abn})`,
             registeredOnline: true,
+            signupSource: sql`coalesce(${customers.signupSource}, ${signupSource})`,
             salesRepId: sql`coalesce(${customers.salesRepId}, ${ref.rep.id}::uuid)`,
           })
           .where(eq(customers.id, ref.customer.id))
@@ -550,7 +553,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
       } else {
         [c] = await tx
           .insert(customers)
-          .values({ name: business, email, ...details, approved: false, registeredOnline: true, ...(ref ? { salesRepId: ref.rep.id, salesStage: "interested" as const } : {}) })
+          .values({ name: business, email, ...details, approved: false, registeredOnline: true, signupSource, ...(ref ? { salesRepId: ref.rep.id, salesStage: "interested" as const } : {}) })
           .returning();
       }
       // Ticked by them: offers and reminders by text. (Their number's own opt-out, if any, still stands.)
@@ -564,7 +567,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
     // Their customer code, which they can sign in with.
     after(() => accountOpened(customer.id, { pending: !customer.approved }));
     // An account that's already approved (a store staff set up) needs nothing from the office.
-    if (!customer.approved) after(() => accountRequested({ id: customer.id, name: customer.name, contact: name, email, phone: customer.phone, address: customer.address, abn: customer.abn }));
+    if (!customer.approved) after(() => accountRequested({ id: customer.id, name: customer.name, contact: name, email, phone: customer.phone, address: customer.address, abn: customer.abn, source: customer.signupSource }));
     locateCustomersLater();
     const token = await signSession({ sub: user.id, role: "customer", name: user.name, driverId: null, stamp: passwordStamp(user.passwordHash) });
     (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);

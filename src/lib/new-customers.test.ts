@@ -60,6 +60,7 @@ describe("newCustomerFunnel", () => {
     });
     const f = await newCustomerFunnel(db, ago(30), now, now);
     expect(f).toMatchObject({ opened: 3, online: 2, approved: 2, ordered: 1, reminders: { sent: 0, ordered: 0 } });
+    expect(f.sources.reduce((t, s) => t + s.opened, 0)).toBe(2);
     expect(f.daysToFirstOrder).toBeCloseTo(3, 1);
     expect(f.waiting).toEqual([{ id: waiting.id, name: "Waiting", days: 3 }]);
     expect(f.noOrder.map((c) => c.name)).toEqual(["No order yet"]);

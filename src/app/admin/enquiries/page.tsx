@@ -59,6 +59,7 @@ export default async function EnquiriesPage() {
                       </span>
                     )}
                     <span>{fmt.format(e.createdAt)}</span>
+                    {e.source && <span className="break-all"><T vars={{ source: e.source }}>{"Came from {source}"}</T></span>}
                   </div>
                 </div>
                 <StatusSelect id={e.id} status={e.status} />

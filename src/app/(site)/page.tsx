@@ -75,7 +75,7 @@ export default async function HomePage() {
         url: base,
         logo: `${base}/brand/foodpac-logo-square.png`,
         image: `${base}/opengraph-image.png`,
-        description: `${SITE.tagline} Wholesale food packaging, consumables and dry goods for cafés, restaurants and takeaway shops across ${SITE.serviceArea}.`,
+        description: `${SITE.tagline} Wholesale food packaging, consumables and dry goods for cafés, restaurants and takeaway shops across Brisbane and ${SITE.serviceArea}.`,
         areaServed: [
           { "@type": "City", name: "Brisbane" },
           { "@type": "AdministrativeArea", name: SITE.serviceArea },

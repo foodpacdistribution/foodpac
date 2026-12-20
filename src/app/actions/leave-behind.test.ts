@@ -115,3 +115,13 @@ describe("the customer code email", () => {
     expect(opened).toEqual([{ id: c.id, pending: true }]);
   });
 });
+
+describe("where a sign-up came from", () => {
+  it("is kept with the new account, tidied up", async () => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ business: "Ad Cafe", abn: "76691771730", name: "Kim", email: "kim@ad.test", password: "longenough", source: " google / cpc\n/ spring " })) f.set(k, v);
+    await state.db.delete(loginThrottle);
+    expect(await registerCustomer(null, f)).toMatchObject({ ok: true });
+    expect((await byEmail("kim@ad.test")).signupSource).toBe("google / cpc / spring");
+  });
+});
