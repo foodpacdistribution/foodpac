@@ -11,7 +11,8 @@ import { getDb } from "@/lib/db";
 import { customerAddresses } from "@/lib/db/schema";
 import { isHeld } from "@/lib/holds";
 import { getSettings } from "@/lib/planning";
-import { allowedMethods, canSeePrices, getCart, openBalance, quote } from "@/lib/shop";
+import { allowedMethods, canSeePrices, getCart, openBalance, pickupAddress, quote } from "@/lib/shop";
+import { siteInfo } from "../site-info";
 import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
 import { CheckoutForm } from "./checkout-form";
 import { T } from "@/components/i18n";
@@ -35,7 +36,10 @@ export default async function CheckoutPage() {
   if (!lines.length || lines.some((l) => l.issue) || !canSeePrices(c) || isHeld(c)) redirect("/cart");
   const q = quote(lines, s);
   if (q.belowMinimum) redirect("/cart");
-  const offerCents = Math.min(await firstOrderOfferFor(db, c, q.subtotalCents), q.totalCents);
+  // The offer depends on the subtotal only; the form caps it at whichever total applies.
+  const offerCents = await firstOrderOfferFor(db, c, q.subtotalCents);
+  // Collecting from the warehouse instead: the same order without a delivery fee.
+  const collectAt = pickupAddress(s);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
@@ -59,6 +63,7 @@ export default async function CheckoutPage() {
           photo: { id: l.id, name: l.name, category: l.category, hasImage: l.hasImage, imageAt: new Date(l.imageAt).toISOString() },
         }))}
         quote={q}
+        pickup={collectAt ? { address: collectAt, hours: siteInfo(s).hours, quote: quote(lines, s, { pickup: true }) } : null}
         cardKey={stripeEmbedded() ? process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY! : null}
         methods={allowedMethods(c, stripeEnabled())}
         terms={c.paymentTerms}

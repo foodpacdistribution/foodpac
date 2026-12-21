@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Coins, CreditCard, Landmark, MapPin, Pencil, Receipt } from "lucide-react";
+import { Check, Clock, Coins, CreditCard, Landmark, MapPin, Pencil, Receipt, Truck, Warehouse } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { checkout } from "@/app/actions/shop";
 import { FormError, KeptForm, SubmitButton, useKeptForm } from "@/components/client-ui";
@@ -39,6 +39,8 @@ export function CheckoutForm(props: {
     photo: { id: string; name: string; category: string; hasImage: boolean; imageAt: string };
   }[];
   quote: { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number };
+  /** Collecting from the warehouse, when offered: where, when it's open, and the totals without delivery. */
+  pickup: { address: string; hours: string; quote: { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number } } | null;
   methods: PaymentMethod[];
   terms: PaymentTerms;
   /** Their order only goes ahead once paid: a bank transfer waits for the money. */
@@ -46,7 +48,7 @@ export function CheckoutForm(props: {
   creditLeftCents: number | null;
   /** The customer's store credit; they can put it towards this order. */
   storeCreditCents: number;
-  /** A first-order offer this order qualifies for, taken off before store credit. */
+  /** A first-order offer this order qualifies for, taken off before store credit (never more than the total). */
   offerCents: number;
   bankDetails: string;
   addresses: Address[];
@@ -61,12 +63,17 @@ export function CheckoutForm(props: {
   const [editing, setEditing] = useState(!(fill.recipient && fill.address));
   const [timed, setTimed] = useState(false);
   const [noting, setNoting] = useState(false);
+  // Collected from the warehouse instead of delivered: no delivery fee, no address or time window.
+  const [collect, setCollect] = useState(false);
+  const pickup = collect && props.pickup ? props.pickup : null;
+  const quote = pickup ? pickup.quote : props.quote;
+  const offerCents = Math.min(props.offerCents, quote.totalCents);
 
   const [useCredit, setUseCredit] = useState(props.storeCreditCents > 0);
-  const creditCents = useCredit ? Math.min(props.storeCreditCents, props.quote.totalCents - props.offerCents) : 0;
-  const toPayCents = props.quote.totalCents - props.offerCents - creditCents;
+  const creditCents = useCredit ? Math.min(props.storeCreditCents, quote.totalCents - offerCents) : 0;
+  const toPayCents = quote.totalCents - offerCents - creditCents;
   // The offer and store credit cover it all: nothing to choose, nothing to pay.
-  const covered = creditCents + props.offerCents > 0 && toPayCents === 0;
+  const covered = creditCents + offerCents > 0 && toPayCents === 0;
   const overCredit = !covered && method === "invoice" && props.creditLeftCents !== null && toPayCents > props.creditLeftCents;
 
   // Paying by card without leaving the page. `card`: what charging it needs; null while the fields
@@ -96,7 +103,7 @@ export function CheckoutForm(props: {
       walletSays?.paymentFailed({ reason: "fail" });
     };
     // A wallet doesn't go through the form's own checks.
-    if (walletSays && !f.reportValidity()) return stop(tr("Fill in the delivery details first."));
+    if (walletSays && !f.reportValidity()) return stop(tr(pickup ? "Enter who will collect the order." : "Fill in the delivery details first."));
     try {
       // The card first: an order isn't placed over a missing digit.
       if (!walletSays) {
@@ -151,7 +158,67 @@ export function CheckoutForm(props: {
       <input type="hidden" name="shop" value={props.shop.id} />
       <div>
         <div inert={!!placed} className={cx("transition-opacity duration-300", placed && "opacity-55")}>
-        <Section n={1} title={tr("Delivery")}>
+        <Section n={1} title={tr(props.pickup ? "Delivery or pickup" : "Delivery")}>
+          <input type="hidden" name="fulfil" value={pickup ? "pickup" : "delivery"} />
+          {props.pickup && (
+            <div role="radiogroup" aria-label={tr("Delivery or pickup")} className="mb-4 grid grid-cols-2 gap-2.5">
+              {[false, true].map((c) => {
+                const on = collect === c;
+                const Icon = c ? Warehouse : Truck;
+                return (
+                  <button
+                    key={String(c)}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setCollect(c)}
+                    className={cx("flex items-start gap-3 rounded-xl px-4 py-3.5 text-left transition-[background-color,box-shadow] duration-200", on ? "bg-white ring-2 ring-leaf-700" : "bg-white/60 ring-1 ring-leaf-950/10 hover:bg-white hover:ring-leaf-950/25")}
+                  >
+                    <Icon className={cx("mt-0.5 size-4 shrink-0 transition-colors", on ? "text-leaf-700" : "text-leaf-900/45")} />
+                    <span className="min-w-0 text-sm">
+                      <span className="block font-semibold">{tr(c ? "Pick up" : "Delivery")}</span>
+                      <span className="mt-0.5 block text-xs text-leaf-900/60">
+                        {c ? tr("Free, from our warehouse") : props.quote.deliveryFeeCents ? tr("{fee} to your door", { fee: aud(props.quote.deliveryFeeCents) }) : tr("Free to your door")}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {props.pickup && (
+            <Expand open={collect}>
+              {/* Disabled while delivery is chosen: neither sent nor required. */}
+              <fieldset disabled={!collect} className="space-y-4">
+                <div className="flex items-start gap-4 rounded-xl bg-white/70 px-5 py-4 ring-1 ring-leaf-950/8">
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-leaf-700" />
+                  <div className="min-w-0 flex-1 text-sm leading-relaxed">
+                    <p className="font-semibold">{tr("Collect from our warehouse")}</p>
+                    <p className="text-leaf-900/75">{props.pickup.address}</p>
+                    <p className="mt-1 text-xs text-leaf-900/55">{tr("Open {hours}", { hours: tr(props.pickup.hours) })}</p>
+                  </div>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(props.pickup.address)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-sm font-semibold text-leaf-800 transition-colors hover:text-leaf-950"
+                  >
+                    {tr("Map")}
+                  </a>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Label text={tr("Who will collect it")}>
+                    <input name="collector" required defaultValue={fill.recipient} className={input} />
+                  </Label>
+                  <Label text={tr("Phone")}>
+                    <input name="collectorPhone" type="tel" defaultValue={fill.phone ?? ""} className={input} />
+                  </Label>
+                </div>
+              </fieldset>
+            </Expand>
+          )}
+          <Expand open={!collect}>
+          <fieldset disabled={collect}>
           {!editing && (
             <div className="flex items-start gap-4 rounded-xl bg-white/70 px-5 py-4 ring-1 ring-leaf-950/8">
               <MapPin className="mt-0.5 size-4 shrink-0 text-leaf-700" />
@@ -204,10 +271,19 @@ export function CheckoutForm(props: {
               )}
             </div>
           </Expand>
+          </fieldset>
+          </Expand>
         </Section>
 
         {/* No day to pick: the order goes on our next delivery run (the server picks the day). */}
-        <Section n={2} title={tr("Delivery time")}>
+        <Section n={2} title={tr(pickup ? "Pickup time" : "Delivery time")}>
+          {pickup && (
+            <p className="flex items-start gap-3 text-sm leading-relaxed text-leaf-900/75">
+              <Clock className="mt-0.5 size-4 shrink-0 text-leaf-700" />
+              <span>{tr("Collect it any time we're open: {hours}. Please bring your order number.", { hours: tr(pickup.hours) })}</span>
+            </p>
+          )}
+          <Expand open={!pickup}>
           <div role="radiogroup" aria-label={tr("Delivery time")} className="inline-flex rounded-lg bg-leaf-950/[0.05] p-1 text-sm">
             {[false, true].map((t) => (
               <button
@@ -225,13 +301,14 @@ export function CheckoutForm(props: {
           <Expand open={timed}>
             <div className="grid max-w-sm grid-cols-2 gap-4 pt-4">
               <Label text={tr("From")}>
-                <input name={timed ? "windowStart" : undefined} type="time" className={input} />
+                <input name={timed && !pickup ? "windowStart" : undefined} type="time" className={input} />
               </Label>
               <Label text={tr("Until")}>
-                <input name={timed ? "windowEnd" : undefined} type="time" className={input} />
+                <input name={timed && !pickup ? "windowEnd" : undefined} type="time" className={input} />
               </Label>
             </div>
             <p className="mt-2 text-xs text-leaf-900/55">{tr("We plan our run around your window.")}</p>
+          </Expand>
           </Expand>
         </Section>
 
@@ -295,7 +372,7 @@ export function CheckoutForm(props: {
                     </span>
                   </label>
                   {m === "card" && inline && (
-                    <InlineCardFields key={round} publishableKey={props.cardKey!} amountCents={toPayCents} useCredit={useCredit && props.storeCreditCents > 0} locked={paying} onChange={setCard} onWallet={(ev) => void payInline(document.getElementById("checkout-form") as HTMLFormElement, ev)} />
+                    <InlineCardFields key={round} publishableKey={props.cardKey!} amountCents={toPayCents} useCredit={useCredit && props.storeCreditCents > 0} pickup={!!pickup} locked={paying} onChange={setCard} onWallet={(ev) => void payInline(document.getElementById("checkout-form") as HTMLFormElement, ev)} />
                   )}
                   {m === "card" && inline && cardError && (
                     <p ref={problem} role="alert" className="mx-5 -mt-1 mb-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{cardError}</p>
@@ -351,16 +428,16 @@ export function CheckoutForm(props: {
           ))}
         </ul>
         <dl className="mt-5 space-y-2 border-t border-leaf-950/10 pt-4 text-sm text-leaf-900/70">
-          <Row label={tr("Subtotal (ex GST)")} value={aud(props.quote.subtotalCents)} />
-          <Row label={tr("Delivery")} value={props.quote.deliveryFeeCents ? aud(props.quote.deliveryFeeCents) : tr("Free")} />
-          <Row label={tr("GST")} value={aud(props.quote.gstCents)} />
+          <Row label={tr("Subtotal (ex GST)")} value={aud(quote.subtotalCents)} />
+          <Row label={tr(pickup ? "Pickup" : "Delivery")} value={quote.deliveryFeeCents ? aud(quote.deliveryFeeCents) : tr("Free")} />
+          <Row label={tr("GST")} value={aud(quote.gstCents)} />
           <div className="flex items-baseline justify-between border-t border-leaf-950/10 pt-3 text-leaf-950">
             <dt className="font-semibold">{tr("Total")}</dt>
-            <dd className="font-display text-2xl font-semibold tabular-nums">{aud(props.quote.totalCents)}</dd>
+            <dd className="font-display text-2xl font-semibold tabular-nums">{aud(quote.totalCents)}</dd>
           </div>
-          {props.offerCents > 0 && <Row label={tr("First-order offer")} value={`−${aud(props.offerCents)}`} accent />}
+          {offerCents > 0 && <Row label={tr("First-order offer")} value={`−${aud(offerCents)}`} accent />}
           {creditCents > 0 && <Row label={tr("Store credit")} value={`−${aud(creditCents)}`} accent />}
-          {creditCents + props.offerCents > 0 && (
+          {creditCents + offerCents > 0 && (
             <div className="flex justify-between font-semibold text-leaf-950">
               <dt>{tr("To pay")}</dt>
               <dd className="tabular-nums">{aud(toPayCents)}</dd>
@@ -386,7 +463,7 @@ export function CheckoutForm(props: {
       <PageBar className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-xs text-leaf-900/60">{props.shop.several ? props.shop.name : tr(creditCents + props.offerCents > 0 ? "To pay" : "Total incl. GST")}</p>
+            <p className="truncate text-xs text-leaf-900/60">{props.shop.several ? props.shop.name : tr(creditCents + offerCents > 0 ? "To pay" : "Total incl. GST")}</p>
             <p className="font-display text-xl font-semibold tabular-nums">{aud(toPayCents)}</p>
           </div>
           <SubmitButton size="lg" disabled={overCredit || wait} pendingText={tr(inline ? "Paying…" : "Placing order…")} className="rounded-lg bg-tomato px-6 hover:bg-tomato-dark">

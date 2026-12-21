@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ShoppingBag, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, CircleCheck, ShoppingBag, TriangleAlert, Truck, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { type CartSnapshot, cartSnapshot } from "@/app/actions/shop";
@@ -82,24 +82,6 @@ export function CartDrawer({ shop }: { shop?: string }) {
         </button>
       </div>
 
-      {cart && cart.lines.length > 0 && minGap > 0 ? (
-        // How close the order is to the minimum order.
-        <div className="shrink-0 border-b border-leaf-950/10 bg-[#f5f1e8] px-5 py-3 text-xs font-medium text-leaf-950">
-          {tr("Add {more} more to reach the {min} minimum order", { more: aud(minGap), min: aud(cart.minOrderCents) })}
-          <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-leaf-950/8">
-            <BarFill pct={(cart.subtotalCents / cart.minOrderCents) * 100} className="bg-leaf-700 duration-700" />
-          </div>
-        </div>
-      ) : cart && cart.priced && cart.lines.length > 0 && cart.freeOverCents > 0 ? (
-        // How close the order is to free delivery.
-        <div className="shrink-0 border-b border-leaf-950/10 px-5 py-3 text-xs text-leaf-900/70">
-          {gap > 0 ? tr("Add {more} more for free delivery", { more: aud(gap) }) : tr("Your order has free delivery")}
-          <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-leaf-950/8">
-            <BarFill pct={(cart.subtotalCents / cart.freeOverCents) * 100} className="bg-leaf-700 duration-700" />
-          </div>
-        </div>
-      ) : null}
-
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {!cart && loading ? (
           <ul className="divide-y divide-leaf-950/8 px-5" aria-busy>
@@ -164,6 +146,23 @@ export function CartDrawer({ shop }: { shop?: string }) {
 
       {cart && cart.lines.length > 0 && (
         <div className="shrink-0 border-t border-leaf-950/10 bg-cream px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          {/* Right above the total and Checkout, where the eye is when deciding: how far from the
+              minimum order, or from free delivery. */}
+          {cart.priced && minGap > 0 ? (
+            <Goal pct={(cart.subtotalCents / cart.minOrderCents) * 100}>
+              <span>{bold(tr("Add {more} more to reach the {min} minimum order", { more: MARK, min: aud(cart.minOrderCents) }), aud(minGap))}</span>
+            </Goal>
+          ) : cart.priced && cart.freeOverCents > 0 ? (
+            gap > 0 ? (
+              <Goal pct={(cart.subtotalCents / cart.freeOverCents) * 100} note={cart.pickup ? tr("Or collect it from our warehouse for free.") : undefined}>
+                <span>{bold(tr("Add {more} more for free delivery", { more: MARK }), aud(gap))}</span>
+              </Goal>
+            ) : (
+              <p className="mb-4 flex items-center gap-2 rounded-lg bg-leaf-50 px-3.5 py-3 text-sm font-medium text-leaf-800">
+                <CircleCheck className="size-4 shrink-0 animate-pop" /> {tr("Your order has free delivery")}
+              </p>
+            )
+          ) : null}
           {cart.priced ? (
             <>
               <div className="flex items-baseline justify-between">
@@ -197,6 +196,35 @@ export function CartDrawer({ shop }: { shop?: string }) {
         </div>
       )}
     </Drawer>
+  );
+}
+
+/** Stands in for the amount in a translated sentence, so the amount can be set in bold wherever the language puts it. */
+const MARK = "\u0000";
+function bold(sentence: string, amount: string) {
+  const [before, after = ""] = sentence.split(MARK);
+  return (
+    <>
+      {before}
+      <strong className="font-semibold text-leaf-950 tabular-nums">{amount}</strong>
+      {after}
+    </>
+  );
+}
+
+/** A spend target right above the total: what's left to add, a bar that fills, and a line under it. */
+function Goal({ pct, note, children }: { pct: number; note?: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-4 rounded-lg bg-white px-3.5 py-3 ring-1 ring-leaf-950/8">
+      <p className="flex items-center gap-2 text-sm text-leaf-900/80">
+        <Truck className="size-4 shrink-0 text-leaf-700" />
+        {children}
+      </p>
+      <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-leaf-950/8">
+        <BarFill pct={pct} className="bg-leaf-700 duration-700" />
+      </div>
+      {note && <p className="mt-2 text-xs text-leaf-900/55">{note}</p>}
+    </div>
   );
 }
 

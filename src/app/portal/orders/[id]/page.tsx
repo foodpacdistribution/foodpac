@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { RotateCcw, ArrowLeft, FileText, MapPin, Truck } from "lucide-react";
+import { RotateCcw, ArrowLeft, FileText, MapPin, Truck, Warehouse } from "lucide-react";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getCurrentCustomer, requireShopper } from "@/lib/auth/dal";
@@ -17,6 +17,7 @@ import { amountDue, aud, isPartPaid, PAYMENT_METHOD_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { deliveryStatuses } from "@/lib/portal";
 import { stripeEnabled } from "@/lib/stripe";
+import { siteInfo } from "@/app/(site)/site-info";
 import { formatMinutesClock } from "@/lib/time";
 import { OrderPill, PaymentPill, Pill, POD_LABEL, WarehousePill } from "../../badges";
 import { StageBadge, StageSteps } from "../../stage";
@@ -84,11 +85,18 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           {isPartPaid(so) ? <Pill tone="amber"><T>{"Part paid"}</T></Pill> : <PaymentPill s={so.paymentStatus} />}
         </Status>
         <Status label={<T>{"Warehouse"}</T>}>{so.status === "cancelled" ? <Pill tone="slate">—</Pill> : <WarehousePill s={so.fulfilment} />}</Status>
-        <Status label={<T>{"Delivery"}</T>}>{d ? <StageBadge stage={d.stage} /> : <Pill tone="slate">{so.status === "cancelled" ? "—" : <T>{"Waiting"}</T>}</Pill>}</Status>
-        <Status label={<T>{"Proof of delivery"}</T>}>{d ? <Pill tone={POD_LABEL[d.pod].tone}>{<Tx>{POD_LABEL[d.pod].label}</Tx>}</Pill> : <Pill tone="slate">—</Pill>}</Status>
+        {so.pickup ? (
+          // Collected from the warehouse: the office marks it collected (as delivered) when it's picked up.
+          <Status label={<T>{"Pickup"}</T>}>
+            {so.status === "cancelled" ? <Pill tone="slate">—</Pill> : d?.stage === "delivered" ? <Pill tone="green"><T>{"Collected"}</T></Pill> : <Pill tone="slate"><T>{"To collect"}</T></Pill>}
+          </Status>
+        ) : (
+          <Status label={<T>{"Delivery"}</T>}>{d ? <StageBadge stage={d.stage} /> : <Pill tone="slate">{so.status === "cancelled" ? "—" : <T>{"Waiting"}</T>}</Pill>}</Status>
+        )}
+        <Status label={<T>{"Proof of delivery"}</T>}>{d && !so.pickup ? <Pill tone={POD_LABEL[d.pod].tone}>{<Tx>{POD_LABEL[d.pod].label}</Tx>}</Pill> : <Pill tone="slate">—</Pill>}</Status>
       </div>
 
-      {d && so.status !== "cancelled" && (
+      {d && so.status !== "cancelled" && !so.pickup && (
         <div className="mt-4 rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5">
           <StageSteps stage={d.stage} />
           <Link
@@ -142,7 +150,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
               </table>
               <dl className="space-y-1 border-t border-leaf-950/10 px-4 py-3 text-sm">
                 <Row label={<T>{"Subtotal"}</T>} value={aud(so.subtotalCents)} />
-                <Row label={<T>{"Delivery"}</T>} value={so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"} />
+                <Row label={<T>{so.pickup ? "Pickup" : "Delivery"}</T>} value={so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"} />
                 <Row label={<T>{"GST"}</T>} value={aud(so.gstCents)} />
                 <Row label={<T>{"Total"}</T>} value={aud(so.totalCents)} strong />
                 {so.creditAppliedCents > 0 && <Row label={<T>{"Paid with store credit"}</T>} value={`−${aud(so.creditAppliedCents)}`} />}
@@ -199,6 +207,18 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
               </ul>
             </div>
           )}
+          {so.pickup ? (
+            <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5 text-sm">
+              <h2 className="flex items-center gap-1.5 font-semibold">
+                <Warehouse className="size-4 text-leaf-700" /> {" "}<T>{"Pickup"}</T></h2>
+              <p className="mt-2">{so.address}</p>
+              <p className="text-leaf-900/70"><T vars={{ hours: tr(siteInfo(s).hours) }}>{"Open {hours}"}</T></p>
+              <p className="mt-2 text-leaf-900/70"><T vars={{ name: so.recipient }}>{"Collected by {name}"}</T></p>
+              {so.phone && <p className="text-leaf-900/70">{so.phone}</p>}
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(so.address)}`} target="_blank" rel="noreferrer" className="mt-3 inline-flex text-sm font-semibold text-leaf-700 hover:underline">
+                <T>{"Map"}</T></a>
+            </div>
+          ) : (
           <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5 text-sm">
             <h2 className="flex items-center gap-1.5 font-semibold">
               <MapPin className="size-4 text-leaf-700" /> {" "}<T>{"Delivery"}</T></h2>
@@ -213,6 +233,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
             {so.phone && <p className="text-leaf-900/70">{so.phone}</p>}
             {so.instructions && <p className="mt-2 text-leaf-900/70">“{so.instructions}”</p>}
           </div>
+          )}
           <div className="rounded-2xl bg-white/70 ring-1 ring-leaf-950/8 p-5 text-sm">
             <h2 className="flex items-center gap-1.5 font-semibold">
               <FileText className="size-4 text-leaf-700" /> {" "}<T>{"Payment"}</T></h2>
@@ -273,7 +294,8 @@ async function changeable(db: Awaited<ReturnType<typeof getDb>>, so: typeof sale
       cartonCents: p?.cartonPriceCents ?? null,
     };
   });
-  const setByHand = so.deliveryFeeCents !== defaultDeliveryFee(so.subtotalCents, s);
+  // A pickup's fee stays at nothing, as one set by hand does.
+  const setByHand = so.pickup || so.deliveryFeeCents !== defaultDeliveryFee(so.subtotalCents, s);
   return {
     note: null,
     editor: {

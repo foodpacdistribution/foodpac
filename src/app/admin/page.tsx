@@ -40,7 +40,7 @@ export default async function DashboardPage() {
   // database is felt on every visit.
   const [view, dayOrders, depotList, newSales, upcoming, events, low, missed, todo, owing] = await Promise.all([
     getPlanView(db, today),
-    db.select().from(orders).where(and(eq(orders.deliveryDate, today), ne(orders.source, "quick_route"))),
+    db.select().from(orders).where(and(eq(orders.deliveryDate, today), ne(orders.source, "quick_route"), eq(orders.pickup, false))),
     getDepots(db),
     // Shop orders waiting on the office, newest first (the sidebar badge also counts missed days).
     db
@@ -55,7 +55,7 @@ export default async function DashboardPage() {
     db
       .select({ date: orders.deliveryDate, total: sql<number>`count(*)::int`, unshipped: sql<number>`count(*) filter (where ${orders.status} = 'pending')::int` })
       .from(orders)
-      .where(and(gt(orders.deliveryDate, today), ne(orders.source, "quick_route"), ne(orders.status, "delivered"), ne(orders.status, "failed")))
+      .where(and(gt(orders.deliveryDate, today), ne(orders.source, "quick_route"), eq(orders.pickup, false), ne(orders.status, "delivered"), ne(orders.status, "failed")))
       .groupBy(orders.deliveryDate)
       .orderBy(asc(orders.deliveryDate))
       .limit(5),

@@ -26,7 +26,7 @@ const APPEARANCE = {
  * card, null while loading, or "failed" when the fields can't be shown (the form then goes to the
  * payment page instead, as it does without them). A new amount starts afresh.
  */
-export function InlineCardFields({ publishableKey, amountCents, useCredit, locked, onChange, onWallet }: { publishableKey: string; amountCents: number; useCredit: boolean; locked: boolean; onChange: (card: InlineCard | "failed" | null) => void; onWallet: (event: WalletConfirm) => void }) {
+export function InlineCardFields({ publishableKey, amountCents, useCredit, pickup, locked, onChange, onWallet }: { publishableKey: string; amountCents: number; useCredit: boolean; pickup: boolean; locked: boolean; onChange: (card: InlineCard | "failed" | null) => void; onWallet: (event: WalletConfirm) => void }) {
   const tr = useT();
   const locale = useLocale();
   const box = useRef<HTMLDivElement>(null);
@@ -35,9 +35,12 @@ export function InlineCardFields({ publishableKey, amountCents, useCredit, locke
   const [ready, setReady] = useState(false);
   const tell = useRef(onChange);
   const wallet = useRef(onWallet);
+  // Pickup only matters through the amount (no delivery fee): the fields start afresh when that changes.
+  const collect = useRef(pickup);
   useEffect(() => {
     tell.current = onChange;
     wallet.current = onWallet;
+    collect.current = pickup;
   });
 
   useEffect(() => {
@@ -46,7 +49,7 @@ export function InlineCardFields({ publishableKey, amountCents, useCredit, locke
     let express: { destroy: () => void } | null = null;
     tell.current(null);
     (async () => {
-      const [stripe, started] = await Promise.all([loadStripe(publishableKey, { locale: locale === "zh" ? "zh" : "en" }), startCardPayment(useCredit)]);
+      const [stripe, started] = await Promise.all([loadStripe(publishableKey, { locale: locale === "zh" ? "zh" : "en" }), startCardPayment(useCredit, collect.current)]);
       if (gone) return;
       if (!stripe) throw new Error("Stripe.js didn't load");
       if (!started.ok || !started.data) throw new Error(started.ok ? "No card session" : started.error);

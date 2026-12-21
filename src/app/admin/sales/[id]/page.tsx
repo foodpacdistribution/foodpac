@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { ArrowLeft, ClipboardList, Lock, PackageOpen, Pencil, Truck, Undo2 } from "lucide-react";
+import { ArrowLeft, ClipboardList, Lock, PackageOpen, Pencil, Truck, Undo2, Warehouse } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { LinkPending } from "@/components/client-ui";
@@ -155,7 +155,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               lines={items.map((it) => ({ id: it.id, name: it.name, sku: it.sku, qty: it.qty, unit: it.unit, waiting: it.backorderQty, unitPriceCents: it.unitPriceCents }))}
             />
           )}
-        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} />
+        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} pickup={so.pickup} />
         </div>}
       </div>
 
@@ -274,7 +274,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <dl className="space-y-1 border-t border-line px-4 py-3 text-sm">
             {[
               ["Subtotal", aud(so.subtotalCents)],
-              ["Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
+              [so.pickup ? "Pickup" : "Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
               ["GST", aud(so.gstCents)],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between text-slate-600">
@@ -311,8 +311,13 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
         <div className="space-y-4">
           <Card>
-            <CardHeader title={<T>{"Delivery"}</T>} />
+            <CardHeader title={<T>{so.pickup ? "Pickup" : "Delivery"}</T>} />
             <div className="space-y-1 p-4 text-sm">
+              {so.pickup && (
+                <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-900">
+                  <Warehouse className="size-3.5 shrink-0" /> <T>{"The customer collects this from the warehouse. It isn't put on a van."}</T>
+                </p>
+              )}
               <p className="font-medium">{<Tx>{prettyDate(so.deliveryDate)}</Tx>}</p>
               {c.deliveryDays.length > 0 && (
                 <p className="text-xs text-slate-500">
@@ -333,7 +338,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   <T>{"Window"}</T>{" "}{so.windowStartMin !== null ? formatMinutesClock(so.windowStartMin) : <T>{"any"}</T>} – {so.windowEndMin !== null ? formatMinutesClock(so.windowEndMin) : <T>{"end of day"}</T>}
                 </p>
               )}
-              <p>{so.recipient}</p>
+              <p>{so.pickup ? <T vars={{ name: so.recipient }}>{"Collected by {name}"}</T> : so.recipient}</p>
               <p className="text-slate-600">{so.address}</p>
               {so.phone && <p className="text-slate-600">{so.phone}</p>}
               {so.instructions && <p className="text-slate-600">“{so.instructions}”</p>}

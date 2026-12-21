@@ -77,7 +77,8 @@ export async function listPortalOrders(db: DB, customerId: string, today: string
   const rows = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.customerId, customerId), gte(orders.deliveryDate, from.toISOString().slice(0, 10))))
+    // Pickups aren't deliveries: nothing to track (they're on the Orders page).
+    .where(and(eq(orders.customerId, customerId), gte(orders.deliveryDate, from.toISOString().slice(0, 10)), eq(orders.pickup, false)))
     .orderBy(desc(orders.deliveryDate), asc(orders.orderNumber))
     .limit(200);
   const stops = await stopsFor(db, rows);

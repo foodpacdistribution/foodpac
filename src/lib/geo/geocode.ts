@@ -170,7 +170,7 @@ export async function checkDayLocations(db: DB, date: string) {
       customerId: orders.customerId,
     })
     .from(orders)
-    .where(and(eq(orders.deliveryDate, date), inArray(orders.status, ["pending", "planned", "dispatched"])));
+    .where(and(eq(orders.deliveryDate, date), inArray(orders.status, ["pending", "planned", "dispatched"]), eq(orders.pickup, false)));
   let updated = 0;
   let waiting = 0;
   for (const o of rows) {

@@ -26,7 +26,8 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
   const [view, driverRows, orderRows, depotList, timing] = await Promise.all([
     getPlanView(db, date),
     db.select().from(drivers).where(eq(drivers.active, true)).orderBy(asc(drivers.name)),
-    db.select().from(orders).where(eq(orders.deliveryDate, date)).orderBy(asc(orders.createdAt), asc(orders.orderNumber)),
+    // Pickups stay in the warehouse: not on the planner's map or its list.
+    db.select().from(orders).where(and(eq(orders.deliveryDate, date), eq(orders.pickup, false))).orderBy(asc(orders.createdAt), asc(orders.orderNumber)),
     getDepots(db),
     learnTiming(db, s.timezone),
   ]);

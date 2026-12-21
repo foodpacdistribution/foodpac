@@ -109,7 +109,10 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
   };
   const ends = [
     block("BILL TO", [customer.address || customer.name, customer.abn && `ABN ${customer.abn}`, `Customer ${customer.code}`], 0, 150),
-    block("SHIP TO", [so.address, so.recipient && so.recipient !== customer.name && `Attn: ${so.recipient}`, so.phone], 165, 150),
+    // A pickup: collected from our warehouse, by whom.
+    so.pickup
+      ? block("PICKUP", ["Collected from our warehouse", so.recipient && `By: ${so.recipient}`, so.phone], 165, 150)
+      : block("SHIP TO", [so.address, so.recipient && so.recipient !== customer.name && `Attn: ${so.recipient}`, so.phone], 165, 150),
   ];
   const facts: [string, string][] = [
     ["Invoice #", invoiceNo(so.number)],

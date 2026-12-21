@@ -330,6 +330,8 @@ export const orders = pgTable(
     status: text("status").$type<OrderStatus>().notNull().default("pending"),
     /** manual | import | api | feed:<name> */
     source: text("source").notNull().default("manual"),
+    /** The customer collects it from the warehouse: never put on a van (the planner leaves it out). */
+    pickup: boolean("pickup").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -981,6 +983,11 @@ export const salesOrders = pgTable(
     instructions: text("instructions"),
     windowStartMin: integer("window_start_min"),
     windowEndMin: integer("window_end_min"),
+    /**
+     * The customer collects it from the warehouse (the business address in Settings) instead of
+     * having it delivered: no delivery fee, `address` is the warehouse's, `recipient` who collects.
+     */
+    pickup: boolean("pickup").notNull().default(false),
     notes: text("notes"),
     /** Invoice due date for account customers. */
     dueDate: date("due_date", { mode: "string" }),
