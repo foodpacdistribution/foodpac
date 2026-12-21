@@ -4,7 +4,7 @@ import type { CurrentUser } from "@/lib/auth/dal";
 import type { DB } from "@/lib/db";
 import { customerCreditAccounts, customerPrices, customers, products, salesOrderItems } from "@/lib/db/schema";
 import { getSettings } from "@/lib/planning";
-import { daysFor, deliveryDates } from "@/lib/shop";
+import { daysFor, deliveryDates, pickupAddress } from "@/lib/shop";
 import { myCustomers } from "@/lib/rep-scope";
 import { openOffer } from "@/lib/first-order-offer";
 import { listWaiting } from "@/lib/stock-allocation";
@@ -63,6 +63,8 @@ export async function orderFormData(db: DB, opts: { customerId?: string; user?: 
     today,
     defaultDate: deliveryDates(s)[0] ?? shiftDate(today, 1),
     fees: { deliveryFeeCents: s.deliveryFeeCents, freeDeliveryOverCents: s.freeDeliveryOverCents },
+    // Where pickups are collected from; null = no business address set, so no pickup.
+    pickupAt: pickupAddress(s) || null,
     customers: custRows
       .filter((c) => c.active || c.id === opts.customerId)
       .map(({ firstOrderMinCents, firstOrderOffCents, firstOrderOfferOrderId, deliveryDays, ...c }) => ({

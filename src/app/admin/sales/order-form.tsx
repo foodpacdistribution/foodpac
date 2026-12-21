@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Check, FilePen, FileText, Minus, Plus, Save, Search, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, FilePen, FileText, Minus, Plus, Save, Search, Trash2, Truck, UserRound, Warehouse } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { createOrderForCustomer, type StaffOrderPayload, updateOrderForCustomer } from "@/app/actions/sales";
@@ -93,6 +93,8 @@ export type OrderFormProps = {
   /** New order: made from this accepted quote (its customer, lines, prices and delivery fee). */
   quote?: { id: string; number: string; customerId: string; deliveryFeeCents: number; lines: { productId: string; qty: number; unitPriceCents: number; by?: SellBy }[] };
   fees: { deliveryFeeCents: number; freeDeliveryOverCents: number };
+  /** The warehouse address customers collect pickups from; null = pickup isn't offered. */
+  pickupAt?: string | null;
   today: string;
   idempotencyKey?: string;
   /** Edit: the order as it is now. `reserved` is stock this order already holds, per product. */
@@ -109,6 +111,8 @@ export type OrderFormProps = {
     windowEndMin: number | null;
     notes: string | null;
     deliveryFeeCents: number;
+    /** The customer collects it from the warehouse. */
+    pickup: boolean;
     lines: { productId: string; qty: number; unitPriceCents: number; by?: SellBy }[];
     reserved: Record<string, number>;
     /** Why the delivery day, time and address can't change (the goods have gone), or null. */
@@ -184,12 +188,16 @@ export function OrderForm(p: OrderFormProps) {
     deliveryDate: o?.deliveryDate ?? start0?.nextDay ?? p.defaultDate,
     recipient: o?.recipient ?? start0?.name ?? "",
     phone: o?.phone ?? start0?.phone ?? "",
-    address: o?.address ?? start0?.address ?? "",
+    // A pickup carries the warehouse's address: the customer's own is ready in case it's delivered after all.
+    address: (o?.pickup ? start0?.address : o?.address) ?? start0?.address ?? "",
     instructions: o?.instructions ?? "",
     windowStart: minutesToInput(o?.windowStartMin ?? null),
     windowEnd: minutesToInput(o?.windowEndMin ?? null),
     notes: o?.notes ?? (fromQuote ? `From quote ${fromQuote.number}` : ""),
+    pickup: o?.pickup ?? false,
   });
+  // Collected from the warehouse: no fee, no address or time to ask for.
+  const pickup = !!delivery.pickup;
   const [method, setMethod] = useState<PaymentMethod>(start1?.method ?? (start0?.paymentTerms === "prepay" || start0?.mustPayFirst ? "bank_transfer" : "invoice"));
   const [fee, setFee] = useState<string | null>(o ? dollars(o.deliveryFeeCents) : fromQuote ? dollars(fromQuote.deliveryFeeCents) : (start1?.fee ?? null));
   const [emailCustomer, setEmailCustomer] = useState(true);
@@ -210,7 +218,7 @@ export function OrderForm(p: OrderFormProps) {
   });
   const subtotal = parsed.reduce((t, l) => t + l.q * (l.cents ?? 0), 0);
   const autoFee = defaultDeliveryFee(subtotal, p.fees);
-  const feeCents = fee === null ? autoFee : (toCents(fee) ?? 0);
+  const feeCents = pickup ? 0 : fee === null ? autoFee : (toCents(fee) ?? 0);
   const totals = orderTotals(
     parsed.map((l) => ({ qty: l.q, unitPriceCents: l.cents ?? 0, gst: l.p.gst })),
     feeCents,
@@ -269,7 +277,7 @@ export function OrderForm(p: OrderFormProps) {
       setDraftNote(null);
       setLines([]);
       setFee(null);
-      setDelivery({ deliveryDate: customer.nextDay ?? p.defaultDate, recipient: customer.name, phone: customer.phone ?? "", address: customer.address ?? "", instructions: "", windowStart: "", windowEnd: "", notes: "" });
+      setDelivery({ deliveryDate: customer.nextDay ?? p.defaultDate, recipient: customer.name, phone: customer.phone ?? "", address: customer.address ?? "", instructions: "", windowStart: "", windowEnd: "", notes: "", pickup: false });
       setMethod(customer.paymentTerms === "prepay" || customer.mustPayFirst ? "bank_transfer" : "invoice");
     });
   };
@@ -293,6 +301,7 @@ export function OrderForm(p: OrderFormProps) {
       customerId,
       method,
       ...delivery,
+      pickup,
       deliveryFee: dollars(feeCents),
       lines: parsed.map((l) => ({ productId: l.productId, qty: l.q, unitPrice: l.price, by: l.byCarton ? ("carton" as const) : ("unit" as const) })),
       emailCustomer: p.mode === "new" && emailCustomer,
@@ -445,36 +454,66 @@ export function OrderForm(p: OrderFormProps) {
 
         <div className="space-y-4 lg:sticky lg:top-4">
           <Card>
-            <CardHeader title={tr("Delivery")} />
+            <CardHeader title={tr(pickup ? "Pickup" : "Delivery")} />
             <div className="space-y-3 p-4">
               {o?.deliveryLocked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">{tr(o.deliveryLocked)} {tr("Products and prices can still change: stock follows.")}</p>}
               <fieldset disabled={!!o?.deliveryLocked} className="min-w-0 space-y-3 disabled:opacity-60">
+              {(p.pickupAt || pickup) && (
+                <div role="radiogroup" aria-label={tr("Delivery or pickup")} className="grid grid-cols-2 gap-2">
+                  {[false, true].map((c) => (
+                    <button
+                      key={String(c)}
+                      type="button"
+                      role="radio"
+                      aria-checked={pickup === c}
+                      onClick={() => setDelivery((d) => ({ ...d, pickup: c }))}
+                      className={cx("flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm", pickup === c ? "border-blue-500 bg-blue-50 font-medium text-blue-800" : "border-line hover:border-slate-300")}
+                    >
+                      {c ? <Warehouse className="size-4" /> : <Truck className="size-4" />}
+                      {tr(c ? "Pick up" : "Delivery")}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {pickup && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                  {tr("Collected from {address}. No delivery fee, and it isn't put on a van.", { address: p.pickupAt ?? o?.address ?? "" })}
+                </p>
+              )}
               <div className="grid grid-cols-3 gap-2">
-                <Field label={tr("Delivery date")} className="col-span-3 sm:col-span-1 lg:col-span-3">
+                <Field label={tr(pickup ? "Pickup day" : "Delivery date")} className={cx("col-span-3 sm:col-span-1 lg:col-span-3", pickup && "sm:col-span-3")}>
                   <input type="date" min={o && o.deliveryDate < p.today ? o.deliveryDate : p.today} value={delivery.deliveryDate} onChange={(e) => setDelivery({ ...delivery, deliveryDate: e.target.value })} className={inputCls} />
                 </Field>
+                {!pickup && (
+                <>
                 <Field label={tr("From (optional)")} className="col-span-3 sm:col-span-1 lg:col-span-3 xl:col-span-1 2xl:col-span-1">
                   <input type="time" value={delivery.windowStart} onChange={(e) => setDelivery({ ...delivery, windowStart: e.target.value })} className={inputCls} />
                 </Field>
                 <Field label={tr("Until (optional)")} className="col-span-3 sm:col-span-1 lg:col-span-3 xl:col-span-1">
                   <input type="time" value={delivery.windowEnd} onChange={(e) => setDelivery({ ...delivery, windowEnd: e.target.value })} className={inputCls} />
                 </Field>
+                </>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <Field label={tr("Receiver")}>
+                <Field label={tr(pickup ? "Who will collect it" : "Receiver")}>
                   <input value={delivery.recipient} onChange={(e) => setDelivery({ ...delivery, recipient: e.target.value })} className={inputCls} />
                 </Field>
                 <Field label={tr("Phone")}>
                   <input type="tel" value={delivery.phone} onChange={(e) => setDelivery({ ...delivery, phone: e.target.value })} className={inputCls} />
                 </Field>
               </div>
-              <Field label={tr("Delivery address")}>
-                <AddressInput value={delivery.address} onChange={(address) => setDelivery((d) => ({ ...d, address }))} inputClassName={inputCls} />
-              </Field>
+              {!pickup && (
+                <Field label={tr("Delivery address")}>
+                  <AddressInput value={delivery.address} onChange={(address) => setDelivery((d) => ({ ...d, address }))} inputClassName={inputCls} />
+                </Field>
+              )}
               </fieldset>
-              <Field label={tr("Delivery instructions (optional)")}>
-                <input value={delivery.instructions} onChange={(e) => setDelivery({ ...delivery, instructions: e.target.value })} placeholder={tr("e.g. Back door, before 10am")} className={inputCls} />
-              </Field>
+              {!pickup && (
+                <Field label={tr("Delivery instructions (optional)")}>
+                  <input value={delivery.instructions} onChange={(e) => setDelivery({ ...delivery, instructions: e.target.value })} placeholder={tr("e.g. Back door, before 10am")} className={inputCls} />
+                </Field>
+              )}
               <Field label={tr("Office note (optional)")} hint={tr("Only staff see this.")}>
                 <textarea rows={2} value={delivery.notes} onChange={(e) => setDelivery({ ...delivery, notes: e.target.value })} placeholder={tr("e.g. Ordered by phone with Mei")} className={cx(inputCls, "h-auto py-2")} />
               </Field>
@@ -509,6 +548,12 @@ export function OrderForm(p: OrderFormProps) {
                   <dt>{tr("Subtotal")}</dt>
                   <dd className="tabular-nums">{aud(totals.subtotalCents)}</dd>
                 </div>
+                {pickup ? (
+                  <div className="flex justify-between text-slate-600">
+                    <dt>{tr("Pickup")}</dt>
+                    <dd>{tr("Free")}</dd>
+                  </div>
+                ) : (
                 <div className="flex items-center justify-between gap-3 text-slate-600">
                   <dt>
                     {tr("Delivery")}
@@ -523,6 +568,7 @@ export function OrderForm(p: OrderFormProps) {
                     <input inputMode="decimal" aria-label={tr("Delivery fee")} value={fee ?? dollars(autoFee)} onChange={(e) => setFee(e.target.value)} className={cx(inputCls, "h-8 pl-5 text-right tabular-nums")} />
                   </dd>
                 </div>
+                )}
                 <div className="flex justify-between text-slate-600">
                   <dt>{tr("GST")}</dt>
                   <dd className="tabular-nums">{aud(totals.gstCents)}</dd>

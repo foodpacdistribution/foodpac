@@ -27,6 +27,11 @@ export type StaffOrderInput = {
   windowEndMin: number | null;
   notes: string | null;
   deliveryFeeCents: number;
+  /**
+   * The customer collects it from the warehouse: `address` is then the warehouse's and there's no
+   * window or fee (the server action fills those in). It never goes on a van.
+   */
+  pickup?: boolean;
   /** `qty` and the price are per carton for lines ordered `by: "carton"`, otherwise per unit. */
   lines: StaffLine[];
 };
@@ -39,7 +44,7 @@ export const STAFF_METHODS: PaymentMethod[] = ["invoice", "bank_transfer"];
 function check(input: StaffOrderInput, today: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.deliveryDate) || Number.isNaN(Date.parse(input.deliveryDate))) throw new UserError("Choose a delivery date.");
   if (input.deliveryDate < today) throw new UserError("The delivery date can't be in the past.");
-  if (!input.recipient.trim()) throw new UserError("Enter who will receive the delivery.");
+  if (!input.recipient.trim()) throw new UserError(input.pickup ? "Enter who will collect the order." : "Enter who will receive the delivery.");
   if (!input.address.trim()) throw new UserError("Enter the delivery address.");
   if (input.windowStartMin !== null && input.windowEndMin !== null && input.windowStartMin >= input.windowEndMin) throw new UserError("The delivery window must end after it starts.");
   if (!Number.isInteger(input.deliveryFeeCents) || input.deliveryFeeCents < 0) throw new UserError("The delivery fee must be $0 or more.");
@@ -131,6 +136,7 @@ export async function createStaffOrder(db: DB, staffId: string, input: StaffOrde
         instructions: input.instructions,
         windowStartMin: input.windowStartMin,
         windowEndMin: input.windowEndMin,
+        pickup: !!input.pickup,
         notes: input.notes,
         dueDate: input.method === "invoice" ? shiftDate(input.deliveryDate, dueIn[customer.paymentTerms]) : null,
         idempotencyKey: input.idempotencyKey,
@@ -187,9 +193,14 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
   const blocked = editBlocker(so);
   if (blocked) throw new UserError(blocked);
   const locked = deliveryLocked(so, delivery?.status ?? null);
+  const pickup = !!input.pickup;
   if (
     locked &&
-    (input.deliveryDate !== so.deliveryDate || input.address.trim() !== so.address || input.windowStartMin !== so.windowStartMin || input.windowEndMin !== so.windowEndMin)
+    (input.deliveryDate !== so.deliveryDate ||
+      input.address.trim() !== so.address ||
+      input.windowStartMin !== so.windowStartMin ||
+      input.windowEndMin !== so.windowEndMin ||
+      pickup !== so.pickup)
   )
     throw new UserError(locked);
   // Keeping the date an order already had is fine even if that day has passed (e.g. a failed delivery being fixed).
@@ -258,6 +269,7 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
         instructions: input.instructions,
         windowStartMin: input.windowStartMin,
         windowEndMin: input.windowEndMin,
+        pickup,
         notes: input.notes,
         // A tax invoice changed after it was issued: flagged for Xero if it went there already.
         ...(so.invoiceStatus === "final" ? { invoiceChangedAt: new Date() } : {}),
@@ -274,10 +286,12 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
     if (covered > totals.totalCents) await releaseOrderCredit(tx, { ...so, creditAppliedCents }, totals.totalCents - paidCents, "Order reduced", null);
 
     // The delivery follows: new day or address takes it off any planned route until it's re-planned.
+    // Turned into a pickup: off any route it was on (it stays in the warehouse from now on).
     let regeocode = false;
     if (delivery) {
       const addressChanged = delivery.address !== input.address.trim();
-      if (dateChanged) await tx.delete(routeStops).where(and(eq(routeStops.orderId, delivery.id), eq(routeStops.status, "pending")));
+      const offRoute = dateChanged || (pickup && !delivery.pickup);
+      if (offRoute) await tx.delete(routeStops).where(and(eq(routeStops.orderId, delivery.id), eq(routeStops.status, "pending")));
       await tx
         .update(orders)
         .set({
@@ -287,13 +301,15 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
           windowStartMin: input.windowStartMin,
           windowEndMin: input.windowEndMin,
           demand: Math.max(1, [...stocked.values()].reduce((n, l) => n + l.qty, 0)),
-          notes: [input.recipient.trim() && `Deliver to ${input.recipient.trim()}`, input.instructions].filter(Boolean).join(" · ") || null,
+          notes: [input.recipient.trim() && `${pickup ? "Collected by" : "Deliver to"} ${input.recipient.trim()}`, input.instructions].filter(Boolean).join(" · ") || null,
+          pickup,
           updatedAt: new Date(),
           ...(addressChanged ? { lat: null, lng: null, geocodeStatus: "pending" as const, geocodeLabel: null, suburb: null, postcode: null } : {}),
-          ...(dateChanged || delivery.status === "failed" ? { status: "pending" as const, driverId: null } : {}),
+          ...(offRoute || delivery.status === "failed" ? { status: "pending" as const, driverId: null } : {}),
         })
         .where(eq(orders.id, delivery.id));
-      regeocode = addressChanged;
+      // A pickup isn't located: it never goes on the map.
+      regeocode = addressChanged && !pickup;
     }
     const filled = await fillWaiting(tx, freed);
     return { filled, regeocode, previousDate: so.deliveryDate };

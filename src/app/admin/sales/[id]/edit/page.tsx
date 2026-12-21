@@ -57,6 +57,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         windowEndMin: so.windowEndMin,
         notes: so.notes,
         deliveryFeeCents: so.deliveryFeeCents,
+        pickup: so.pickup,
         lines: items.filter((it) => it.productId).map((it) => ({ productId: it.productId!, ...asEntered(it) })),
         reserved,
         deliveryLocked: deliveryLocked(so, d?.status ?? null),
