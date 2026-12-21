@@ -21,7 +21,7 @@ import { recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
 import { heldSales } from "@/lib/holds";
 import { reportError } from "@/lib/report-error";
-import { confirmOrder, daysFor, deliveryDates } from "@/lib/shop";
+import { confirmOrder, daysFor, deliveryDates, pickupAddress } from "@/lib/shop";
 import { pruneEmptyRoutes } from "@/lib/shipments";
 import { fillWaiting, returnStock } from "@/lib/stock-allocation";
 import type { DB } from "@/lib/db";
@@ -520,6 +520,8 @@ export type StaffOrderPayload = {
   windowEnd: string;
   notes: string;
   deliveryFee: string;
+  /** The customer collects it from the warehouse: the address, window, instructions and fee sent are ignored. */
+  pickup?: boolean;
   /** `qty` and `unitPrice` are per carton for lines ordered `by: "carton"`. */
   lines: { productId: string; qty: number; unitPrice: string; by?: "unit" | "carton" }[];
   emailCustomer: boolean;
@@ -532,13 +534,31 @@ export type StaffOrderPayload = {
   quoteId?: string;
 };
 
-function parsePayload(p: StaffOrderPayload) {
+function parsePayload(p: StaffOrderPayload, s: Parameters<typeof pickupAddress>[0]) {
   const cents = (v: string, what: string) => {
     const n = parseDollars(String(v ?? "").trim() || "0");
     if (n === null) throw new UserError(`${what} must be an amount, e.g. 12.50.`);
     return n;
   };
   const text = (v: string, max: number) => String(v ?? "").trim().slice(0, max) || null;
+  // Collected from the warehouse: its address, no time window or instructions, no delivery fee.
+  if (p.pickup === true) {
+    const at = pickupAddress(s);
+    if (!at) throw new UserError("Pickup needs the business address: add it in Settings first.");
+    return {
+      deliveryDate: String(p.deliveryDate ?? ""),
+      recipient: String(p.recipient ?? "").slice(0, 120),
+      phone: text(p.phone, 40),
+      address: at,
+      instructions: null,
+      windowStartMin: null,
+      windowEndMin: null,
+      notes: text(p.notes, 1000),
+      deliveryFeeCents: 0,
+      pickup: true,
+      lines: parseLines(p, cents),
+    };
+  }
   return {
     deliveryDate: String(p.deliveryDate ?? ""),
     recipient: String(p.recipient ?? "").slice(0, 120),
@@ -549,9 +569,13 @@ function parsePayload(p: StaffOrderPayload) {
     windowEndMin: inputToMinutes(text(p.windowEnd, 10)),
     notes: text(p.notes, 1000),
     deliveryFeeCents: cents(p.deliveryFee, "Delivery fee"),
-    lines: (Array.isArray(p.lines) ? p.lines : []).slice(0, 300).map((l) => ({ productId: String(l.productId), qty: Math.round(Number(l.qty)), unitPriceCents: cents(l.unitPrice, "Price"), by: l.by === "carton" ? ("carton" as const) : ("unit" as const) })),
+    pickup: false,
+    lines: parseLines(p, cents),
   };
 }
+
+const parseLines = (p: StaffOrderPayload, cents: (v: string, what: string) => number) =>
+  (Array.isArray(p.lines) ? p.lines : []).slice(0, 300).map((l) => ({ productId: String(l.productId), qty: Math.round(Number(l.qty)), unitPriceCents: cents(l.unitPrice, "Price"), by: l.by === "carton" ? ("carton" as const) : ("unit" as const) }));
 
 /**
  * Staff enter an order for a customer (phone, email, or something that's out of stock and has to
@@ -570,7 +594,7 @@ export async function createOrderForCustomer(p: StaffOrderPayload) {
     const idempotencyKey = String(p.idempotencyKey ?? "").slice(0, 80);
     const quoteId = p.quoteId && /^[0-9a-f-]{36}$/i.test(p.quoteId) ? p.quoteId : null;
     if (quoteId) await quoteForOrder(db, quoteId, customerId, idempotencyKey);
-    const so = await createStaffOrder(db, user.id, { ...parsePayload(p), customerId, method: p.method, idempotencyKey, creditCents }, todayIn(s.timezone));
+    const so = await createStaffOrder(db, user.id, { ...parsePayload(p, s), customerId, method: p.method, idempotencyKey, creditCents }, todayIn(s.timezone));
     if (quoteId) {
       await linkQuoteToOrder(db, quoteId, so.id);
       revalidatePath("/admin/quotes");
@@ -578,7 +602,7 @@ export async function createOrderForCustomer(p: StaffOrderPayload) {
     }
     if (p.exchangeReturnId && /^[0-9a-f-]{36}$/i.test(p.exchangeReturnId)) await linkExchangeOrder(db, p.exchangeReturnId, so.id);
     await takeOn(db, user, customerId);
-    if (so.deliveryOrderId) {
+    if (so.deliveryOrderId && !so.pickup) {
       const id = so.deliveryOrderId;
       after(async () => geocodeOrderIds(await getDb(), [id]));
     }
@@ -600,7 +624,7 @@ export async function updateOrderForCustomer(id: string, p: StaffOrderPayload) {
     const db = await getDb();
     const s = await getSettings(db);
     const before = await orderSnapshot(db, id);
-    const r = await updateStaffOrder(db, id, parsePayload(p), todayIn(s.timezone));
+    const r = await updateStaffOrder(db, id, parsePayload(p, s), todayIn(s.timezone));
     const changed = before ? editSummary(before, await orderSnapshot(db, id)) : null;
     await logOrder(db, id, user.id, "edited", changed);
     if (r.regeocode && r.deliveryOrderId) {

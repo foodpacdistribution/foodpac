@@ -800,7 +800,8 @@ export const posters = pgTable("posters", {
 /** What a staff order for a customer held when it was saved as a draft (the order form's own fields, as typed). */
 export type OrderDraftData = {
   lines: { productId: string; qty: string; price: string; priceTouched: boolean; by: "unit" | "carton" }[];
-  delivery: { deliveryDate: string; recipient: string; phone: string; address: string; instructions: string; windowStart: string; windowEnd: string; notes: string };
+  /** `pickup`: the customer collects it from the warehouse (drafts from before it was there have none). */
+  delivery: { deliveryDate: string; recipient: string; phone: string; address: string; instructions: string; windowStart: string; windowEnd: string; notes: string; pickup?: boolean };
   method: "invoice" | "bank_transfer";
   /** The delivery fee typed by hand, or null for the shop's fee. */
   fee: string | null;

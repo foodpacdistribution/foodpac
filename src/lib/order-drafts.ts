@@ -22,6 +22,7 @@ export const orderDraftSchema: z.ZodType<OrderDraftData> = z.object({
     windowStart: text(5),
     windowEnd: text(5),
     notes: text(2000),
+    pickup: z.boolean().optional(),
   }),
   method: z.enum(["invoice", "bank_transfer"]),
   fee: text(20).nullable(),

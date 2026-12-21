@@ -330,7 +330,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               )}
               {canMove && (
                 <div className="pb-2">
-                  <MoveDay id={so.id} today={today} label="Change delivery day" />
+                  <MoveDay id={so.id} today={today} label={so.pickup ? "Change pickup day" : "Change delivery day"} />
                 </div>
               )}
               {(so.windowStartMin !== null || so.windowEndMin !== null) && (
@@ -343,7 +343,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               {so.phone && <p className="text-slate-600">{so.phone}</p>}
               {so.instructions && <p className="text-slate-600">“{so.instructions}”</p>}
               {so.notes && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-amber-900"><T>{"Note:"}</T>{" "}{so.notes}</p>}
-              {d && !office ? (
+              {/* A pickup is never planned: its state is "Mark collected" above, not a delivery. */}
+              {so.pickup ? null : d && !office ? (
                 <p className="mt-2 text-xs text-slate-500"><T>{"Delivery"}</T>{" "}{d.orderNumber} · <T>{ORDER_STATUS[d.status].label}</T></p>
               ) : d ? (
                 <Link href={`/admin/orders?date=${d.deliveryDate}&q=${encodeURIComponent(d.orderNumber)}`} className={btn("secondary", "sm", "mt-3")}>

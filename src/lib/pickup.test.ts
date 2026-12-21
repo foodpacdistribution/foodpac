@@ -9,6 +9,7 @@ import { cartItems, customers, orders, products, salesOrders, settings, users } 
 import { markDeliveredByOffice } from "./office-delivery";
 import { getSettings } from "./planning";
 import { deliveryDates, placeOrder, quote } from "./shop";
+import { createStaffOrder, updateStaffOrder } from "./staff-orders";
 
 vi.mock("next/server", () => ({ after: () => {} }));
 
@@ -83,5 +84,36 @@ describe("pickup", () => {
     } finally {
       await db.update(settings).set({ contactAddress: WAREHOUSE });
     }
+  });
+});
+
+describe("pickup entered by staff", () => {
+  const today = "2026-12-21";
+  const base = { deliveryDate: "2026-12-22", recipient: "Mei", phone: null, instructions: null, windowStartMin: null, windowEndMin: null, notes: null };
+  const lines = () => [{ productId: cups, qty: 1, unitPriceCents: 5000 }];
+
+  it("goes on the order and its delivery record", async () => {
+    const c = await customer();
+    const so = await createStaffOrder(db, userId, { ...base, lines: lines(), customerId: c.id, address: WAREHOUSE, deliveryFeeCents: 0, pickup: true, method: "bank_transfer", idempotencyKey: `s${++key}` }, today);
+    expect(so).toMatchObject({ pickup: true, deliveryFeeCents: 0 });
+    expect(await deliveryOf(so.deliveryOrderId!)).toMatchObject({ pickup: true, notes: "Collected by Mei" });
+  });
+
+  it("turns a planned delivery into a pickup, off its route, and back", async () => {
+    const c = await customer();
+    const so = await createStaffOrder(db, userId, { ...base, lines: lines(), customerId: c.id, address: "1 Main St", deliveryFeeCents: 1500, method: "bank_transfer", idempotencyKey: `s${++key}` }, today);
+    await db.update(orders).set({ status: "planned" }).where(eq(orders.id, so.deliveryOrderId!));
+    await updateStaffOrder(db, so.id, { ...base, lines: lines(), address: WAREHOUSE, deliveryFeeCents: 0, pickup: true }, today);
+    expect((await db.select().from(salesOrders).where(eq(salesOrders.id, so.id)))[0]).toMatchObject({ pickup: true, deliveryFeeCents: 0, address: WAREHOUSE });
+    expect(await deliveryOf(so.deliveryOrderId!)).toMatchObject({ pickup: true, status: "pending", address: WAREHOUSE });
+    await updateStaffOrder(db, so.id, { ...base, lines: lines(), address: "1 Main St", deliveryFeeCents: 1500, pickup: false }, today);
+    expect(await deliveryOf(so.deliveryOrderId!)).toMatchObject({ pickup: false, address: "1 Main St", geocodeStatus: "pending", notes: "Deliver to Mei" });
+  });
+
+  it("can't switch once the goods have gone", async () => {
+    const c = await customer();
+    const so = await createStaffOrder(db, userId, { ...base, lines: lines(), customerId: c.id, address: "1 Main St", deliveryFeeCents: 1500, method: "bank_transfer", idempotencyKey: `s${++key}` }, today);
+    await db.update(orders).set({ status: "dispatched" }).where(eq(orders.id, so.deliveryOrderId!));
+    await expect(updateStaffOrder(db, so.id, { ...base, lines: lines(), address: "1 Main St", deliveryFeeCents: 0, pickup: true }, today)).rejects.toThrow(/shipped/);
   });
 });
