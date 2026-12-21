@@ -553,7 +553,7 @@ export async function registerCustomer(_prev: unknown, form: FormData) {
       } else {
         [c] = await tx
           .insert(customers)
-          .values({ name: business, email, ...details, approved: false, registeredOnline: true, signupSource, ...(ref ? { salesRepId: ref.rep.id, salesStage: "interested" as const } : {}) })
+          .values({ name: business, email, ...details, approved: false, mustPayFirst: true, registeredOnline: true, signupSource, ...(ref ? { salesRepId: ref.rep.id, salesStage: "interested" as const } : {}) })
           .returning();
       }
       // Ticked by them: offers and reminders by text. (Their number's own opt-out, if any, still stands.)

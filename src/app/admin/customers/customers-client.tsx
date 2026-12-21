@@ -500,7 +500,7 @@ export function CustomerForm({
       </div>
       <label className="flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm">
         <input type="hidden" name="mustPayFirstSet" value="1" />
-        <input type="checkbox" name="mustPayFirst" defaultChecked={customer?.mustPayFirst ?? false} className="mt-0.5" />
+        <input type="checkbox" name="mustPayFirst" defaultChecked={customer?.mustPayFirst ?? true} className="mt-0.5" />
         <span>
           <span className="font-medium text-slate-900">{tr("Must pay before ordering")}</span>
           <span className="block text-xs text-slate-500">

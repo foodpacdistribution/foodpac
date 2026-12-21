@@ -118,11 +118,12 @@ describe("opening an account once a store signs", () => {
         creditLimit: "3000",
         startingCredit: "150",
         creditReason: "Welcome credit",
+        mustPayFirst: "on",
       }),
     );
     expect(r).toMatchObject({ ok: true, data: { name: "Golden Dumpling", login: { email: "owner@golden.test", password: "dumpling88" }, creditBalance: 150 } });
     const [c] = await state.db.select().from(customers).where(eq(customers.name, "Golden Dumpling"));
-    expect(c).toMatchObject({ approved: true, active: true, salesStage: "won", salesRepId: salesId, paymentTerms: "net14", creditLimitCents: 300000, email: "owner@golden.test", abn: "12 345 678 901" });
+    expect(c).toMatchObject({ approved: true, active: true, salesStage: "won", salesRepId: salesId, paymentTerms: "net14", creditLimitCents: 300000, email: "owner@golden.test", abn: "12 345 678 901", mustPayFirst: true });
     const [login] = await state.db.select().from(users).where(eq(users.customerId, c.id));
     expect(login).toMatchObject({ email: "owner@golden.test", name: "Lily", role: "customer" });
     expect(await creditBalance(state.db, c.id)).toBe(150);
@@ -132,7 +133,7 @@ describe("opening an account once a store signs", () => {
     const r = await openCustomerAccount(null, formOf({ id: customerId, name: "Old Name", paymentTerms: "prepay", creditLimit: "999" }));
     expect(r).toMatchObject({ ok: true, data: { login: null, creditBalance: null } });
     // Pay up front has no credit limit.
-    expect(await row()).toMatchObject({ approved: true, salesStage: "won", salesRepId: salesId, paymentTerms: "prepay", creditLimitCents: null });
+    expect(await row()).toMatchObject({ approved: true, salesStage: "won", salesRepId: salesId, paymentTerms: "prepay", creditLimitCents: null, mustPayFirst: false });
     expect(await state.db.select().from(users).where(eq(users.customerId, customerId))).toEqual([]);
   });
 

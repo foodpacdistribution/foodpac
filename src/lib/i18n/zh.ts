@@ -240,6 +240,7 @@ export const ZH: Record<string, string> = {
   "{from}–{to} of {n} invoices": "第 {from}–{to} 张，共 {n} 张发票",
   "All invoices": "全部发票",
   "Must pay before ordering": "必须先付款才能下单",
+  "Hide details": "收起",
   "No “Pay by invoice”, whatever the payment terms. In the shop they pay by card, or by bank transfer: then the order waits as “Pending payment” and goes ahead once you record the payment.": "无论付款条件如何，都不能“挂账开票”。网店下单时用银行卡付款；如选银行转账，订单会保持“待付款”，您登记收款后才确认并安排送货。",
   "Pay by bank transfer using your order number. We confirm your order and book its delivery once the payment is in.": "请用订单号作为备注进行银行转账。收到款项后我们会确认订单并安排送货。",
   "Thanks — waiting for your payment": "谢谢 — 等待您付款",
