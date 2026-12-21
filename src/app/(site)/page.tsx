@@ -7,10 +7,10 @@ import { getDepots, getSettings } from "@/lib/planning";
 import { livePosters } from "@/lib/posters";
 import { listCatalog, posterPhotos, recentlyBought } from "@/lib/shop";
 import { siteUrl } from "@/lib/site-url";
-import { categoryHref, POSTERS, SITE } from "./content";
+import { categoryHref, SITE } from "./content";
 import { HeroCarousel } from "./hero-carousel";
 import { categoryCounts, stockedCategories } from "./live-categories";
-import { PosterSlide, UploadedPosterSlide } from "./posters";
+import { UploadedPosterSlide, WelcomeHero } from "./posters";
 import { Contact, HowItWorks } from "./sections";
 import { postalAddress, siteInfo, SITE_DESCRIPTION } from "./site-info";
 import { shareCard } from "./share-card";
@@ -30,35 +30,30 @@ export default async function HomePage() {
   const { viewer, shopper } = await getShopper();
   const customer = viewer?.customer ?? null;
   const db = await getDb();
-  const [featured, others, counts, recent, [depot], photos, settings, uploaded] = await Promise.all([
+  const [featured, others, counts, recent, [depot], settings, uploaded] = await Promise.all([
     listCatalog(db, shopper, { featured: true, limit: 8 }),
     // To top up the shelf when fewer than 8 are featured (loaded alongside, not after).
     listCatalog(db, shopper, { limit: 16, inStockFirst: true }),
     categoryCounts(db),
     customer ? recentlyBought(db, customer, 4) : Promise.resolve([]),
     getDepots(db),
-    // Product photos for the posters that show some.
-    Promise.all(POSTERS.map((p) => (p.art === "products" && !p.image ? posterPhotos(db, p.categories ?? []) : Promise.resolve([])))),
     getSettings(db),
     livePosters(db),
   ]);
-  // Posters uploaded in the back office come first; the built-in ones follow unless switched off
-  // there (and always show when nothing uploaded is live, so the top of the page is never empty).
+  // Posters uploaded in the back office come first; the page's own opening follows unless switched
+  // off there (and always shows when nothing uploaded is live, so the top of the page is never empty).
   const builtIn = uploaded.length === 0 || settings.builtInPosters;
   const site = siteInfo(settings);
   // Featured first, topped up with the rest of the range, in whole rows of 4 so the shelf has no gaps.
   const shelf = [...featured, ...others.filter((o) => !featured.some((f) => f.id === o.id))].slice(0, 8);
   const popular = shelf.length > 4 ? shelf.slice(0, Math.floor(shelf.length / 4) * 4) : shelf;
-  const total = counts.reduce((t, c) => t + c.n, 0);
   const ranges = stockedCategories(counts);
-  // One product photo for each range, for its tile.
-  const rangePhotos = await posterPhotos(
-    db,
-    ranges.map((r) => r.title),
-    ranges.length,
-  );
-  // A small number ("1 product") reads as an empty shop; the count only shows once it says something.
-  const showCount = total >= 20 && ranges.length >= 2;
+  // One product photo for each range, for its tile; the opening shows six more, from the ranges in
+  // turn, preferring ones not already on the range tiles below it.
+  const titles = ranges.map((r) => r.title);
+  const photos = await posterPhotos(db, titles, titles.length + (builtIn ? 6 : 0));
+  const rangePhotos = titles.flatMap((t) => photos.find((p) => p.category === t) ?? []);
+  const heroPhotos = [...photos.filter((p) => !rangePhotos.includes(p)), ...rangePhotos].slice(0, 6);
 
   // Tells Google who the business is (name, logo, where, when, how to reach it): what it draws on
   // for the business panel beside the results. The address is the depot's unless one is set in content.ts.
@@ -123,39 +118,16 @@ export default async function HomePage() {
   return (
     <main>
       <JsonLd data={jsonLd} />
-      <HeroCarousel
-        slides={[
-          ...uploaded.map((poster, i) => ({
+      {uploaded.length > 0 && (
+        <HeroCarousel
+          slides={uploaded.map((poster, i) => ({
             id: poster.id,
             tab: poster.name,
             content: <UploadedPosterSlide poster={poster} first={i === 0} />,
-          })),
-          ...(builtIn ? POSTERS : []).map((poster, i) => ({
-            id: poster.id,
-            tab: poster.tab,
-            content: <PosterSlide poster={poster} first={uploaded.length === 0 && i === 0} signedIn={!!viewer} counts={counts} photos={photos[i]} />,
-          })),
-        ]}
-      />
-
-      {/* The plain facts, right under the posters. */}
-      <section className="border-b border-leaf-950/10 bg-white">
-        <ul className="mx-auto grid max-w-6xl grid-cols-2 px-4 sm:px-6 lg:grid-cols-4">
-          {[
-            showCount
-              ? { title: <ProductCount n={total} />, text: <T vars={{ n: ranges.length }}>{"Across {n} ranges"}</T> }
-              : { title: <T>{"Order online"}</T>, text: <T>{"Any time, at your trade prices"}</T> },
-            { title: <T>{"Weekday delivery runs"}</T>, text: <T>{SITE.serviceArea}</T> },
-            { title: <T>{"Proof on every drop"}</T>, text: <T>{"Photo and signature at the door"}</T> },
-            { title: <T>{"Your trade prices"}</T>, text: <T>{"One account, one invoice"}</T> },
-          ].map(({ title, text }, i) => (
-            <li key={i} className="border-leaf-950/10 py-4 leading-tight max-lg:odd:pr-4 max-lg:even:border-l max-lg:even:pl-4 max-lg:[&:nth-child(n+3)]:border-t lg:border-l lg:px-5 lg:first:border-l-0 lg:first:pl-0">
-              <span className="block text-sm font-semibold">{title}</span>
-              <span className="mt-0.5 block text-xs text-leaf-900/55">{text}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+          }))}
+        />
+      )}
+      {builtIn && <WelcomeHero first={uploaded.length === 0} signedIn={!!viewer} counts={counts} photos={heroPhotos} />}
 
       {recent.length > 0 && (
         <Shelf title={<T>{"Buy again"}</T>} link={{ href: "/portal/quick-order", label: "Quick order" }}>
@@ -172,7 +144,7 @@ export default async function HomePage() {
           {ranges.map(({ title, text, icon: Icon }) => {
             const photo = rangePhotos.find((p) => p.category === title);
             return (
-              <Link key={title} href={categoryHref(title)} className="press reveal group block">
+              <Link key={title} href={categoryHref(title)} className="press group block">
                 <div className="overflow-hidden rounded-xl">
                   {photo ? (
                     <ProductImage p={photo} sizes="(min-width: 1024px) 360px, 50vw" className="aspect-[4/3] lg:aspect-[3/2]" />
