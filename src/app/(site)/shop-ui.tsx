@@ -131,7 +131,7 @@ export function CartonPriceLine({ p, className }: { p: Pick<CatalogItem, "carton
 export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; signedIn: boolean; morph?: boolean; eager?: boolean }) {
   const opening = { id: p.id, sku: p.sku, name: p.name, category: p.category, packSize: p.packSize, hasImage: p.hasImage, imageAt: p.imageAt };
   return (
-    <div data-product-card data-sku={p.sku} className="press reveal group relative flex flex-col max-sm:rounded-xl max-sm:bg-white max-sm:ring-1 max-sm:ring-leaf-950/8 group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
+    <div data-product-card data-sku={p.sku} className="press group relative flex flex-col max-sm:rounded-xl max-sm:bg-white max-sm:ring-1 max-sm:ring-leaf-950/8 group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
       <ProductLink p={opening} className="block shrink-0 overflow-hidden rounded-lg max-sm:rounded-b-none max-sm:rounded-t-xl group-data-[view=list]/view:w-20 group-data-[view=list]/view:rounded-none sm:group-data-[view=list]/view:w-24">
         <ProductImage
           p={p}
