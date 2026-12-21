@@ -148,7 +148,10 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       if (!id) return (await tx.insert(products).values(values).returning({ id: products.id }))[0].id;
       const [row] = await tx.update(products).set(rest).where(eq(products.id, id)).returning({ id: products.id });
       if (!row) return undefined;
-      await setStock(tx, row.id, stock, {
+      // Stock not changed in the form: leave it. The figure the form opened with may be old by now
+      // (orders placed since then took from it), and writing it back would undo those.
+      const untouched = !toCartons && !toPacks && form.get("stockWas") !== null && int("stockWas", 0) === stock;
+      if (!untouched) await setStock(tx, row.id, stock, {
         type: "count",
         note: toCartons ? `Sold by the carton from now (was counted in ${before!.unit})` : toPacks ? `Counted in ${unit} from now (was cartons)` : "Stock count on the product page",
         by: user.id,
