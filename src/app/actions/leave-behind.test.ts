@@ -123,5 +123,7 @@ describe("where a sign-up came from", () => {
     await state.db.delete(loginThrottle);
     expect(await registerCustomer(null, f)).toMatchObject({ ok: true });
     expect((await byEmail("kim@ad.test")).signupSource).toBe("google / cpc / spring");
+    // A new account pays before its orders go ahead.
+    expect((await byEmail("kim@ad.test")).mustPayFirst).toBe(true);
   });
 });

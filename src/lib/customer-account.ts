@@ -216,6 +216,8 @@ export type OpenAccountInput = {
   paymentTerms: PaymentTerms;
   /** Max unpaid invoice balance; null = no limit. Ignored for pay-up-front accounts. */
   creditLimitCents: number | null;
+  /** No invoice payment: orders wait until paid. Leave out to keep what they have. */
+  mustPayFirst?: boolean;
   /** Store credit to start them off with, in cents (0 for none). */
   startingCreditCents: number;
   creditReason?: string | null;
@@ -253,6 +255,7 @@ export async function openAccount(db: DB, by: { id: string; role: Role }, input:
       active: true,
       paymentTerms: input.paymentTerms,
       creditLimitCents: limit,
+      ...(input.mustPayFirst !== undefined ? { mustPayFirst: input.mustPayFirst } : {}),
       firstOrderMinCents: offer?.minCents ?? null,
       firstOrderOffCents: offer?.offCents ?? null,
     };

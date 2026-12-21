@@ -147,6 +147,7 @@ export async function openCustomerAccount(_prev: unknown, form: FormData) {
       login: loginEmail ? { email: loginEmail, name: get("loginName"), password, attach } : null,
       paymentTerms: terms,
       creditLimitCents,
+      mustPayFirst: form.get("mustPayFirst") === "on",
       startingCreditCents,
       creditReason: get("creditReason"),
       firstOrderOffer: { minCents, offCents },

@@ -185,6 +185,15 @@ export function OpenAccountForm({ start, onClose }: { start: AccountStart | null
             </Field>
           )}
         </div>
+        <label className="flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+          <input type="checkbox" name="mustPayFirst" defaultChecked className="mt-0.5" />
+          <span>
+            <span className="font-medium text-slate-900">{tr("Must pay before ordering")}</span>
+            <span className="block text-xs text-slate-500">
+              {tr("No “Pay by invoice”, whatever the payment terms. In the shop they pay by card, or by bank transfer: then the order waits as “Pending payment” and goes ahead once you record the payment.")}
+            </span>
+          </span>
+        </label>
       </Section>
 
       <Section icon={Gift} title={tr("First-order offer (optional)")}>
