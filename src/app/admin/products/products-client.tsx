@@ -743,6 +743,8 @@ function StockInput({ stock, wasCarton, cartons, per, unit }: { stock: number; w
       }
     >
       <input type="hidden" name="stock" value={total} />
+      {/* What it was when the form opened: left as it was, the save doesn't touch stock (orders since then keep what they took). */}
+      <input type="hidden" name="stockWas" value={stock} />
       {cartons ? (
         <span className="flex items-center gap-2">
           <input type="number" min={0} value={boxes.ctn} onChange={(e) => set({ ctn: e.target.value })} aria-label={tr("Cartons")} className={cx(inputCls, "min-w-0 flex-1")} />
