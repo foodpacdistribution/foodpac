@@ -119,10 +119,10 @@ export async function changeMyOrder(db: DB, customer: Customer, userId: string, 
   }
 
   // Delivery fee: the shop's rule (free above the threshold), unless the office set this order's
-  // fee by hand, which then stays as they set it.
+  // fee by hand, which then stays as they set it. A pickup has none, whatever it comes to.
   const charged = lines.map((l) => ({ qty: l.qty, unitPriceCents: l.unitPriceCents, gst: l.gst }));
   const subtotal = charged.reduce((t, l) => t + l.qty * l.unitPriceCents, 0);
-  const setByHand = so.deliveryFeeCents !== defaultDeliveryFee(so.subtotalCents, s);
+  const setByHand = so.pickup || so.deliveryFeeCents !== defaultDeliveryFee(so.subtotalCents, s);
   const totals = orderTotals(charged, setByHand ? so.deliveryFeeCents : defaultDeliveryFee(subtotal, s));
   // Under the minimum: only refused when it's going down (an order the office took below it can still grow).
   if (totals.subtotalCents < s.minOrderCents && totals.subtotalCents < so.subtotalCents) {

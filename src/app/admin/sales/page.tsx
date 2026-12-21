@@ -104,6 +104,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         items,
         totalCents: so.totalCents,
         deliveryDate: so.deliveryDate,
+        pickup: so.pickup,
         orderedOn,
         status: so.status,
         paymentStatus: so.paymentStatus,

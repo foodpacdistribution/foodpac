@@ -405,6 +405,11 @@ export function OrdersClient(props: {
                               {formatClock(o.stopEtaS)}
                             </span>
                           </span>
+                        ) : o.pickup ? (
+                          // Collected from the warehouse: never on a route.
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800" title={tr("The customer collects this from the warehouse. It isn't put on a van.")}>
+                            {tr("Pickup")}
+                          </span>
                         ) : (
                           <span className="text-slate-400" title={tr("Not on a route yet")}>—</span>
                         )}

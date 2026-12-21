@@ -160,6 +160,7 @@ async function split(tx: DB, so: Order, by: string | null, pick?: SplitPick) {
       instructions: so.instructions,
       windowStartMin: so.windowStartMin,
       windowEndMin: so.windowEndMin,
+      pickup: so.pickup,
       notes: so.notes,
       backOrderOf: so.id,
       idempotencyKey: `back-order:${randomUUID()}`,

@@ -17,12 +17,13 @@ export function SalesOrderList({ rows }: { rows: Awaited<ReturnType<typeof listS
               {o.number} <span className="font-normal text-leaf-900/50">· <T vars={{ n: o.items }}>{o.items === 1 ? "{n} item" : "{n} items"}</T></span>
             </p>
             <p className="text-xs text-leaf-900/60">
-              <T>{"Ordered"}</T>{" "}{<Tx>{prettyDate(o.orderedOn, { day: "numeric", month: "short", year: "numeric" })}</Tx>} · <T>{"Delivery"}</T>{" "}{<Tx>{prettyDate(o.deliveryDate)}</Tx>}
+              <T>{"Ordered"}</T>{" "}{<Tx>{prettyDate(o.orderedOn, { day: "numeric", month: "short", year: "numeric" })}</Tx>} · {o.pickup ? <T>{"Pickup"}</T> : <><T>{"Delivery"}</T>{" "}{<Tx>{prettyDate(o.deliveryDate)}</Tx>}</>}
             </p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
               <OrderPill s={o.status} />
               {o.status !== "cancelled" && <PaymentPill s={o.paymentStatus} />}
-              {o.delivery && <StageBadge stage={o.delivery.stage} />}
+              {o.delivery && !o.pickup && <StageBadge stage={o.delivery.stage} />}
+              {o.pickup && o.status !== "cancelled" && (o.delivery?.stage === "delivered" ? <Pill tone="green"><T>{"Collected"}</T></Pill> : <Pill tone="slate"><T>{"To collect"}</T></Pill>)}
               {o.changeable && <Pill tone="amber">{"Can change until midnight"}</Pill>}
             </div>
           </div>

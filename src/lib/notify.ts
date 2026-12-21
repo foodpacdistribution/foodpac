@@ -98,20 +98,26 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
     itemTable(items.map(emailLine)) +
     rows([
       ["Subtotal (ex GST)", aud(so.subtotalCents)],
-      ["Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
+      [so.pickup ? "Pickup" : "Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
       ["GST", aud(so.gstCents)],
       ["Total", `<strong style="font-size:16px">${aud(so.totalCents)}</strong>`],
       ...(so.creditAppliedCents ? ([["Paid with store credit", `−${aud(so.creditAppliedCents)}`], ["Amount due", aud(so.totalCents - so.creditAppliedCents)]] as [string, string][]) : []),
     ]);
   const summary = rows([
     ["Order", `<strong>${esc(so.number)}</strong>`],
-    ["Deliver to", `${esc(so.recipient)}<br>${esc(so.address)}`],
+    // A pickup: where to collect it and when we're open, and who's collecting.
+    ...(so.pickup
+      ? ([
+          ["Pick up from", `${esc(so.address)}<br>Open ${esc(siteInfo(s).hours)}`],
+          ["Collected by", esc(so.recipient)],
+        ] as [string, string][])
+      : ([["Deliver to", `${esc(so.recipient)}<br>${esc(so.address)}`]] as [string, string][])),
     ...(window ? ([["Delivery time", esc(window)]] as [string, string][]) : []),
     ["Payment", esc(PAYMENT_METHOD_LABEL[so.paymentMethod])],
   ]);
   const text = [
     `Order ${so.number}`,
-    `Deliver to: ${so.recipient}, ${so.address}`,
+    so.pickup ? `Pick up from: ${so.address} (open ${siteInfo(s).hours}), collected by ${so.recipient}` : `Deliver to: ${so.recipient}, ${so.address}`,
     ...(window ? [`Delivery time: ${window}`] : []),
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`),
     `Total ${aud(so.totalCents)} incl. GST`,
@@ -131,12 +137,16 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
         heading: waiting ? "Thanks, we've got your order" : "Thanks, your order is confirmed",
         body: `<p style="margin:0">${
           waiting
-            ? "We've got your order. Please pay by bank transfer: we'll confirm it and book the delivery as soon as the payment is in."
-            : "We've got your order and it's booked in for delivery. We'll let you know when it's on its way."
+            ? so.pickup
+              ? "We've got your order. Please pay by bank transfer: we'll confirm it and get it ready for you to collect as soon as the payment is in."
+              : "We've got your order. Please pay by bank transfer: we'll confirm it and book the delivery as soon as the payment is in."
+            : so.pickup
+              ? "We've got your order and we'll get it ready for you to collect from our warehouse. Please bring your order number."
+              : "We've got your order and it's booked in for delivery. We'll let you know when it's on its way."
         }</p>${summary}${lines}${
           bank ? note(`<strong>Paying by bank transfer</strong><br>${esc(bank).replace(/\n/g, "<br>")}<br>Please use <strong>${esc(so.number)}</strong> as the reference.`) : ""
         }`,
-        button: { label: "Track your order", url: `${base}/portal/orders/${so.id}` },
+        button: { label: so.pickup ? "View your order" : "Track your order", url: `${base}/portal/orders/${so.id}` },
       }),
       text: `${waiting ? "Thanks, we've got your order. Please pay by bank transfer: we'll confirm it once the payment is in." : "Thanks, your order is confirmed."}\n\n${text}\n\nTrack it: ${base}/portal/orders/${so.id}`,
     });
@@ -145,11 +155,11 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
   if (opts.office && office) {
     await sendEmail({
       to: office,
-      subject: `New order ${so.number} · ${customer} · ${aud(so.totalCents)}${opts.awaitingPayment ? " (awaiting payment)" : ""}`,
+      subject: `New ${so.pickup ? "pickup " : ""}order ${so.number} · ${customer} · ${aud(so.totalCents)}${opts.awaitingPayment ? " (awaiting payment)" : ""}`,
       html: layout({
         site: siteInfo(s),
         preview: `${so.number} · ${customer} · ${aud(so.totalCents)}`,
-        heading: `New order from ${customer}`,
+        heading: `New ${so.pickup ? "pickup " : ""}order from ${customer}`,
         body: `${opts.awaitingPayment ? `<p style="margin:0 0 8px">${esc(customer)} must pay first: record their bank transfer on the order and it's confirmed and sent for delivery.</p>` : ""}${summary}${lines}`,
         button: { label: "Open in the back office", url: `${base}/admin/sales/${so.id}` },
       }),
@@ -558,13 +568,13 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
     ["Invoice", `<strong>${esc(inv)}</strong>`],
     ["Issued", esc(day(issuedOn))],
     ...(paid ? ([["Status", "Paid, thank you"]] as [string, string][]) : ([["Due", esc(due(so.dueDate))]] as [string, string][])),
-    ["Deliver to", esc(so.address)],
+    [so.pickup ? "Picked up from" : "Deliver to", esc(so.address)],
   ]);
   const lines =
     itemTable(items.map(emailLine)) +
     rows([
       ["Subtotal (ex GST)", aud(so.subtotalCents)],
-      ["Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
+      [so.pickup ? "Pickup" : "Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
       ["GST", aud(so.gstCents)],
       ["Total (incl. GST)", `<strong style="font-size:16px">${aud(so.totalCents)}</strong>`],
       ...(so.creditAppliedCents ? ([["Paid with store credit", `−${aud(so.creditAppliedCents)}`]] as [string, string][]) : []),

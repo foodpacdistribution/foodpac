@@ -360,7 +360,7 @@ export async function refreshPlanSummary(db: Pick<DB, "select" | "update">, plan
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
-    .where(and(eq(orders.deliveryDate, date), inArray(orders.status, ["pending", "planned", "dispatched", "delivered", "failed"]), ne(orders.source, "quick_route")));
+    .where(and(eq(orders.deliveryDate, date), inArray(orders.status, ["pending", "planned", "dispatched", "delivered", "failed"]), ne(orders.source, "quick_route"), eq(orders.pickup, false)));
   const totals: RouteTotals[] = rs.map((r) => {
     const own = stops.filter((st) => st.routeId === r.id);
     return { startS: r.startS, endS: r.endS, distanceM: r.distanceM, driveS: r.driveS, serviceS: r.serviceS, waitS: r.waitS, overtimeS: r.overtimeS, lateStops: own.filter((st) => st.lateS > 0).length, stops: own.length };
@@ -517,7 +517,8 @@ export async function optimisePlan(input: OptimiseInput, userId: string) {
   const dayOrders = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.deliveryDate, input.date), inArray(orders.status, ["pending", "planned", "dispatched"])))
+    // Orders the customer collects from the warehouse never go on a van.
+    .where(and(eq(orders.deliveryDate, input.date), inArray(orders.status, ["pending", "planned", "dispatched"]), eq(orders.pickup, false)))
     .orderBy(asc(orders.createdAt), asc(orders.orderNumber));
   const located = dayOrders.filter((o) => o.lat !== null && o.lng !== null);
   // A shop whose hours say it's shut that day isn't sent out, unless a window was arranged on the
@@ -682,7 +683,7 @@ export async function applyManualEdit(date: string, assignment: { driverId: stri
   const dayOrders = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.deliveryDate, date), inArray(orders.status, ["pending", "planned", "dispatched"])));
+    .where(and(eq(orders.deliveryDate, date), inArray(orders.status, ["pending", "planned", "dispatched"]), eq(orders.pickup, false)));
   const byId = new Map(dayOrders.map((o) => [o.id, o]));
   for (const id of allIds) {
     if (!byId.has(id)) throw new UserError("One of the orders is no longer pending. Reload the page.");

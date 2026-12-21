@@ -30,6 +30,7 @@ import { nowSecondsIn, todayIn } from "./time";
 import { dueSql } from "./sale-payments";
 import { assertCanOrder } from "./holds";
 import { matchProducts, normSearch } from "./search-match";
+import { siteInfo } from "@/app/(site)/site-info";
 
 type Settings = typeof settings.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
@@ -378,10 +379,13 @@ export async function getCart(db: DB, customer: Customer) {
 
 export type Quote = { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number; belowMinimum: boolean };
 
-/** Totals for a cart: subtotal ex GST, delivery fee (free above the threshold), GST on taxable lines and delivery. */
-export function quote(lines: { lineCents: number; gst: boolean }[], s: Settings): Quote {
+/**
+ * Totals for a cart: subtotal ex GST, delivery fee (free above the threshold, and always free when
+ * the customer collects it from the warehouse), GST on taxable lines and delivery.
+ */
+export function quote(lines: { lineCents: number; gst: boolean }[], s: Settings, opts: { pickup?: boolean } = {}): Quote {
   const subtotalCents = lines.reduce((t, l) => t + l.lineCents, 0);
-  const deliveryFeeCents = subtotalCents === 0 || (s.freeDeliveryOverCents > 0 && subtotalCents >= s.freeDeliveryOverCents) ? 0 : s.deliveryFeeCents;
+  const deliveryFeeCents = opts.pickup || subtotalCents === 0 || (s.freeDeliveryOverCents > 0 && subtotalCents >= s.freeDeliveryOverCents) ? 0 : s.deliveryFeeCents;
   const taxable = lines.filter((l) => l.gst).reduce((t, l) => t + l.lineCents, 0) + deliveryFeeCents;
   const gstCents = Math.round(taxable * GST_RATE);
   return { subtotalCents, deliveryFeeCents, gstCents, totalCents: subtotalCents + deliveryFeeCents + gstCents, belowMinimum: subtotalCents < s.minOrderCents };
@@ -410,6 +414,11 @@ export function deliveryDates(s: Pick<Settings, "timezone" | "orderCutoffMin" | 
     if (s.deliveryDays.includes(iso)) out.push(date);
   }
   return out;
+}
+
+/** Where customers collect pickup orders: the business address in Settings. Empty = no pickup offered. */
+export function pickupAddress(s: Pick<Settings, "contactPhone" | "contactEmail" | "contactAddress" | "abn" | "openingHours">) {
+  return siteInfo(s).address.trim();
 }
 
 export type DeliveryPromise = {
@@ -476,6 +485,8 @@ export type Checkout = {
   windowStartMin: number | null;
   windowEndMin: number | null;
   notes: string | null;
+  /** Collected from the warehouse: no delivery fee; the address and time window are ignored. */
+  pickup?: boolean;
   /** Take what the order costs off the customer's store credit first (as much as they have). */
   useCredit?: boolean;
   /** What the customer was shown they'd pay (card fields on the page): if it has changed since, no order is placed. */
@@ -510,12 +521,18 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
   const days = daysFor(s, customer);
   if (!c.deliveryDate) c = { ...c, deliveryDate: deliveryDates(days, 1)[0] };
   if (!deliveryDates(days).includes(c.deliveryDate)) throw new UserError("Choose one of the available delivery days.");
+  // Collected from the warehouse: the order carries the warehouse's address, and no time window.
+  if (c.pickup) {
+    const at = pickupAddress(s);
+    if (!at) throw new UserError("Pickup isn't available right now. Please choose delivery.");
+    c = { ...c, address: at, instructions: null, windowStartMin: null, windowEndMin: null };
+  }
 
   const lines = await getCart(db, customer);
   if (!lines.length) throw new UserError("Your cart is empty.");
   const problem = lines.find((l) => l.issue);
   if (problem) throw new UserError(`${problem.name}: ${problem.issue}.`);
-  const totals = quote(lines, s);
+  const totals = quote(lines, s, { pickup: c.pickup });
   if (totals.belowMinimum) throw new UserError(`The minimum order is $${(s.minOrderCents / 100).toFixed(2)} before GST.`);
 
   // A first-order offer comes off first, then store credit if they chose to use it. When those
@@ -568,6 +585,7 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
         instructions: c.instructions,
         windowStartMin: c.windowStartMin,
         windowEndMin: c.windowEndMin,
+        pickup: !!c.pickup,
         notes: c.notes,
         dueDate: method === "invoice" ? shiftDate(c.deliveryDate, dueIn[customer.paymentTerms]) : null,
         idempotencyKey: c.idempotencyKey,
@@ -615,9 +633,10 @@ export async function createDeliveryOrder(db: DB, so: typeof salesOrders.$inferS
       windowStartMin: so.windowStartMin,
       windowEndMin: so.windowEndMin,
       demand: Math.max(1, qty),
-      notes: [so.recipient && `Deliver to ${so.recipient}`, so.instructions].filter(Boolean).join(" · ") || null,
+      notes: [so.recipient && `${so.pickup ? "Collected by" : "Deliver to"} ${so.recipient}`, so.instructions].filter(Boolean).join(" · ") || null,
       customerId: customer.id,
       source: "shop",
+      pickup: so.pickup,
     })
     .onConflictDoNothing()
     .returning({ id: orders.id });

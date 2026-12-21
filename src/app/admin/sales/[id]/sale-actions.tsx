@@ -239,7 +239,7 @@ export function SendBackOrder({ id, today, customer, canSend, paidCents }: { id:
   );
 }
 
-export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; recorded: boolean; ship: ShipStage; canCancel: boolean; isAdmin: boolean }) {
+export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; recorded: boolean; ship: ShipStage; canCancel: boolean; isAdmin: boolean; pickup?: boolean }) {
   const tr = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -256,8 +256,8 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
         <button disabled={pending} onClick={() => run(() => confirmSale(p.id))} className={btn("primary")}>
           {tr("Confirm order")}</button>
       )}
-      {/* Shipping: not shipped → shipped → delivered. */}
-      {p.status === "confirmed" && p.ship === "to_ship" && (
+      {/* Shipping: not shipped → shipped → delivered. A pickup goes straight to collected. */}
+      {p.status === "confirmed" && p.ship === "to_ship" && !p.pickup && (
         <button disabled={pending} onClick={() => run(() => setFulfilment([p.id], "loaded"))} className={btn("primary")}>
           {tr("Mark shipped")}
         </button>
@@ -265,10 +265,13 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
       {p.status === "confirmed" && p.ship !== "delivered" && (
         <button
           disabled={pending}
-          onClick={() => confirm(tr("Mark this order delivered? It's recorded as delivered by the office, without a signature, and the customer isn't emailed.")) && run(() => markSalesDelivered([p.id]))}
-          className={btn(p.ship === "to_ship" ? "secondary" : "primary")}
+          onClick={() =>
+            confirm(tr(p.pickup ? "Mark this order collected? Do it once the customer has picked it up from the warehouse." : "Mark this order delivered? It's recorded as delivered by the office, without a signature, and the customer isn't emailed.")) &&
+            run(() => markSalesDelivered([p.id]))
+          }
+          className={btn(p.ship === "to_ship" && !p.pickup ? "secondary" : "primary")}
         >
-          {tr("Mark delivered")}
+          {tr(p.pickup ? "Mark collected" : "Mark delivered")}
         </button>
       )}
       {p.status === "confirmed" && p.ship === "shipped" && (

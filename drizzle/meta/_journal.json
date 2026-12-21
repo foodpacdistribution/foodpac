@@ -498,6 +498,13 @@
       "when": 1797763135974,
       "tag": "0070_signup_source",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797852113264,
+      "tag": "0071_pickup",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@ import { type DB, getDb } from "@/lib/db";
 import { accountOpened, accountRequested, orderChangedByCustomer, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
-import { allowedMethods, canSeePrices, getCart, listCatalog, placeOrder, quote, toPay, usualItems } from "@/lib/shop";
+import { allowedMethods, canSeePrices, getCart, listCatalog, pickupAddress, placeOrder, quote, toPay, usualItems } from "@/lib/shop";
 import { assertCanOrder, isHeld } from "@/lib/holds";
 import { changeMyOrder, type MyLine } from "@/lib/customer-order-edit";
 import { productImageUrl } from "@/lib/product-image";
@@ -213,6 +213,8 @@ export type CartSnapshot = {
   priced: boolean;
   /** The office has locked the account: the cart can't be checked out. */
   held: boolean;
+  /** Customers can collect from the warehouse (free) instead: there's a business address to collect from. */
+  pickup: boolean;
 };
 
 /** The cart for the slide-in cart panel: its lines and totals. */
@@ -251,6 +253,7 @@ export async function cartSnapshot(): Promise<CartSnapshot | null> {
     belowMinimum: q.belowMinimum,
     priced: canSeePrices(viewer.customer),
     held: isHeld(viewer.customer),
+    pickup: !!pickupAddress(s),
   };
 }
 
@@ -294,7 +297,7 @@ const str = (f: FormData, k: string, max = 300) => {
  * Card fields for the checkout page, for what this cart comes to now. No order yet, and nothing is
  * held: that happens when they press Pay.
  */
-export async function startCardPayment(useCredit: boolean) {
+export async function startCardPayment(useCredit: boolean, pickup = false) {
   return attempt<{ sessionId: string; clientSecret: string; amountCents: number }>(async () => {
     const { user, customer } = await assertCustomer();
     if (!stripeEmbedded() || !canSeePrices(customer) || !allowedMethods(customer, true).includes("card")) throw new UserError("Card payments aren't available right now.");
@@ -302,7 +305,7 @@ export async function startCardPayment(useCredit: boolean) {
     const db = await getDb();
     const [lines, s] = await Promise.all([getCart(db, customer), getSettings(db)]);
     if (!lines.length) throw new UserError("Your cart is empty.");
-    const { toPayCents } = await toPay(db, customer, quote(lines, s), useCredit === true);
+    const { toPayCents } = await toPay(db, customer, quote(lines, s, { pickup: pickup === true }), useCredit === true);
     if (toPayCents <= 0) throw new UserError("This order doesn't need paying.");
     return { data: { ...(await openInlineSession(customer.id, toPayCents, customer.email ?? user.email, await requestOrigin())), amountCents: toPayCents } };
   });
@@ -317,16 +320,18 @@ export async function checkout(_prev: unknown, form: FormData) {
     // Before anything is charged or placed.
     assertCanOrder(customer);
     const method = String(form.get("method")) as PaymentMethod;
-    const recipient = str(form, "recipient", 120);
-    const address = str(form, "address", 300);
+    // Collected from the warehouse: who collects is still asked; the address is the warehouse's.
+    const pickup = form.get("fulfil") === "pickup";
+    const recipient = str(form, pickup ? "collector" : "recipient", 120);
+    const address = pickup ? "" : str(form, "address", 300);
     const idempotencyKey = str(form, "idempotencyKey", 80);
     if (!idempotencyKey) throw new UserError("Please reload the page and try again.");
     // An owner who switched shops in another tab: never this shop's page with the other one's cart.
     if (str(form, "shop", 40) !== customer.id) throw new UserError(`You're now ordering for ${customer.name}. Go back to the cart and check it before placing the order.`);
-    if (!recipient) throw new UserError("Enter who will receive the delivery.");
-    if (!address) throw new UserError("Enter the delivery address.");
-    const windowStartMin = inputToMinutes(str(form, "windowStart"));
-    const windowEndMin = inputToMinutes(str(form, "windowEnd"));
+    if (!recipient) throw new UserError(pickup ? "Enter who will collect the order." : "Enter who will receive the delivery.");
+    if (!address && !pickup) throw new UserError("Enter the delivery address.");
+    const windowStartMin = pickup ? null : inputToMinutes(str(form, "windowStart"));
+    const windowEndMin = pickup ? null : inputToMinutes(str(form, "windowEnd"));
     if (windowStartMin !== null && windowEndMin !== null && windowStartMin >= windowEndMin) throw new UserError("The delivery window must end after it starts.");
 
     // Card fields on the page: checked before anything is placed. A second try (the first card was
@@ -348,12 +353,13 @@ export async function checkout(_prev: unknown, form: FormData) {
         method,
         deliveryDate: String(form.get("deliveryDate") ?? ""),
         recipient,
-        phone: str(form, "phone", 40),
-        address,
-        instructions: str(form, "instructions", 500),
+        phone: str(form, pickup ? "collectorPhone" : "phone", 40),
+        address: address ?? "",
+        instructions: pickup ? null : str(form, "instructions", 500),
         windowStartMin,
         windowEndMin,
         notes: str(form, "notes", 1000),
+        pickup,
         useCredit: form.get("useCredit") === "on",
         ...(session ? { expectToPayCents: session.amount_total ?? -1 } : {}),
       },
@@ -361,10 +367,11 @@ export async function checkout(_prev: unknown, form: FormData) {
       stripeEnabled(),
     );
 
-    if (form.get("saveAddress") === "on" && !earlier) {
+    if (!pickup && address && form.get("saveAddress") === "on" && !earlier) {
       await db.insert(customerAddresses).values({ customerId: customer.id, label: str(form, "addressLabel", 60) ?? "", recipient, phone: str(form, "phone", 40), address, instructions: str(form, "instructions", 500) });
     }
-    if (so.deliveryOrderId) {
+    // A pickup isn't located: it never goes on the map.
+    if (so.deliveryOrderId && !so.pickup) {
       const id = so.deliveryOrderId;
       after(async () => geocodeOrderIds(await getDb(), [id]));
     }

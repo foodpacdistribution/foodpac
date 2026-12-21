@@ -31,6 +31,8 @@ type Row = {
   items: number;
   totalCents: number;
   deliveryDate: string;
+  /** The customer collects it from the warehouse. */
+  pickup: boolean;
   /** The day it was placed (business timezone). */
   orderedOn: string;
   status: SalesStatus;
@@ -454,6 +456,7 @@ export function SalesClient({
                     </span>
                     <span className="block text-[11px] text-slate-400">{tr("Ordered {when}", { when: tr(prettyDate(r.orderedOn, { day: "numeric", month: "short", ...(r.orderedOn.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) })) })}</span>
                     <span className="mt-1.5 flex flex-wrap gap-1">
+                      {r.pickup && <Badge tone="amber">{tr("Pickup")}</Badge>}
                       <Badge tone={SALES_STATUS[r.status].tone}>{<Tx>{SALES_STATUS[r.status].label}</Tx>}</Badge>
                       {paymentBadge(r)}
                       {r.status === "confirmed" && shippingBadge(r)}
@@ -496,6 +499,7 @@ export function SalesClient({
                       <p className="text-xs text-slate-500">
                         {r.customer} · {tr(r.items === 1 ? "{n} item" : "{n} items", { n: r.items })}
                       </p>
+                      {r.pickup && <Badge tone="amber" className="mt-1 mr-1">{tr("Pickup")}</Badge>}
                       {r.held && r.status !== "cancelled" && r.delivery !== "delivered" && <Badge tone="red" className="mt-1 mr-1">{tr("Account locked")}</Badge>}
                       {r.waiting > 0 && r.status !== "cancelled" && <Badge tone="red" className="mt-1">{tr("{n} waiting for stock", { n: r.waiting })}</Badge>}
                       {r.status === "back_order" && r.waiting === 0 && <Badge tone="green" className="mt-1">{tr("Goods in: check with the customer")}</Badge>}
