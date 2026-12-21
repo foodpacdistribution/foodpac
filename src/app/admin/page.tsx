@@ -166,6 +166,7 @@ export default async function DashboardPage() {
     { n: todo.enquiries, label: "New enquiries", href: "/admin/enquiries", icon: Inbox, urgent: true },
     { n: todo.priceMatches, label: "Price matches to approve", href: "/admin/price-matches", icon: Scale, urgent: true },
     { n: todo.backReady, label: "Back orders in stock: check with the customer", href: "/admin/sales?view=back", icon: PackageOpen, urgent: true },
+    { n: todo.stockToMatch, label: "Driver invoices to take off stock", href: "/admin/inventory/shipped", icon: PackageOpen },
     { n: todo.toEmail, label: "Invoices to email", href: "/admin/sales?view=email", icon: Mail },
     { n: todo.toXero, label: "Invoices for Xero", href: "/admin/xero", icon: FileSpreadsheet },
   ].filter((x) => x.n > 0);

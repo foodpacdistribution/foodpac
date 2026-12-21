@@ -505,6 +505,13 @@
       "when": 1797852113264,
       "tag": "0071_pickup",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797894897109,
+      "tag": "0072_docket_stock",
+      "breakpoints": true
     }
   ]
 }

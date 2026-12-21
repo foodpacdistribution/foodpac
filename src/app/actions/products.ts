@@ -14,6 +14,7 @@ import { saveProductPhotoByFileName } from "@/lib/goods-photos";
 import { applyProductImport, type ProductImportResult } from "@/lib/product-import-apply";
 import { readUpload } from "@/lib/proofs";
 import { fillWaiting } from "@/lib/stock-allocation";
+import { leaveOutDockets, settleWaitingDockets } from "@/lib/docket-stock";
 import { type ShippedInvoiceIn, type ShippedPicks, type ShippedResult, takeOffShipped } from "@/lib/shipped-stock";
 import { changeStock, setStock } from "@/lib/stock-ledger";
 import { stocktake, type StocktakeLine, type StocktakeRow } from "@/lib/stocktake";
@@ -381,11 +382,28 @@ export async function runShippedInvoices(invoices: ShippedInvoiceIn[], picks: Sh
     });
     const cleanPicks: ShippedPicks = {};
     for (const [k, v] of Object.entries(picks && typeof picks === "object" ? picks : {}).slice(0, 5000)) cleanPicks[str(k, 80)] = typeof v === "string" ? v.slice(0, 40) : null;
-    const r = await takeOffShipped(await getDb(), clean, cleanPicks, { apply: !!apply, by: user.id });
+    const db = await getDb();
+    const r = await takeOffShipped(db, clean, cleanPicks, { apply: !!apply, by: user.id });
     if (apply) {
+      // Driver invoice photos for these invoices no longer wait for the office.
+      await settleWaitingDockets(db);
       revalidate();
       revalidatePath("/admin/inventory");
+      revalidatePath("/admin/inventory/shipped");
+      revalidatePath("/admin");
     }
     return { data: r, message: apply ? `Stock taken off for ${r.applied} invoices` : undefined };
+  });
+}
+
+/** Driver invoices the office won't take off stock (nothing on them to take off, or counted already). */
+export async function leaveOutDriverInvoices(docketIds: string[]) {
+  return attempt(async () => {
+    await assertUser(STAFF);
+    if (!Array.isArray(docketIds) || !docketIds.length) throw new UserError("Choose the invoices to leave out.");
+    const n = await leaveOutDockets(await getDb(), docketIds.slice(0, 500).map(String));
+    revalidatePath("/admin/inventory/shipped");
+    revalidatePath("/admin");
+    return { message: `${n} left out` };
   });
 }

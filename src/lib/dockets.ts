@@ -18,10 +18,12 @@ import {
   routeStops,
   salesOrders,
 } from "./db/schema";
+import { takeOffDocketStock } from "./docket-stock";
 import { locateOrder, postcodeOf } from "./geo/geocode";
 import { heldDeliveries } from "./holds";
 import { nameLikeness, parseInvoiceText } from "./invoice-text";
 import { UserError } from "./planning";
+import { reportError } from "./report-error";
 import { buildShipment, sendShipment, transferOrder } from "./shipments";
 
 // A driver photographs the paper invoices they've been handed (one or a whole stack), the
@@ -55,7 +57,7 @@ const readSchema = z.object({
       z.object({
         name: z.string().describe("The product line as printed (both languages if printed in two)"),
         qty: z.number().nullable(),
-        unit: z.string().nullable().describe("The unit, e.g. CTN, PK, BAG (without the bracketed pack count)"),
+        unit: z.string().nullable().describe("The unit as printed, with its bracketed pack count if there is one, e.g. CTN [12.00], PK, BAG"),
       }),
     )
     .describe("Every line of goods, in order"),
@@ -75,11 +77,17 @@ const text = (v: unknown, max: number) => {
 /** Tidies what the model returned into what's stored (pure, so it's tested without a model). */
 export function cleanRead(raw: Partial<z.infer<typeof readSchema>>): DocketRead {
   const goods: GoodsLine[] = (raw.items ?? [])
-    .map((it) => ({
-      name: text(it?.name, 200) ?? "",
-      qty: typeof it?.qty === "number" && Number.isFinite(it.qty) && it.qty > 0 ? Math.round(it.qty * 100) / 100 : null,
-      unit: text(it?.unit, 20)?.replace(/\s*\[.*$/, "") || null,
-    }))
+    .map((it) => {
+      const unit = text(it?.unit, 20);
+      // "CTN [20.00]": 20 in a carton, which is what the stock comes off in (lib/docket-stock).
+      const per = Number(unit?.match(/\[\s*(\d+(?:\.\d+)?)\s*\]/)?.[1]);
+      return {
+        name: text(it?.name, 200) ?? "",
+        qty: typeof it?.qty === "number" && Number.isFinite(it.qty) && it.qty > 0 ? Math.round(it.qty * 100) / 100 : null,
+        unit: unit?.replace(/\s*\[.*$/, "") || null,
+        ...(per > 1 && Number.isInteger(per) ? { per } : {}),
+      };
+    })
     .filter((g) => g.name)
     .slice(0, 80);
   const total = typeof raw.total === "number" && Number.isFinite(raw.total) && raw.total >= 0 ? Math.round(raw.total * 100) : null;
@@ -488,6 +496,9 @@ export async function deliverDockets(db: DB, who: Who, ids: string[], date: stri
     const route = await routeFor(db, driverId, date);
     if (route && !route.dispatchedAt) await sendShipment(db, route.id);
     await db.update(deliveryDockets).set({ addedAt: new Date() }).where(inArray(deliveryDockets.id, done.map((a) => a.docketId)));
+    // The goods are leaving the warehouse with the driver: they come off stock now, so the shop
+    // doesn't go on selling what's gone (lines that can't be matched for sure wait for the office).
+    await takeOffDocketStock(db, done.map((a) => a.docketId), who.id).catch((err) => reportError(err, { area: "Driver invoice stock" }));
     for (const a of done) results.push({ id: a.docketId, ok: true });
   }
   return results;
