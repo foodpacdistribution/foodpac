@@ -71,7 +71,7 @@ describe("cleanRead", () => {
       address: null,
       phone: null,
       goods: [
-        { name: "Bowl", qty: 2, unit: "CTN" },
+        { name: "Bowl", qty: 2, unit: "CTN", per: 8 },
         { name: "Lid", qty: null, unit: null },
       ],
       totalCents: 30083,
@@ -117,6 +117,9 @@ describe("photographed invoices", () => {
 
     const list = await listDockets(db, DATE, sam.driverId);
     expect(list.every((d) => d.added && d.delivery?.status === "dispatched")).toBe(true);
+    // Their goods are looked at for stock (no products here match them, so they wait for the office).
+    const stock = await db.select({ s: deliveryDockets.stockStatus }).from(deliveryDockets).where(eq(deliveryDockets.driverId, sam.driverId));
+    expect(stock.every((d) => d.s === "waiting")).toBe(true);
     // Added once: a second tap changes nothing.
     await expect(deliverDockets(db, sam, mine.map((d) => d.id), DATE)).resolves.toEqual([]);
   });

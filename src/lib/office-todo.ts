@@ -1,11 +1,12 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { customers, enquiries, priceMatches, salesOrderItems, salesOrders } from "./db/schema";
+import { customers, deliveryDockets, enquiries, priceMatches, salesOrderItems, salesOrders, shippedInvoices } from "./db/schema";
+import { WAITING_DAYS } from "./docket-stock";
 import { dueSql } from "./sale-payments";
 import { finalToEmail, overdueOrders } from "./sales-list";
 
-export type OfficeTodo = { approvals: number; enquiries: number; priceMatches: number; toConfirm: number; backReady: number; toEmail: number; overdue: number; overdueCents: number; toXero: number };
+export type OfficeTodo = { approvals: number; enquiries: number; priceMatches: number; toConfirm: number; backReady: number; toEmail: number; overdue: number; overdueCents: number; toXero: number; stockToMatch: number };
 
 /**
  * What's waiting on the office besides today's deliveries, for the dashboard. One query: the
@@ -26,6 +27,8 @@ export async function officeTodo(db: DB, today: string): Promise<OfficeTodo> {
       overdue: sql<number>`(count(*) filter (where ${overdue}))::int`,
       overdueCents: sql<string>`coalesce(sum(${dueSql}) filter (where ${overdue}), 0)`,
       toXero: sql<number>`(count(*) filter (where ${live} and ${salesOrders.invoiceStatus} = 'final' and ${salesOrders.xeroExportedAt} is null))::int`,
+      // Driver invoices whose goods couldn't come off stock by themselves (lib/docket-stock).
+      stockToMatch: sql<number>`(select count(distinct coalesce(d.stock_ref, d.id::text))::int from ${deliveryDockets} d where d.stock_status = 'waiting' and d.added_at > now() - interval '${sql.raw(String(WAITING_DAYS))} days' and not exists (select 1 from ${shippedInvoices} s where s.invoice_number = d.stock_ref))`,
     })
     .from(salesOrders);
   // A sum comes back from Postgres as text.

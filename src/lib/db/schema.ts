@@ -286,7 +286,8 @@ export type OrderStatus = "pending" | "planned" | "dispatched" | "delivered" | "
 export type GeocodeStatus = "pending" | "ok" | "approximate" | "failed";
 
 /** One line of goods on an order: "5 × Paper bowl 750ml (PKT)". */
-export type GoodsLine = { name: string; qty: number | null; unit: string | null };
+/** `per`: how many in one of `unit`, when the invoice prints it ("CTN [12.00]" → 12). */
+export type GoodsLine = { name: string; qty: number | null; unit: string | null; per?: number | null };
 
 export const orders = pgTable(
   "orders",
@@ -610,6 +611,12 @@ export type DocketRead = {
   totalCents: number | null;
 };
 export type DocketReadStatus = "reading" | "read" | "unread";
+/**
+ * taken = its goods came off stock (now, or earlier from the invoice PDF); waiting = a line needs
+ * a product picked by the office (Inventory → Shipped invoices); own = an order from this system,
+ * whose stock was already reserved when it was placed; left_out = the office chose not to.
+ */
+export type DocketStockStatus = "taken" | "waiting" | "own" | "left_out";
 
 /**
  * A paper invoice a driver photographed to deliver: the photo, what was read off it (checked and
@@ -643,9 +650,15 @@ export const deliveryDockets = pgTable(
     /** The delivery it became. Set once it's on the driver's route (`addedAt`). */
     orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
     addedAt: timestamp("added_at", { withTimezone: true }),
+    /**
+     * Its goods and stock (lib/docket-stock), worked out when it goes on a route: null for dockets
+     * from before this was done. `stockRef` is the invoice number they come off under.
+     */
+    stockStatus: text("stock_status").$type<DocketStockStatus>(),
+    stockRef: text("stock_ref"),
     createdAt: createdAt(),
   },
-  (t) => [index("delivery_dockets_date_idx").on(t.deliveryDate), index("delivery_dockets_order_idx").on(t.orderId), index("delivery_dockets_driver_idx").on(t.driverId)],
+  (t) => [index("delivery_dockets_stock_idx").on(t.stockStatus), index("delivery_dockets_date_idx").on(t.deliveryDate), index("delivery_dockets_order_idx").on(t.orderId), index("delivery_dockets_driver_idx").on(t.driverId)],
 );
 
 /** Keys for the /api/v1 order API. Only a SHA-256 hash of the key is stored. */

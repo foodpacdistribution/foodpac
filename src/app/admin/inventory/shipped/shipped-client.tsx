@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowLeft, FileUp } from "lucide-react";
+import { ArrowLeft, FileUp, Truck } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
-import { runShippedInvoices } from "@/app/actions/products";
+import { leaveOutDriverInvoices, runShippedInvoices } from "@/app/actions/products";
 import { FormError, Toast, type ToastMessage } from "@/components/client-ui";
 import { useT } from "@/components/i18n";
 import Link from "@/components/link";
 import { Badge, btn, Card, cx, inputCls, PageHeader } from "@/components/ui";
+import type { WaitingDocket } from "@/lib/docket-stock";
 import type { ShippedInvoiceIn, ShippedLine, ShippedPicks, ShippedResult } from "@/lib/shipped-stock";
 import { formatCartons } from "@/lib/stock-units";
 
@@ -15,9 +16,11 @@ const SKIP = "__skip";
 /**
  * Takes the goods on invoices printed by the old system off stock: the invoice PDFs are read in
  * the browser, each line is matched to a product by name, and what comes off is shown first.
- * An invoice already taken off is never taken off again.
+ * An invoice already taken off is never taken off again. Invoices the drivers photographed come
+ * off by themselves when they go on a route; the ones with a line that couldn't be matched for sure
+ * are listed here (`waiting`) to finish the same way.
  */
-export function ShippedClient() {
+export function ShippedClient({ waiting }: { waiting: WaitingDocket[] }) {
   const tr = useT();
   const [invoices, setInvoices] = useState<ShippedInvoiceIn[]>([]);
   const [picks, setPicks] = useState<ShippedPicks>({});
@@ -96,6 +99,22 @@ export function ShippedClient() {
   };
   const lineCount = live.reduce((n, i) => n + i.lines.filter((l) => l.units).length, 0);
 
+  // Driver invoices with a number and goods are checked like uploaded ones; the rest can only be left out (or their PDF uploaded).
+  const checkable = waiting.filter((w) => w.number && w.goods.length);
+  const loadWaiting = () => {
+    const have = new Set(invoices.map((i) => i.number));
+    const all = [...invoices, ...checkable.filter((w) => !have.has(w.number)).map(({ number, customer, goods }) => ({ number, customer, goods }))];
+    setInvoices(all);
+    check(all, picks);
+  };
+  const leaveOut = (ids: string[]) =>
+    start(async () => {
+      setError(null);
+      const r = await leaveOutDriverInvoices(ids);
+      if (!r.ok) return setError(r.error);
+      setToast({ id: Date.now(), text: r.message ?? tr("Done"), tone: "ok" });
+    });
+
   return (
     <>
       <Link href="/admin/inventory" className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800">
@@ -105,6 +124,45 @@ export function ShippedClient() {
         title={tr("Shipped invoices")}
         subtitle={tr("Upload the invoice PDFs from the old system: the goods on them come off stock. Each line is matched to a product by its name, and nothing is saved until you've checked what comes off. An invoice is only ever taken off once.")}
       />
+      {waiting.length > 0 && (
+        <Card className="mb-4 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+            <Truck className="size-5 text-amber-600" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">{tr("Driver invoices still to take off stock: {n}", { n: waiting.length })}</p>
+              <p className="text-xs text-slate-500">
+                {tr("These went out with a driver, but a line couldn't be matched to a product for sure, so nothing came off yet. Check them and pick the products; what you pick is remembered.")}
+              </p>
+            </div>
+            {checkable.length > 0 && (
+              <button className={btn("primary", "sm")} disabled={pending || reading} onClick={loadWaiting}>
+                {tr("Check {n} invoices", { n: checkable.length })}
+              </button>
+            )}
+          </div>
+          <table className="w-full min-w-[640px] text-sm">
+            <tbody>
+              {waiting.map((w) => (
+                <tr key={w.docketId} className="border-b border-line last:border-0">
+                  <td className="px-4 py-2 whitespace-nowrap text-slate-500 tabular-nums">{w.date}</td>
+                  <td className="px-2 py-2">
+                    <p className="font-medium text-slate-900">{w.number || tr("No invoice number")}</p>
+                    <p className="text-xs text-slate-500">{w.customer}</p>
+                  </td>
+                  <td className="px-2 py-2 text-xs text-slate-600">
+                    {w.goods.length ? tr("{n} lines", { n: w.goods.length }) : <span className="text-amber-700">{tr("No goods read from the photo: upload its PDF below")}</span>}
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <button className={btn("ghost", "sm")} disabled={pending} onClick={() => leaveOut([w.docketId])}>
+                      {tr("Leave out")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
       <Card className="p-4">
         {/* Drop the PDFs here, or click to choose them (many at once). */}
         <div
