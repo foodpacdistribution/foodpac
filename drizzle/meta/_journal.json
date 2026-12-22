@@ -512,6 +512,13 @@
       "when": 1797894897109,
       "tag": "0072_docket_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797900159422,
+      "tag": "0073_google_ads",
+      "breakpoints": true
     }
   ]
 }

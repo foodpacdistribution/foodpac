@@ -4,6 +4,7 @@ import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { registerCustomer } from "@/app/actions/shop";
+import { trackConversion } from "../google-ads";
 import { FormError, SubmitButton, KeptForm, useKeptForm } from "@/components/client-ui";
 import { cx } from "@/components/ui";
 import { Tx, useT } from "@/components/i18n";
@@ -28,7 +29,9 @@ export function RegisterForm({ invite = null }: { invite?: { ref: string; rep: s
   const [state, form] = useKeptForm(registerCustomer);
   const router = useRouter();
   useEffect(() => {
-    if (state?.ok) router.push("/portal");
+    if (!state?.ok) return;
+    trackConversion("signup");
+    router.push("/portal");
   }, [state, router]);
   return (
     <KeptForm form={form} className="grid gap-4 rounded-3xl border border-leaf-950/10 bg-white p-6 sm:grid-cols-2">

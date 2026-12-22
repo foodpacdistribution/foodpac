@@ -1,3 +1,4 @@
+import { GoogleAdsCard } from "./google-ads-card";
 import { and, asc, desc, eq, like, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth/dal";
@@ -71,6 +72,7 @@ export default async function SettingsPage() {
         </div>
       </Card>
       <BusinessDetailsCard contactPhone={s.contactPhone} contactEmail={s.contactEmail} contactAddress={s.contactAddress} abn={s.abn || SITE.abn} openingHours={s.openingHours} />
+      <GoogleAdsCard id={s.googleAdsId} labels={s.googleAdsLabels} />
       <EmailCard sender={senderAddress()} office={officeEmail()} domain={emailDomain} keyHasExtra={resendKeyHasExtra()} myEmail={me.email} />
       <StripeCard check={stripeCheck} testPaid={testPaid} />
       <ShopSettingsCard

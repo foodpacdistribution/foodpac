@@ -27,6 +27,9 @@ import { PageMotion } from "./page-motion";
 import { HeaderTuck } from "./header-tuck";
 import { SearchBox } from "./search-box";
 import { SiteAnalytics } from "./site-analytics";
+import { GoogleAdsTag } from "./google-ads";
+import { adsConfig, NO_ADS_COOKIE } from "@/lib/google-ads";
+import { cookies } from "next/headers";
 import { T } from "@/components/i18n";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
@@ -41,6 +44,10 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const cartCount = lines.reduce((t, l) => t + l.qty, 0);
   const priced = !!viewer && canSeePrices(viewer.customer);
   const q = lines.length && priced ? quote(lines, settings) : null;
+  // Google Ads measures customers and visitors only: never staff (nor staff in a customer's account),
+  // nor a browser that turned it off on the privacy page.
+  const ads = adsConfig(settings);
+  const measured = !!ads && (!user || (user.role === "customer" && !user.actingFor)) && !(await cookies()).has(NO_ADS_COOKIE);
   const freeGap = q && q.deliveryFeeCents > 0 && settings.freeDeliveryOverCents > 0 ? settings.freeDeliveryOverCents - q.subtotalCents : 0;
 
   return (
@@ -191,6 +198,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       {viewer && <CartDrawer shop={shop?.name ?? user?.actingFor?.name} />}
       {viewer && <CartBar count={cartCount} totalCents={q?.totalCents ?? 0} minGapCents={q?.belowMinimum ? settings.minOrderCents - q.subtotalCents : 0} freeGapCents={Math.max(0, freeGap)} freeOverCents={q && settings.deliveryFeeCents > 0 && settings.freeDeliveryOverCents > 0 ? settings.freeDeliveryOverCents : 0} />}
       <SiteAnalytics />
+      {measured && <GoogleAdsTag ads={ads!} />}
     </div>
   );
 }
