@@ -4,12 +4,13 @@ import { SITE } from "./site-info";
 // The wording of the privacy policy, terms of sale and returns policy, in both languages. Company
 // details (ABN, address, phone, email) come from Settings and are added by legal-page.tsx.
 
-export type LegalSection = { heading: string; paragraphs?: string[]; list?: string[] };
+/** `adsSwitch`: the privacy page shows the switch that turns Google Ads measuring off for this browser. */
+export type LegalSection = { heading: string; paragraphs?: string[]; list?: string[]; adsSwitch?: boolean };
 export type LegalDoc = { title: string; description: string; intro: string; sections: LegalSection[] };
 export type LegalKey = "privacy" | "terms" | "returns";
 
 /** Change this whenever the wording below changes. */
-export const LEGAL_UPDATED: Record<Locale, string> = { en: "20 December 2026", zh: "2026年12月20日" };
+export const LEGAL_UPDATED: Record<Locale, string> = { en: "22 December 2026", zh: "2026年12月22日" };
 
 export const LEGAL_PATH: Record<LegalKey, string> = { privacy: "/privacy", terms: "/terms", returns: "/returns" };
 
@@ -35,7 +36,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "Enquiries: the name, business, email, phone, suburb and message you send us.",
             "Sales visits: notes and photos our sales staff record when they visit your business.",
             "Drivers: the van's location while a driver is sharing it on a delivery route.",
-            "Website use: your IP address, to limit repeated sign-in and form attempts, and statistics about pages visited and how fast they load. If you open an account or send an enquiry, we also keep which ad, search engine or website brought you to us.",
+            "Website use: your IP address, to limit repeated sign-in and form attempts, and statistics about pages visited and how fast they load. If you open an account or send an enquiry, we also keep which ad, search engine or website brought you to us. When we advertise on Google, Google Ads also tells us whether a visit from one of our ads led to an account, an enquiry or an order (see Cookies).",
           ],
           paragraphs: ["When you pay by card you enter your details on a secure page run by Stripe. We never see or keep your full card number."],
         },
@@ -63,6 +64,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "Google Maps Platform and OpenStreetMap: maps and address lookup.",
             "Vercel AI Gateway and the AI service it connects to: read photographed paper invoices so they can be entered as deliveries.",
             "GitHub: stores our encrypted nightly database backups, which are kept for 30 days.",
+            "Google Ads: when we advertise on Google, measures whether visits from our ads led to an account, an enquiry or an order. Google receives which of these happened and, for an order, its value and order number, never your name, email or what you bought. We don't let Google use these visits to show you ads elsewhere (no remarketing).",
           ],
         },
         {
@@ -73,8 +75,14 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
         },
         {
           heading: "Cookies",
-          paragraphs: ["We use only the cookies the website needs. We don't use advertising cookies, and our visit statistics don't use cookies."],
+          paragraphs: [
+            "Besides the cookies the website needs, the public shop uses Google Ads cookies when we advertise on Google, only to measure whether our ads lead to accounts, enquiries and orders. They aren't used for remarketing or to build an advertising profile of you. Our visit statistics don't use cookies, and staff aren't measured.",
+            "You can turn Google Ads measuring off for this browser with the switch below. It's also off if your browser sends a Global Privacy Control signal.",
+          ],
+          adsSwitch: true,
           list: [
+            "_gcl_au and _gcl_aw (Google Ads) note that you came from one of our ads, so a later sign-up, enquiry or order can be counted, for up to 90 days.",
+            "no-ads remembers that you turned Google Ads measuring off, for 1 year.",
             "dp_session keeps you signed in, for up to 7 days.",
             "lang remembers your language, for up to 1 year.",
             "shop-view remembers how you like products listed, for up to 1 year.",
@@ -117,7 +125,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "咨询信息:您发送给我们的姓名、企业名称、电子邮箱、电话、所在区域和留言内容。",
             "销售拜访:我们的销售人员拜访贵公司时记录的备注和照片。",
             "司机信息:司机在配送路线上共享位置时的车辆位置。",
-            "网站使用信息:用于限制重复登录和表单提交的 IP 地址,以及页面访问量和加载速度的统计数据。如果您开通账户或提交咨询,我们还会记录您是通过哪个广告、搜索引擎或网站找到我们的。",
+            "网站使用信息:用于限制重复登录和表单提交的 IP 地址,以及页面访问量和加载速度的统计数据。如果您开通账户或提交咨询,我们还会记录您是通过哪个广告、搜索引擎或网站找到我们的。我们在 Google 投放广告期间,Google Ads 还会告诉我们来自广告的访问是否带来了开户、咨询或订单(见 Cookie 一节)。",
           ],
           paragraphs: ["使用银行卡付款时,您是在 Stripe 运营的安全页面上填写卡片信息。我们不会看到,也不会保存您的完整卡号。"],
         },
@@ -143,6 +151,7 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
             "Google Maps Platform 和 OpenStreetMap:提供地图和地址查询。",
             "Vercel AI Gateway 及其连接的 AI 服务:读取拍摄的纸质发票,以便录入为配送单。",
             "GitHub:存放我们每晚加密的数据库备份,备份保留 30 天。",
+            "Google Ads:我们在 Google 投放广告期间,用于衡量来自广告的访问是否带来了开户、咨询或订单。Google 只会收到发生了哪一项,以及订单的金额和订单号,不会收到您的姓名、电子邮箱或所购商品。我们不允许 Google 利用这些访问在其他地方向您展示广告(不做再营销)。",
           ],
         },
         {
@@ -151,8 +160,14 @@ export const LEGAL: Record<LegalKey, Record<Locale, LegalDoc>> = {
         },
         {
           heading: "Cookie",
-          paragraphs: ["我们只使用网站运行所必需的 Cookie,不使用广告 Cookie,访问统计也不使用 Cookie。"],
+          paragraphs: [
+            "除了网站运行所必需的 Cookie,我们在 Google 投放广告期间,公开商城页面还会使用 Google Ads 的 Cookie,仅用于衡量广告是否带来了开户、咨询和订单,不用于再营销,也不用于建立您的广告画像。访问统计不使用 Cookie,员工的访问不计入。",
+            "您可以用下方的开关为这个浏览器关闭 Google Ads 衡量。如果您的浏览器发送了“全球隐私控制”(Global Privacy Control)信号,也会自动关闭。",
+          ],
+          adsSwitch: true,
           list: [
+            "_gcl_au 和 _gcl_aw(Google Ads):记录您是从我们的广告进来的,以便之后的开户、咨询或订单能被计入,最长 90 天。",
+            "no-ads:记住您已关闭 Google Ads 衡量,最长 1 年。",
             "dp_session:保持您的登录状态,最长 7 天。",
             "lang:记住您选择的语言,最长 1 年。",
             "shop-view:记住您喜欢的商品列表样式,最长 1 年。",

@@ -95,7 +95,16 @@ export const settings = pgTable("settings", {
   priceMatchBeatPct: real("price_match_beat_pct").notNull().default(0),
   /** The Xero account sales go to, in the invoice export (lib/xero). 200 is Sales in Xero's standard chart of accounts. */
   xeroAccount: text("xero_account").notNull().default("200"),
+  /**
+   * Google Ads conversion tracking on the public shop (lib/google-ads): the account's tag id
+   * ("AW-123456789", empty = off) and each conversion action's label.
+   */
+  googleAdsId: text("google_ads_id").notNull().default(""),
+  googleAdsLabels: jsonb("google_ads_labels").$type<GoogleAdsLabels>().notNull().default({}),
 });
+
+/** Conversion action labels (the part after the slash in "AW-123456789/AbC-D_efG"). */
+export type GoogleAdsLabels = { signup?: string; enquiry?: string; order?: string };
 
 export const depots = pgTable("depots", {
   id: id(),

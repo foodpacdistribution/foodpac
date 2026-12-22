@@ -13,6 +13,8 @@ import { createApiKey, geocodeOrderIds, runFeed } from "@/lib/sync";
 import { getSettings, UserError } from "@/lib/planning";
 import { parseDollars } from "@/lib/money";
 import { inputToMinutes } from "@/lib/time";
+import { CONVERSION_KINDS, parseAdsId, parseAdsLabel } from "@/lib/google-ads";
+import type { GoogleAdsLabels } from "@/lib/db/schema";
 
 export async function saveSettings(_prev: unknown, form: FormData) {
   return attempt(async () => {
@@ -277,6 +279,30 @@ export async function saveBusinessDetails(_prev: unknown, form: FormData) {
     // Footer, contact section, invoices: everything that shows these.
     revalidatePath("/", "layout");
     return { message: "Business details saved" };
+  });
+}
+
+/** Google Ads conversion tracking: the tag id and each conversion's label, as pasted from Google Ads. */
+export async function saveGoogleAds(_prev: unknown, form: FormData) {
+  return attempt(async () => {
+    await assertUser(["admin"]);
+    const id = parseAdsId(String(form.get("googleAdsId") ?? "").slice(0, 300));
+    if (id === null) throw new UserError("The conversion ID looks like AW-123456789.");
+    const labels: GoogleAdsLabels = {};
+    for (const k of CONVERSION_KINDS) {
+      const raw = String(form.get(k) ?? "").slice(0, 300);
+      const label = parseAdsLabel(raw);
+      if (label === null) throw new UserError("A conversion label is letters, numbers, - and _ (the part after the slash in AW-123456789/AbC-D_efG).");
+      // Pasted as a whole "AW-…/label": it has to be this account's.
+      const pastedId = parseAdsId(raw.includes("/") ? raw.slice(0, raw.lastIndexOf("/")) : "");
+      if (label && pastedId && id && pastedId !== id) throw new UserError(`That label belongs to ${pastedId}, not ${id}.`);
+      if (label) labels[k] = label;
+    }
+    if (!id && Object.keys(labels).length) throw new UserError("Enter the conversion ID as well (AW-123456789).");
+    await (await getDb()).update(settings).set({ googleAdsId: id, googleAdsLabels: labels }).where(eq(settings.id, 1));
+    // Every shop page carries the tag (or stops carrying it).
+    revalidatePath("/", "layout");
+    return { message: id ? "Google Ads tracking saved" : "Google Ads tracking turned off" };
   });
 }
 

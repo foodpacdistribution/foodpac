@@ -6,6 +6,9 @@ import { getSettings } from "@/lib/planning";
 import { LEGAL, LEGAL_PATH, LEGAL_UPDATED, type LegalKey } from "./legal-content";
 import { SITE, siteInfo } from "./site-info";
 import { shareCard } from "./share-card";
+import { AdsSwitch } from "./ads-switch";
+import { NO_ADS_COOKIE } from "@/lib/google-ads";
+import { cookies } from "next/headers";
 
 export async function legalMetadata(key: LegalKey): Promise<Metadata> {
   const doc = LEGAL[key][await getLocale()];
@@ -30,6 +33,7 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
   const doc = LEGAL[key][locale];
   const words = WORDS[locale];
   const others = (Object.keys(LEGAL) as LegalKey[]).filter((k) => k !== key);
+  const adsOff = doc.sections.some((s) => s.adsSwitch) && (await cookies()).has(NO_ADS_COOKIE);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 text-leaf-950 sm:px-6 sm:py-16">
@@ -48,6 +52,7 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
               {p}
             </p>
           ))}
+          {s.adsSwitch && <AdsSwitch off={adsOff} />}
           {s.list && (
             <ul className="mt-3 list-disc space-y-1.5 pl-5 leading-relaxed text-leaf-900/80">
               {s.list.map((item) => (

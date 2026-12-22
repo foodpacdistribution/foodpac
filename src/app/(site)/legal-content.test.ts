@@ -20,6 +20,14 @@ describe("legal pages", () => {
     }
   });
 
+  it("tell visitors about Google Ads measuring, and that there's no remarketing", () => {
+    expect(text("privacy", "en")).toContain("Google Ads");
+    expect(text("privacy", "en")).toContain("no remarketing");
+    expect(text("privacy", "zh")).toContain("不做再营销");
+    expect(LEGAL.privacy.en.sections.find((s) => s.adsSwitch)?.heading).toBe("Cookies");
+    expect(LEGAL.privacy.zh.sections.find((s) => s.adsSwitch)?.heading).toBe("Cookie");
+  });
+
   it("each have a Chinese address", () => {
     for (const key of keys) expect(hasZhPage(LEGAL_PATH[key]), key).toBe(true);
   });

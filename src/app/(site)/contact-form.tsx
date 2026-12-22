@@ -1,7 +1,9 @@
 "use client";
 
 import { CheckCircle2 } from "lucide-react";
+import { useEffect } from "react";
 import { submitEnquiry } from "@/app/actions/enquiries";
+import { trackConversion } from "./google-ads";
 import { FormError, SubmitButton, KeptForm, useKeptForm } from "@/components/client-ui";
 import { cx } from "@/components/ui";
 import { Tx, useT } from "@/components/i18n";
@@ -25,6 +27,10 @@ function Label({ text, optional, children, className }: { text: string; optional
 export function ContactForm() {
   const tr = useT();
   const [state, form] = useKeptForm(submitEnquiry);
+  const sent = !!state?.ok;
+  useEffect(() => {
+    if (sent) trackConversion("enquiry");
+  }, [sent]);
 
   if (state?.ok) {
     return (
