@@ -64,11 +64,12 @@ export function CartBar({ count, totalCents, minGapCents, freeGapCents, freeOver
               {totalCents > 0 ? <RollingAmount cents={totalCents} /> : tr(shown === 1 ? "1 item in your cart" : "{n} items in your cart", { n: shown })}
             </span>
             <span className="block truncate text-xs text-leaf-900/60">
-              {tr(shown === 1 ? "1 item in your cart" : "{n} items in your cart", { n: shown })}
+              {/* Short enough for a phone's width beside Checkout; the cart itself says it in full. */}
+              {tr(shown === 1 ? "{n} item" : "{n} items", { n: shown })}
               {minGapCents > 0
-                ? ` · ${tr("Add {more} more to reach the minimum order", { more: aud(minGapCents) })}`
+                ? ` · ${tr("{more} to minimum order", { more: aud(minGapCents) })}`
                 : freeGapCents > 0
-                  ? ` · ${tr("Add {more} more for free delivery", { more: aud(freeGapCents) })}`
+                  ? ` · ${tr("{more} to free delivery", { more: aud(freeGapCents) })}`
                   : freeOverCents > 0
                     ? ` · ${tr("Free delivery")}`
                     : ""}

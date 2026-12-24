@@ -70,11 +70,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         {category && !q ? (
           <CategoryBanner name={category} />
         ) : (
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{q ? `Results for “${q}”` : <T>{"All products"}</T>}</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{q ? <T vars={{ q }}>{"Results for “{q}”"}</T> : <T>{"All products"}</T>}</h1>
         )}
         <p className={cx("text-sm text-leaf-900/60", category && !q ? "mt-4" : "mt-1")}>
           <T vars={{ n: found }}>{found === 1 ? "{n} product" : "{n} products"}</T>
-          {q && category && ` in ${category}`}
+          {q && category && (
+            <>
+              {" · "}
+              <T>{category}</T>
+            </>
+          )}
           {staff && (
             <>
               {" · "}
@@ -136,6 +141,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               <>
                 <p className="mt-3 font-semibold"><T>{"Nothing found"}</T></p>
                 <p className="mt-1 text-sm text-leaf-900/60"><T>{"Try another word or SKU, or ask us — we can usually source it."}</T></p>
+                {q && (
+                  <Link href="/#contact" className="mt-4 inline-flex h-10 items-center rounded-md bg-leaf-800 px-5 text-sm font-semibold text-white hover:bg-leaf-900">
+                    <T>{"Ask us for it"}</T>
+                  </Link>
+                )}
               </>
             )}
           </div>

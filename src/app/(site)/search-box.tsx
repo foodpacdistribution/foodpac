@@ -37,7 +37,8 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [loading, setLoading] = useState(false);
+  // The last thing typed that the server has answered (or couldn't): until then it's still searching.
+  const [answered, setAnswered] = useState("");
   const box = useRef<HTMLFormElement>(null);
   const prepare = () => void loadCatalog().then((c) => c && setCatalog(c));
 
@@ -51,7 +52,6 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
     if (term.length < 2 || local) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
-      setLoading(true);
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
         const data = (await res.json()) as { results: Hit[] };
@@ -60,7 +60,7 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
       } catch {
         // Aborted by a newer keystroke, or offline: keep the last suggestions.
       } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
+        if (!ctrl.signal.aborted) setAnswered(term);
       }
     }, 140);
     return () => {
@@ -81,6 +81,8 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
     router.push(href);
   };
   const showList = open && term.length >= 2;
+  const loading = term.length >= 2 && !local && answered !== term;
+  const nothing = hits.length === 0 && !loading;
   const lg = size === "lg";
 
   return (
@@ -135,13 +137,13 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
           lg ? "h-13 pr-32 pl-12 text-base focus:ring-4 focus:ring-tomato/30" : "h-10 border border-leaf-950/20 pr-9 pl-10 text-sm focus:border-leaf-600 focus:ring-2 focus:ring-leaf-600/20",
         )}
       />
-      {loading && !local && !lg && <Spinner className="absolute right-3.5 size-3.5 text-leaf-900/40" />}
+      {loading && !lg && <Spinner className="absolute right-3.5 size-3.5 text-leaf-900/40" />}
       {lg && <button className="absolute right-1.5 h-10 rounded bg-tomato px-5 text-sm font-semibold text-white transition-colors hover:bg-tomato-dark active:scale-[0.97]">{tr("Search")}</button>}
 
       {showList && (
         <div id={listId} role="listbox" className="absolute top-full right-0 left-0 z-50 mt-2 animate-pop overflow-hidden rounded-2xl border border-leaf-950/10 bg-white text-left text-leaf-950 shadow-pop">
           {hits.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-leaf-900/55">{loading ? tr("Searching…") : `No products match “${q.trim()}”.`}</p>
+            <p className="px-4 py-3 text-sm text-leaf-900/55">{loading ? tr("Searching…") : tr("No products match “{q}”.", { q: term })}</p>
           ) : (
             hits.map((h, i) => (
               <button
@@ -168,10 +170,10 @@ export function SearchBox({ className, size = "md", autoFocus }: { className?: s
           )}
           <button
             type="button"
-            onClick={() => go(`/products?q=${encodeURIComponent(q.trim())}`)}
+            onClick={() => go(nothing ? "/#contact" : `/products?q=${encodeURIComponent(term)}`)}
             className="flex w-full items-center justify-between border-t border-leaf-950/10 px-4 py-2.5 text-sm font-semibold text-leaf-700 hover:bg-leaf-50"
           >
-            {tr("See all results for “")}{q.trim()}” <ArrowRight className="size-4" />
+            <span className="min-w-0 truncate">{nothing ? tr("Ask us for it, we can usually source it") : <>{tr("See all results for “")}{term}”</>}</span> <ArrowRight className="size-4 shrink-0" />
           </button>
         </div>
       )}

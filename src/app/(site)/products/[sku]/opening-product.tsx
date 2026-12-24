@@ -57,7 +57,8 @@ export function ProductHeading({ p }: { p: Pick<Opening, "category" | "name" | "
       <p className="text-xs font-medium tracking-[0.16em] text-leaf-900/50 uppercase max-sm:hidden">
         <T>{p.category}</T>
       </p>
-      <h1 className="font-display text-2xl leading-[1.2] font-semibold tracking-tight text-balance sm:mt-2.5 sm:text-[38px] sm:leading-[1.15]">{p.name}</h1>
+      {/* Chinese words stay whole (break-keep): lines break at the spaces around them, mid-word only when nothing else fits. */}
+      <h1 className="font-display text-2xl break-keep wrap-anywhere leading-[1.2] font-semibold tracking-tight text-balance sm:mt-2.5 sm:text-[38px] sm:leading-[1.15]">{p.name}</h1>
       <p className="mt-2 text-sm text-leaf-900/55 sm:mt-3">
         {p.packSize && (
           <>

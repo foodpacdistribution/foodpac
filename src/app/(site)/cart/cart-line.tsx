@@ -91,18 +91,18 @@ export function CartQty({
           }}
         />
       )}
-      <div className="flex h-9 items-center rounded-md border border-leaf-950/15 bg-white">
-        <button type="button" aria-label={tr("Less")} disabled={shown.qty <= least} onClick={() => set(shown.qty - 1)} className="grid size-9 place-items-center rounded-md transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8 disabled:opacity-30">
+      <div className="flex h-9 items-center rounded-md border border-leaf-950/15 bg-white max-sm:h-10">
+        <button type="button" aria-label={tr("Less")} disabled={shown.qty <= least} onClick={() => set(shown.qty - 1)} className="grid h-full w-9 place-items-center rounded-md transition-[background-color,scale] max-sm:w-10 active:scale-90 active:bg-leaf-950/8 disabled:opacity-30">
           <Minus className="size-3.5" />
         </button>
         <span key={shown.qty} className="w-8 animate-tick text-center text-sm font-semibold tabular-nums">
           {shown.qty}
         </span>
-        <button type="button" aria-label={tr("More")} onClick={() => set(shown.qty + 1)} className="grid size-9 place-items-center rounded-md transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8">
+        <button type="button" aria-label={tr("More")} onClick={() => set(shown.qty + 1)} className="grid h-full w-9 place-items-center rounded-md transition-[background-color,scale] max-sm:w-10 active:scale-90 active:bg-leaf-950/8">
           <Plus className="size-3.5" />
         </button>
       </div>
-      <button type="button" aria-label={tr("Remove")} onClick={() => set(0)} className="grid size-9 place-items-center rounded-md text-leaf-900/40 hover:bg-red-50 hover:text-red-600">
+      <button type="button" aria-label={tr("Remove")} onClick={() => set(0)} className="grid size-9 place-items-center rounded-md text-leaf-900/40 max-sm:size-10 hover:bg-red-50 hover:text-red-600">
         <Trash2 className="size-4" />
       </button>
       <Toast float toast={toast} onDone={() => setToast(null)} />

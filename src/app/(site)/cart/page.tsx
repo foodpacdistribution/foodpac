@@ -111,7 +111,7 @@ export default async function CartPage() {
                   )}
                   {l.issue && (
                     <p className="mt-1 flex items-center gap-1 text-xs font-medium text-red-700">
-                      <TriangleAlert className="size-3.5" /> {l.issue}
+                      <TriangleAlert className="size-3.5" /> <T>{l.issue}</T>
                     </p>
                   )}
                 </div>
@@ -157,26 +157,28 @@ export default async function CartPage() {
                 </dd>
               </div>
             </dl>
-            {blocked ? (
-              <span className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-leaf-950/10 text-sm font-semibold text-leaf-900/50">
-                {held ? (
-                  <T>{"Account on hold"}</T>
-                ) : onlyShort ? (
-                  <T vars={{ more: aud(minGap) }}>{"Add {more} more to check out"}</T>
-                ) : canSeePrices(viewer.customer) ? (
-                  <T>{"Fix the items above to continue"}</T>
-                ) : (
-                  <T>{"Waiting for account approval"}</T>
-                )}
-              </span>
-            ) : (
-              <Link href="/checkout" className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-tomato text-base font-semibold text-white hover:bg-tomato-dark">
-                <T>{"Checkout"}</T></Link>
-            )}
+            <div id="cart-checkout" className="mt-4">
+              {blocked ? (
+                <span className="flex h-12 w-full items-center justify-center rounded-md bg-leaf-950/10 text-sm font-semibold text-leaf-900/50">
+                  {held ? (
+                    <T>{"Account on hold"}</T>
+                  ) : onlyShort ? (
+                    <T vars={{ more: aud(minGap) }}>{"Add {more} more to check out"}</T>
+                  ) : canSeePrices(viewer.customer) ? (
+                    <T>{"Fix the items above to continue"}</T>
+                  ) : (
+                    <T>{"Waiting for account approval"}</T>
+                  )}
+                </span>
+              ) : (
+                <Link href="/checkout" className="flex h-12 w-full items-center justify-center rounded-md bg-tomato text-base font-semibold text-white hover:bg-tomato-dark">
+                  <T>{"Checkout"}</T></Link>
+              )}
+            </div>
             <p className="mt-3 text-center text-xs text-leaf-900/50"><T>{"Stock is reserved when you place the order."}</T></p>
           </aside>
           {/* Phones: the total and Checkout stay at the bottom of the screen while scrolling the items. */}
-          <PageBar className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(17_58_39/0.25)] lg:hidden">
+          <PageBar unless="cart-checkout" className="page-bar fixed inset-x-0 bottom-0 z-30 border-t border-leaf-950/10 bg-cream px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(17_58_39/0.25)] lg:hidden">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="text-xs text-leaf-900/60">

@@ -232,14 +232,17 @@ export async function searchIndex(db: DB) {
   return { products: rows.slice(0, SEARCH_INDEX_LIMIT), complete: rows.length <= SEARCH_INDEX_LIMIT };
 }
 
-/** Up to `limit` product photos for a home page poster, taken in turn from each category (no prices). */
+/**
+ * Up to `limit` product photos for the home page, taken in turn from each category (no prices).
+ * Featured products first, then a fixed order: editing a product doesn't change the home page.
+ */
 export async function posterPhotos(db: DB, categories: string[], limit = 3) {
   if (!categories.length) return [];
   const rows = await db
     .select({ id: products.id, sku: products.sku, name: products.name, category: products.category, imageAt: products.imageAt })
     .from(products)
     .where(and(eq(products.active, true), isNotNull(products.image), inArray(products.category, categories)))
-    .orderBy(desc(products.featured), desc(products.updatedAt))
+    .orderBy(desc(products.featured), asc(products.createdAt), asc(products.sku))
     .limit(limit * categories.length * 2);
   const picked: (typeof rows)[number][] = [];
   for (let round = 0; picked.length < limit && round < limit; round++) {

@@ -99,8 +99,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
               { href: "/products", label: "All products" },
               ...ranges.map((c) => ({ href: categoryHref(c.title), label: c.title })),
               ...(viewer ? [{ href: "/portal/quick-order", label: "Quick order" }] : []),
-              { href: "/about", label: "About us" },
-              { href: "/#contact", label: "Contact" },
+              // Both are in the footer too: the row is kept to what fits, so no link is cut off at its end.
+              ...(user ? [] : [{ href: "/#contact", label: "Contact" }]),
             ]}
           />
         </nav>

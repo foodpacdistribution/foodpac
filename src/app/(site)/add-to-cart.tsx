@@ -11,6 +11,9 @@ import { SellBy } from "./sell-by";
 import { useT } from "@/components/i18n";
 import { NO_SIGNAL } from "./no-signal";
 
+/** − and + on a card: as tall as the row on a phone, and as wide as the card has room for beside the Add button. */
+const STEP = "h-full w-8 @min-[9.25rem]:w-9 @max-[8.25rem]:w-10";
+
 /**
  * Quantity stepper (starts at the minimum order) and Add to cart. Stock is checked again at checkout.
  * Products sold by the pack with a carton size can also be ordered in whole cartons.
@@ -67,7 +70,7 @@ export function AddToCart({
       )}
       <div className={cx("flex items-center", lg ? "gap-2" : "gap-1.5 @max-[8.25rem]:flex-wrap")}>
         <div className={cx("flex shrink-0 items-center rounded-md border bg-white", lg ? "h-12 border-leaf-950/20" : "h-9 border-leaf-950/12 max-sm:h-10 @max-[8.25rem]:w-full @max-[8.25rem]:justify-between")}>
-          <button type="button" aria-label={tr("Less")} disabled={qty <= minQty} onClick={() => setQty((q) => Math.max(minQty, q - 1))} className={cx("grid place-items-center rounded-md text-leaf-900 transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8 disabled:opacity-30", lg ? "size-12" : "size-8 sm:size-9")}>
+          <button type="button" aria-label={tr("Less")} disabled={qty <= minQty} onClick={() => setQty((q) => Math.max(minQty, q - 1))} className={cx("grid place-items-center rounded-md text-leaf-900 transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8 disabled:opacity-30", lg ? "size-12" : STEP)}>
             <Minus className="size-3.5" />
           </button>
           <input
@@ -76,9 +79,9 @@ export function AddToCart({
             value={qty}
             onChange={(e) => setQty(Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0))}
             onBlur={() => setQty((q) => Math.max(minQty, q))}
-            className={cx("bg-transparent text-center font-semibold tabular-nums outline-none", lg ? "w-12 text-base" : "w-7 text-sm sm:w-8")}
+            className={cx("bg-transparent text-center font-semibold tabular-nums outline-none", lg ? "h-full w-12 text-base" : "h-full w-7 text-sm sm:w-8")}
           />
-          <button type="button" aria-label={tr("More")} onClick={() => setQty((q) => q + 1)} className={cx("grid place-items-center rounded-md text-leaf-900 transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8", lg ? "size-12" : "size-8 sm:size-9")}>
+          <button type="button" aria-label={tr("More")} onClick={() => setQty((q) => q + 1)} className={cx("grid place-items-center rounded-md text-leaf-900 transition-[background-color,scale] active:scale-90 active:bg-leaf-950/8", lg ? "size-12" : STEP)}>
             <Plus className="size-3.5" />
           </button>
         </div>
