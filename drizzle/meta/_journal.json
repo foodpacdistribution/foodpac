@@ -519,6 +519,13 @@
       "when": 1797900159422,
       "tag": "0073_google_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798070310835,
+      "tag": "0074_product_supplier",
+      "breakpoints": true
     }
   ]
 }

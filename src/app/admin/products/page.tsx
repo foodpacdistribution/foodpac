@@ -4,7 +4,7 @@ import { requireUser, STAFF } from "@/lib/auth/dal";
 import { listShopCategories } from "@/lib/category-store";
 import { productCosts } from "@/lib/costs";
 import { getDb } from "@/lib/db";
-import { products } from "@/lib/db/schema";
+import { products, suppliers } from "@/lib/db/schema";
 import { productImageUrl } from "@/lib/product-image";
 import { getSettings } from "@/lib/planning";
 import { listWaiting } from "@/lib/stock-allocation";
@@ -23,6 +23,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       barcode: products.barcode,
       name: products.name,
       category: products.category,
+      supplierId: products.supplierId,
       description: products.description,
       packSize: products.packSize,
       unit: products.unit,
@@ -41,7 +42,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     .from(products)
     .orderBy(asc(products.category), asc(products.name));
   // Who is waiting for each product, oldest order first. What each costs us, for its margin.
-  const [waiting, costs, cats] = await Promise.all([listWaiting(db), productCosts(db, todayIn((await getSettings(db)).timezone)), listShopCategories(db)]);
+  const [waiting, costs, cats, supplierRows] = await Promise.all([
+    listWaiting(db),
+    productCosts(db, todayIn((await getSettings(db)).timezone)),
+    listShopCategories(db),
+    db.select({ id: suppliers.id, name: suppliers.name, active: suppliers.active }).from(suppliers).orderBy(asc(suppliers.name)),
+  ]);
   // In menu order (Products → Categories), then any only products use.
   const categories = cats.map((c) => c.name);
   const sp = await searchParams;
@@ -56,6 +62,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           .map((w) => ({ orderId: w.orderId, number: w.number, customer: w.customer, phone: w.phone, qty: w.qty, deliveryDate: w.deliveryDate })),
       }))}
       categories={categories}
+      suppliers={supplierRows}
       isAdmin={me.role === "admin"}
       initialQuery={(sp.q ?? "").slice(0, 100)}
       initialCategory={categories.includes(sp.category ?? "") ? sp.category : ""}
