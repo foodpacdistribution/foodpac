@@ -6,7 +6,7 @@ import { attempt } from "@/lib/action";
 import { perCarton } from "@/lib/stock-units";
 import { assertUser, STAFF } from "@/lib/auth/dal";
 import { type DB, getDb } from "@/lib/db";
-import { cartItems, customerPrices, orders, products, quoteItems, quotes, salesOrderItems, salesOrders } from "@/lib/db/schema";
+import { cartItems, customerPrices, orders, products, quoteItems, quotes, salesOrderItems, salesOrders, suppliers } from "@/lib/db/schema";
 import { parseDollars } from "@/lib/money";
 import { MAX_IMPORT_ROWS, type ProductImportRow } from "@/lib/product-import";
 import { FieldError, UserError } from "@/lib/planning";
@@ -19,6 +19,7 @@ import { type ShippedInvoiceIn, type ShippedPicks, type ShippedResult, takeOffSh
 import { changeStock, setStock } from "@/lib/stock-ledger";
 import { stocktake, type StocktakeLine, type StocktakeRow } from "@/lib/stocktake";
 import { ensureCategories, resolveCategory } from "@/lib/category-store";
+import { isUuid } from "@/lib/purchasing/common";
 
 function revalidate() {
   revalidatePath("/admin/products");
@@ -114,6 +115,11 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       if (q > 0) throw new FieldError(`This product is on ${q} open quote${q === 1 ? "" : "s"}, counted in ${before!.unit}. Change how it's sold once they're accepted or declined.`, "unit");
     }
     const category = (await resolveCategory(db, get("category"))) || "Other";
+    const supplierId = get("supplierId") || null;
+    if (supplierId) {
+      const [s] = isUuid(supplierId) ? await db.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.id, supplierId)).limit(1) : [];
+      if (!s) throw new FieldError("Supplier not found.", "supplierId");
+    }
     const values = {
       sku,
       name,
@@ -124,6 +130,7 @@ export async function saveProduct(_prev: unknown, form: FormData) {
       cartonCostCents: cartonOnly ? null : cartonCostCents,
       barcode: get("barcode") || null,
       category,
+      supplierId,
       description: get("description"),
       packSize: get("packSize"),
       unit,

@@ -21,6 +21,8 @@ type Product = {
   barcode: string | null;
   name: string;
   category: string;
+  /** Who we buy it from; null = not picked yet. */
+  supplierId: string | null;
   description: string;
   packSize: string;
   unit: string;
@@ -44,6 +46,8 @@ type Product = {
   waiting: Waiting[];
 };
 
+type Supplier = { id: string; name: string; active: boolean };
+
 type Waiting = { orderId: string; number: string; customer: string; phone: string | null; qty: number; deliveryDate: string };
 const waitingQty = (p: Product) => p.waiting.reduce((n, w) => n + w.qty, 0);
 
@@ -54,12 +58,14 @@ const toastFor = (r: ActionResult): ToastMessage => ({ id: Date.now(), text: r.o
 export function ProductsClient({
   products,
   categories,
+  suppliers,
   isAdmin,
   initialQuery = "",
   initialCategory = "",
 }: {
   products: Product[];
   categories: string[];
+  suppliers: Supplier[];
   isAdmin: boolean;
   /** From ?q= (e.g. a back-office search result). */
   initialQuery?: string;
@@ -105,6 +111,7 @@ export function ProductsClient({
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  const supplierNames = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
   const report = (r: ActionResult) => setToast(toastFor(r));
 
   const bulk = (op: ProductBulkOp) =>
@@ -258,6 +265,7 @@ export function ProductsClient({
                     <p className="text-xs text-slate-500">
                       {p.sku} · {tr(p.category)}
                     </p>
+                    <SupplierNote name={p.supplierId && supplierNames.get(p.supplierId)} />
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-semibold tabular-nums">{aud(p.priceCents)}</span>
                       <MarginNote p={p} />
@@ -325,6 +333,7 @@ export function ProductsClient({
                             {[p.sku, p.packSize].filter(Boolean).join(" · ")} {" "}{tr("· per")}{" "}{tr(p.unit)}
                             {p.minQty > 1 && <> {tr(`· min ${p.minQty}`)}</>}
                           </p>
+                          <SupplierNote name={p.supplierId && supplierNames.get(p.supplierId)} />
                         </div>
                       </div>
                     </td>
@@ -377,6 +386,7 @@ export function ProductsClient({
           <ProductForm
             product={editing === "new" ? null : editing}
             categories={categories}
+            suppliers={suppliers}
             onDone={(message) => {
               setEditing(null);
               // Most saves speak for themselves; a product switched between packs and cartons says what its stock became.
@@ -394,6 +404,16 @@ export function ProductsClient({
 }
 
 const stockTone = (stock: number) => (stock <= 0 ? "text-red-600" : stock <= LOW_STOCK ? "text-amber-700" : "text-slate-900");
+
+function SupplierNote({ name }: { name: string | null | undefined }) {
+  const tr = useT();
+  if (!name) return null;
+  return (
+    <p className="text-xs text-slate-500">
+      {tr("Supplier:")} {name}
+    </p>
+  );
+}
 
 function Thumb({ p }: { p: Product }) {
   return (
@@ -441,7 +461,7 @@ function StockAdjust({ id, onResult }: { id: string; onResult: (t: ToastMessage)
   );
 }
 
-function ProductForm({ product: p, categories, onDone }: { product: Product | null; categories: string[]; onDone: (message?: string) => void }) {
+function ProductForm({ product: p, categories, suppliers, onDone }: { product: Product | null; categories: string[]; suppliers: Supplier[]; onDone: (message?: string) => void }) {
   const tr = useT();
   const [state, form] = useKeptForm(saveProduct);
   const [photo, setPhoto] = useState<string | null>(p?.imageUrl ?? null);
@@ -484,6 +504,22 @@ function ProductForm({ product: p, categories, onDone }: { product: Product | nu
         </select>
         <Link href="/admin/categories" className="mt-1 inline-block text-xs text-blue-700 hover:underline">
           {tr("Add or rename categories")}
+        </Link>
+      </Field>
+      <Field label={tr("Supplier (optional)")}>
+        <select name="supplierId" defaultValue={p?.supplierId ?? ""} className={inputCls}>
+          <option value="">{tr("Not set")}</option>
+          {/* Suppliers no longer used aren't offered, except the one this product already has. */}
+          {suppliers
+            .filter((s) => s.active || s.id === p?.supplierId)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+        <Link href="/admin/suppliers" className="mt-1 inline-block text-xs text-blue-700 hover:underline">
+          {tr("Add or edit suppliers")}
         </Link>
       </Field>
       <Field label={tr("Pack size")} hint={tr("e.g. 10 kg / carton, 500 pcs / carton")}>

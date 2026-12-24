@@ -734,6 +734,8 @@ export const products = pgTable(
     barcode: text("barcode"),
     name: text("name").notNull(),
     category: text("category").notNull().default("Other"),
+    /** Who we buy it from, picked by staff on the product. Back office only: never shown in the shop. */
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
     description: text("description").notNull().default(""),
     /** e.g. "10 kg / carton", "1000 pcs / carton". */
     packSize: text("pack_size").notNull().default(""),
