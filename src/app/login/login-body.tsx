@@ -30,7 +30,7 @@ export function LoginBody({ demo, next, email }: { demo: boolean; next?: string;
       <div className="mt-8 rounded-2xl border border-leaf-950/10 bg-white p-4">
         <p className="text-sm font-semibold">{tr("New to Foodpac?")}</p>
         <p className="mt-0.5 text-sm text-leaf-900/65">{tr("Open a trade account to see your prices and order online.")}</p>
-        <Link href="/register" className="mt-3 inline-flex h-10 items-center rounded-full border border-leaf-950/15 px-4 text-sm font-semibold transition-colors hover:border-leaf-700/40 active:scale-[0.97]">
+        <Link href="/register" className="mt-3 inline-flex h-10 items-center rounded-md border border-leaf-950/15 px-4 text-sm font-semibold transition-colors hover:border-leaf-700/40 active:scale-[0.97]">
           {tr("Open an account")}</Link>
       </div>
 

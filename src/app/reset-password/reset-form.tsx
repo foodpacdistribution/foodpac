@@ -42,7 +42,7 @@ export function ResetForm({ token }: { token: string }) {
           {tr("Send me a new link")}
         </Link>
       )}
-      <SubmitButton size="lg" pendingText={tr("Saving…")} className="w-full rounded-xl bg-leaf-700 hover:bg-leaf-800">
+      <SubmitButton size="lg" pendingText={tr("Saving…")} className="w-full rounded-xl bg-leaf-800 hover:bg-leaf-900">
         {tr("Save and sign in")}
       </SubmitButton>
     </form>

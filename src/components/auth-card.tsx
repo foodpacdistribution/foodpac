@@ -7,7 +7,7 @@ import { LanguageSwitch } from "./language-switch";
 /** The centred card used by the password pages, in the same look as the sign-in page. */
 export function AuthCard({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh flex-col bg-cream px-4 py-6 text-leaf-950 sm:px-10">
+    <main className="shop flex min-h-dvh flex-col bg-cream px-4 py-6 text-leaf-950 sm:px-10">
       <div className="flex items-center justify-between">
         <Link href="/login" className="inline-flex items-center gap-1.5 text-sm text-leaf-900/60 hover:text-leaf-900">
           <ArrowLeft className="size-4" /> <T>{"Back to sign in"}</T>
