@@ -35,7 +35,7 @@ export function LoginForm({ next, defaultEmail }: { next?: string; defaultEmail?
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            aria-label={show ? "Hide password" : "Show password"}
+            aria-label={tr(show ? "Hide password" : "Show password")}
             className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-leaf-900/45 hover:bg-leaf-950/5 hover:text-leaf-900"
           >
             {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -43,7 +43,7 @@ export function LoginForm({ next, defaultEmail }: { next?: string; defaultEmail?
         </span>
       </label>
       <FormError message={state?.error} />
-      <SubmitButton size="lg" pendingText={tr("Signing in…")} className="w-full rounded-xl bg-leaf-700 hover:bg-leaf-800">
+      <SubmitButton size="lg" pendingText={tr("Signing in…")} className="w-full rounded-xl bg-leaf-800 hover:bg-leaf-900">
         {tr("Sign in")}</SubmitButton>
     </KeptForm>
   );

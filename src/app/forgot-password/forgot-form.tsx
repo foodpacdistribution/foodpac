@@ -35,7 +35,7 @@ export function ForgotForm() {
         className="h-12 w-full rounded-xl border border-leaf-950/15 bg-white px-3.5 text-[15px] placeholder:text-leaf-900/35 focus:border-leaf-600 focus:ring-2 focus:ring-leaf-600/20 focus:outline-none"
       />
       <FormError message={state && !state.ok ? state.error : null} />
-      <SubmitButton size="lg" pendingText={tr("Sending…")} className="w-full rounded-xl bg-leaf-700 hover:bg-leaf-800">
+      <SubmitButton size="lg" pendingText={tr("Sending…")} className="w-full rounded-xl bg-leaf-800 hover:bg-leaf-900">
         {tr("Email me a reset link")}
       </SubmitButton>
     </form>

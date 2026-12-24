@@ -5,10 +5,11 @@ import { JsonLd } from "@/components/json-ld";
 import { getDb } from "@/lib/db";
 import { getDepots, getSettings } from "@/lib/planning";
 import { livePosters } from "@/lib/posters";
-import { listCatalog, posterPhotos, recentlyBought } from "@/lib/shop";
+import { listCatalog, recentlyBought } from "@/lib/shop";
 import { siteUrl } from "@/lib/site-url";
 import { categoryHref, SITE } from "./content";
 import { HeroCarousel } from "./hero-carousel";
+import { heroPhotos } from "./hero-photos";
 import { categoryCounts, stockedCategories } from "./live-categories";
 import { UploadedPosterSlide, WelcomeHero } from "./posters";
 import { Contact, HowItWorks } from "./sections";
@@ -50,10 +51,7 @@ export default async function HomePage() {
   const ranges = stockedCategories(counts);
   // One product photo for each range, for its tile; the opening shows six more, from the ranges in
   // turn, preferring ones not already on the range tiles below it.
-  const titles = ranges.map((r) => r.title);
-  const photos = await posterPhotos(db, titles, titles.length + (builtIn ? 6 : 0));
-  const rangePhotos = titles.flatMap((t) => photos.find((p) => p.category === t) ?? []);
-  const heroPhotos = [...photos.filter((p) => !rangePhotos.includes(p)), ...rangePhotos].slice(0, 6);
+  const { rangePhotos, heroPhotos: opening } = await heroPhotos(db, ranges.map((r) => r.title), builtIn ? 6 : 0);
 
   // Tells Google who the business is (name, logo, where, when, how to reach it): what it draws on
   // for the business panel beside the results. The address is the depot's unless one is set in content.ts.
@@ -127,7 +125,7 @@ export default async function HomePage() {
           }))}
         />
       )}
-      {builtIn && <WelcomeHero first={uploaded.length === 0} signedIn={!!viewer} counts={counts} photos={heroPhotos} />}
+      {builtIn && <WelcomeHero first={uploaded.length === 0} signedIn={!!viewer} counts={counts} photos={opening} />}
 
       {recent.length > 0 && (
         <Shelf title={<T>{"Buy again"}</T>} link={{ href: "/portal/quick-order", label: "Quick order" }}>
