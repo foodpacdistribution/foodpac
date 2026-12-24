@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "@/components/link";
 import { cx } from "@/components/ui";
 import { T } from "@/components/i18n";
@@ -73,12 +73,34 @@ function useIndicator(active: string, mode: "pill" | "underline") {
   return { nav, mark };
 }
 
+/** Fades the end of a sideways-scrolling row that has more to show (its mask reads --l and --r), and only that end. */
+function useEdgeFade(nav: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const box = nav.current;
+    if (!box) return;
+    const update = () => {
+      box.style.setProperty("--l", box.scrollLeft > 2 ? "2rem" : "0px");
+      box.style.setProperty("--r", box.scrollWidth - box.clientWidth - box.scrollLeft > 2 ? "2.5rem" : "0px");
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(box);
+    for (const el of box.children) ro.observe(el);
+    box.addEventListener("scroll", update, { passive: true });
+    return () => {
+      ro.disconnect();
+      box.removeEventListener("scroll", update);
+    };
+  }, [nav]);
+}
+
 /** The category row under the site header, with an underline that slides to the current page. */
 export function CategoryNav({ items }: { items: Item[] }) {
   const { active, onClick, fromList } = useActive();
   const { nav, mark } = useIndicator(active, "underline");
+  useEdgeFade(nav);
   return (
-    <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto overscroll-x-contain px-4 py-0.5 text-sm max-md:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
+    <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto max-md:[--r:2.5rem] lg:gap-4 overscroll-x-contain px-4 py-0.5 text-sm [mask-image:linear-gradient(to_right,transparent,#000_var(--l,0px),#000_calc(100%_-_var(--r,0px)),transparent)] whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
       {items.map((it) => {
         const on = it.href === active;
         return (

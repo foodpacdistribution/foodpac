@@ -83,6 +83,16 @@ describe("purchasing and store credit messages", () => {
   });
 });
 
+describe("shop messages", () => {
+  it("translates what's wrong with a cart line, and searches", () => {
+    expect(translate(zh, "Only 2 ctn + 3 pk in stock")).toBe("库存只有 2 ctn + 3 pk");
+    expect(translate(zh, "Minimum order is 5")).toBe("最少订 5");
+    expect(translate(zh, "Cup 8 oz: Only 3 in stock.")).toBe("Cup 8 oz：库存只有 3。");
+    expect(translate(zh, "No products match “{q}”.", { q: "杯" })).toBe("没有找到“杯”相关的产品。");
+    expect(translate(zh, "Results for “{q}”", { q: "cup" })).toBe("“cup”的搜索结果");
+  });
+});
+
 describe("customer map", () => {
   it("translates the counts", () => {
     expect(translate(zh, "{n} customers here", { n: 4 })).toBe("这里有 4 个客户");

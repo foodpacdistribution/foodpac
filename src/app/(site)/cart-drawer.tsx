@@ -131,7 +131,7 @@ export function CartDrawer({ shop }: { shop?: string }) {
                   </p>
                   {l.issue && (
                     <p className="mt-1 flex items-center gap-1 text-xs font-medium text-red-700">
-                      <TriangleAlert className="size-3.5 shrink-0" /> {l.issue}
+                      <TriangleAlert className="size-3.5 shrink-0" /> {tr(l.issue)}
                     </p>
                   )}
                   <div className="mt-2.5">

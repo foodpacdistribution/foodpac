@@ -2243,6 +2243,13 @@ export const ZH: Record<string, string> = {
   "Products for this range are coming soon": "该类别的商品即将上架",
   "Tell us what you need and we'll quote it, we can usually source it.": "告诉我们您需要什么,我们会为您报价,通常都能采购到。",
   "Ask for a quote": "询价",
+  "Ask us for it": "联系我们代找",
+  "Ask us for it, we can usually source it": "联系我们，通常都能帮您找到",
+  "No products match “{q}”.": "没有找到“{q}”相关的产品。",
+  "Results for “{q}”": "“{q}”的搜索结果",
+  "No longer available": "已下架",
+  "{more} to minimum order": "还差 {more} 起订",
+  "{more} to free delivery": "还差 {more} 免运费",
   // Home page posters and shop navigation.
   "carousel": "轮播",
   "slide": "海报",
@@ -4298,6 +4305,10 @@ export const ZH: Record<string, string> = {
 
 /** Messages with a variable part. */
 export const ZH_PATTERNS: [RegExp, string][] = [
+  [new RegExp("^Only (.+) in stock$"), "库存只有 $1"],
+  [new RegExp("^Minimum order is (\\d+)$"), "最少订 $1"],
+  [new RegExp("^(.+): Only (.+) in stock\\.$"), "$1：库存只有 $2。"],
+  [new RegExp("^(.+): Minimum order is (\\d+)\\.$"), "$1：最少订 $2。"],
   [new RegExp("^(.+) and (\\d+) more of their shops locked: no new orders, nothing shipped$"), "$1 和老板的其他 $2 家店已锁定：不能下单，也不能发货"],
   [new RegExp("^(.+) and (\\d+) more of their shops locked\\. (\\d+) of their deliveries already with a driver: call the driver if they shouldn't go\\.$"), "$1 和老板的其他 $2 家店已锁定。有 $3 个配送已在司机手上，如果不该送请给司机打电话。"],
   [new RegExp("^(.+) locked: no new orders, nothing shipped$"), "$1 已锁定：不能下单，也不能发货"],

@@ -88,12 +88,12 @@ export function StockLabel({ stock, className }: { stock: number; className?: st
   );
 }
 
-export function Price({ p, signedIn }: { p: Pick<CatalogItem, "priceCents" | "listPriceCents" | "cartonPriceCents" | "packSize" | "unit" | "gst">; signedIn: boolean }) {
+export function Price({ p, signedIn }: { p: Pick<CatalogItem, "sku" | "priceCents" | "listPriceCents" | "cartonPriceCents" | "packSize" | "unit" | "gst">; signedIn: boolean }) {
   if (p.priceCents === null) {
     return signedIn ? (
       <p className="text-sm text-leaf-900/60"><T>{"Price shown once your account is approved"}</T></p>
     ) : (
-      <Link href="/login?next=%2Fproducts" className="text-sm font-medium text-leaf-800 underline underline-offset-2 decoration-leaf-800/30 hover:decoration-leaf-800">
+      <Link href={`/login?next=${encodeURIComponent(`/products/${encodeURIComponent(p.sku)}`)}`} className="text-sm font-medium text-leaf-800 underline underline-offset-2 decoration-leaf-800/30 hover:decoration-leaf-800">
         <T>{"Sign in for your price"}</T></Link>
     );
   }
