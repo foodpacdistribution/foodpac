@@ -17,8 +17,10 @@ import {
   type settings,
 } from "./db/schema";
 import { shiftDate } from "./dates";
-import { aud, GST_RATE } from "./money";
+import { aud } from "./money";
 import { orderConfirmed } from "./notify";
+import { gstFor, promoDiscount } from "./order-totals";
+import { checkPromo } from "./promo-codes";
 import { UserError } from "./planning";
 import { fillWaiting, returnStock } from "./stock-allocation";
 import { withStockContext } from "./stock-ledger";
@@ -380,18 +382,21 @@ export async function getCart(db: DB, customer: Customer) {
   });
 }
 
-export type Quote = { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number; belowMinimum: boolean };
+export type Quote = { subtotalCents: number; discountCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number; belowMinimum: boolean };
 
 /**
  * Totals for a cart: subtotal ex GST, delivery fee (free above the threshold, and always free when
- * the customer collects it from the warehouse), GST on taxable lines and delivery.
+ * the customer collects it from the warehouse), GST on taxable lines and delivery. A promotion
+ * code (`promo`) comes off the goods before GST; free delivery and the minimum order go by what the
+ * goods come to without it.
  */
-export function quote(lines: { lineCents: number; gst: boolean }[], s: Settings, opts: { pickup?: boolean } = {}): Quote {
+export function quote(lines: { lineCents: number; gst: boolean }[], s: Settings, opts: { pickup?: boolean; promo?: { percentBp: number | null; amountCents: number | null } | null } = {}): Quote {
   const subtotalCents = lines.reduce((t, l) => t + l.lineCents, 0);
   const deliveryFeeCents = opts.pickup || subtotalCents === 0 || (s.freeDeliveryOverCents > 0 && subtotalCents >= s.freeDeliveryOverCents) ? 0 : s.deliveryFeeCents;
-  const taxable = lines.filter((l) => l.gst).reduce((t, l) => t + l.lineCents, 0) + deliveryFeeCents;
-  const gstCents = Math.round(taxable * GST_RATE);
-  return { subtotalCents, deliveryFeeCents, gstCents, totalCents: subtotalCents + deliveryFeeCents + gstCents, belowMinimum: subtotalCents < s.minOrderCents };
+  const taxableCents = lines.filter((l) => l.gst).reduce((t, l) => t + l.lineCents, 0);
+  const discountCents = opts.promo ? promoDiscount(opts.promo, subtotalCents) : 0;
+  const gstCents = gstFor({ subtotalCents, taxableCents, discountCents, deliveryFeeCents });
+  return { subtotalCents, discountCents, deliveryFeeCents, gstCents, totalCents: subtotalCents - discountCents + deliveryFeeCents + gstCents, belowMinimum: subtotalCents < s.minOrderCents };
 }
 
 /**
@@ -492,6 +497,8 @@ export type Checkout = {
   pickup?: boolean;
   /** Take what the order costs off the customer's store credit first (as much as they have). */
   useCredit?: boolean;
+  /** A promotion code: checked again as the order is placed, which is refused if it doesn't work. */
+  promoCode?: string | null;
   /** What the customer was shown they'd pay (card fields on the page): if it has changed since, no order is placed. */
   expectToPayCents?: number;
 };
@@ -535,7 +542,10 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
   if (!lines.length) throw new UserError("Your cart is empty.");
   const problem = lines.find((l) => l.issue);
   if (problem) throw new UserError(`${problem.name}: ${problem.issue}.`);
-  const totals = quote(lines, s, { pickup: c.pickup });
+  const subtotalCents = lines.reduce((t, l) => t + l.lineCents, 0);
+  const today = todayIn(s.timezone);
+  const promo = c.promoCode ? await checkPromo(db, customer, c.promoCode, subtotalCents, today) : null;
+  const totals = quote(lines, s, { pickup: c.pickup, promo });
   if (totals.belowMinimum) throw new UserError(`The minimum order is $${(s.minOrderCents / 100).toFixed(2)} before GST.`);
 
   // A first-order offer comes off first, then store credit if they chose to use it. When those
@@ -553,6 +563,8 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
   }
 
   const order = await db.transaction(async (tx) => {
+    // The code's last use can't be taken by two orders at once: checked again with it locked.
+    if (promo) await checkPromo(tx as unknown as DB, customer, promo.code, subtotalCents, today, true);
     await withStockContext(tx as unknown as DB, { type: "sale_reserved", note: `Online order · ${customer.name}`, by: userId }, async (t) => {
       for (const l of lines) {
         const ok = await t
@@ -575,9 +587,12 @@ export async function placeOrder(db: DB, customer: Customer, userId: string, c: 
         status: confirmed ? "confirmed" : "pending",
         // Confirmed now: its tax invoice is issued now too (a pending one gets it when confirmed).
         ...(confirmed ? { invoiceStatus: "final" as const, invoicedAt: new Date() } : {}),
-        paymentStatus: "unpaid",
+        // A code that takes everything off leaves nothing to pay.
+        ...(totals.totalCents === 0 ? { paymentStatus: "paid" as const, paidAt: new Date() } : { paymentStatus: "unpaid" as const }),
         paymentMethod: method,
         subtotalCents: totals.subtotalCents,
+        discountCents: totals.discountCents,
+        ...(promo ? { promoCodeId: promo.id, promoCode: promo.code, promoPercentBp: promo.percentBp } : {}),
         deliveryFeeCents: totals.deliveryFeeCents,
         gstCents: totals.gstCents,
         totalCents: totals.totalCents,

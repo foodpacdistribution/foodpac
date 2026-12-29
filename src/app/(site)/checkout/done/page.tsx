@@ -60,8 +60,8 @@ export default async function DonePage({ searchParams }: { searchParams: Promise
 
   return (
     <main className="mx-auto max-w-xl px-4 py-16 text-center sm:px-6">
-      {/* An order counts for Google Ads once it's in: confirmed (paid by card, or on account) or waiting for a bank transfer. Goods value, before GST. */}
-      {(paidOrConfirmed || waitingTransfer) && <Conversion kind="order" value={so.subtotalCents / 100} transactionId={so.number} />}
+      {/* An order counts for Google Ads once it's in: confirmed (paid by card, or on account) or waiting for a bank transfer. Goods value after any promotion code, before GST. */}
+      {(paidOrConfirmed || waitingTransfer) && <Conversion kind="order" value={(so.subtotalCents - so.discountCents) / 100} transactionId={so.number} />}
       <Icon className={`mx-auto size-14 ${paidOrConfirmed ? "animate-check text-leaf-600" : (waitingCard && !unfinished) || waitingTransfer ? "text-amber-500" : "text-red-500"}`} />
       <h1 className="mt-4 font-display text-3xl font-semibold tracking-tight">
         {paidOrConfirmed ? <T>{"Thanks — your order is in"}</T> : waitingTransfer ? <T>{"Thanks — waiting for your payment"}</T> : unfinished ? <T>{"Payment not completed"}</T> : waitingCard ? <T>{"Waiting for payment"}</T> : <T>{"Order cancelled"}</T>}

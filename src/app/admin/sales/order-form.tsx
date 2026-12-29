@@ -12,7 +12,7 @@ import Link from "@/components/link";
 import { Badge, btn, Card, CardHeader, cx, Field, inputCls } from "@/components/ui";
 import type { OrderDraftData, PaymentMethod, PaymentTerms } from "@/lib/db/schema";
 import { aud, PAYMENT_TERMS_LABEL } from "@/lib/money";
-import { defaultDeliveryFee, orderTotals, waitingFor } from "@/lib/order-totals";
+import { defaultDeliveryFee, discountAfterChange, orderTotals, waitingFor } from "@/lib/order-totals";
 import { cartonPrice, cartonSize, formatCartons } from "@/lib/stock-units";
 import { minutesToInput } from "@/lib/time";
 import { prettyDate } from "@/lib/dates";
@@ -111,6 +111,10 @@ export type OrderFormProps = {
     windowEndMin: number | null;
     notes: string | null;
     deliveryFeeCents: number;
+    /** A promotion code the customer used: its discount follows the goods. */
+    promoCode: string | null;
+    promoPercentBp: number | null;
+    discountCents: number;
     /** The customer collects it from the warehouse. */
     pickup: boolean;
     lines: { productId: string; qty: number; unitPriceCents: number; by?: SellBy }[];
@@ -222,6 +226,7 @@ export function OrderForm(p: OrderFormProps) {
   const totals = orderTotals(
     parsed.map((l) => ({ qty: l.q, unitPriceCents: l.cents ?? 0, gst: l.p.gst })),
     feeCents,
+    o ? discountAfterChange(o, subtotal) : 0,
   );
   const creditAvailable = p.mode === "new" && customerId ? (p.credits[customerId] ?? 0) : 0;
   const creditMax = Math.min(creditAvailable, totals.totalCents);
@@ -548,6 +553,12 @@ export function OrderForm(p: OrderFormProps) {
                   <dt>{tr("Subtotal")}</dt>
                   <dd className="tabular-nums">{aud(totals.subtotalCents)}</dd>
                 </div>
+                {totals.discountCents > 0 && (
+                  <div className="flex justify-between gap-3 text-slate-600">
+                    <dt>{tr("Promo code {code}", { code: o?.promoCode ?? "" })}</dt>
+                    <dd className="tabular-nums">−{aud(totals.discountCents)}</dd>
+                  </div>
+                )}
                 {pickup ? (
                   <div className="flex justify-between text-slate-600">
                     <dt>{tr("Pickup")}</dt>

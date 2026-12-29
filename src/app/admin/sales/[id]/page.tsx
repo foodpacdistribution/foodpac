@@ -274,6 +274,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <dl className="space-y-1 border-t border-line px-4 py-3 text-sm">
             {[
               ["Subtotal", aud(so.subtotalCents)],
+              ...(so.discountCents ? [[`Promo code ${so.promoCode ?? ""}`, `−${aud(so.discountCents)}`]] : []),
               [so.pickup ? "Pickup" : "Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
               ["GST", aud(so.gstCents)],
             ].map(([k, v]) => (

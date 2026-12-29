@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Megaphone, Menu as MenuIcon, MessageSquareText, Package, PackageCheck, PackagePlus, PackageSearch, QrCode, Radio, Receipt, RotateCcw, Scale, ScanText, ScrollText, Settings, ShoppingBag, ShoppingCart, Tags, Target, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
+import { BadgeDollarSign, BarChart3, Boxes, Building2, ChevronDown, ClipboardList, Factory, FileSpreadsheet, FileText, GalleryHorizontal, Gauge, HandCoins, Inbox, LayoutDashboard, LayoutGrid, Map, MapPinned, Megaphone, Menu as MenuIcon, MessageSquareText, Package, PackageCheck, PackagePlus, PackageSearch, QrCode, Radio, Receipt, RotateCcw, Scale, ScanText, ScrollText, Settings, ShoppingBag, ShoppingCart, Tags, Target, TicketPercent, TrendingUp, Truck, Undo2, Wallet, Warehouse, X, Zap } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -25,6 +25,7 @@ const SECTIONS = [
       { href: "/admin/categories", label: "Categories", icon: Tags },
       { href: "/admin/customer-returns", label: "Customer Returns", icon: RotateCcw },
       { href: "/admin/customer-credit", label: "Store Credit", icon: BadgeDollarSign },
+      { href: "/admin/promo-codes", label: "Promo Codes", icon: TicketPercent, adminOnly: true },
     ],
   },
   {

@@ -2,7 +2,7 @@ import type { salesOrderItems, salesOrders } from "./db/schema";
 import { amountDue, GST_RATE } from "./money";
 import { asSold } from "./stock-units";
 
-type Order = Pick<typeof salesOrders.$inferSelect, "subtotalCents" | "gstCents" | "deliveryFeeCents" | "totalCents" | "creditAppliedCents" | "paidCents" | "paymentStatus" | "status">;
+type Order = Pick<typeof salesOrders.$inferSelect, "subtotalCents" | "discountCents" | "promoCode" | "gstCents" | "deliveryFeeCents" | "totalCents" | "creditAppliedCents" | "paidCents" | "paymentStatus" | "status">;
 type Item = typeof salesOrderItems.$inferSelect;
 
 /** What an invoice shows for its lines and totals, shared by the printed sheet and the PDF so the two can't disagree. */
@@ -15,6 +15,7 @@ export function invoiceFigures(so: Order, items: Item[]) {
     { label: "Sub Total", cents: so.subtotalCents },
     // Part of the subtotal, shown so it's clear which of it carries no GST.
     ...(gstFreeCents ? [{ label: "(includes GST free)", cents: gstFreeCents }] : []),
+    ...(so.discountCents ? [{ label: `Promo code ${so.promoCode ?? ""}`.trim(), cents: -so.discountCents }] : []),
     ...(so.deliveryFeeCents ? [{ label: "Delivery", cents: so.deliveryFeeCents }] : []),
     { label: "GST (10%)", cents: so.gstCents },
     { label: "Invoice Amount", cents: so.totalCents, strong: true },

@@ -22,6 +22,9 @@ export const invoiceDay = (so: Pick<SO, "invoiceDate" | "createdAt">, timeZone: 
 /** invoiceDay in SQL, as 'YYYY-MM-DD' text (compares and sorts like the date). */
 export const invoiceDaySql = (timeZone: string) => sql<string>`coalesce(${salesOrders.invoiceDate}, (${salesOrders.createdAt} at time zone ${timeZone})::date)::text`;
 
+/** What a line really brought in, ex GST: its share of the order's promotion code taken off. For queries that join its order. */
+export const netLineCents = sql<number>`(case when ${salesOrders.discountCents} > 0 and ${salesOrders.subtotalCents} > 0 then round(${salesOrderItems.lineCents} * (${salesOrders.subtotalCents} - ${salesOrders.discountCents})::numeric / ${salesOrders.subtotalCents})::int else ${salesOrderItems.lineCents} end)`;
+
 /** The date printed on the invoice: its invoice date, or for an order not confirmed yet, today. */
 export const issuedText = (so: Pick<SO, "invoiceStatus" | "invoiceDate" | "createdAt">, timeZone: string, now = new Date()) =>
   new Intl.DateTimeFormat("en-AU", { timeZone, dateStyle: "long" }).format(so.invoiceStatus === "final" ? dayAt(invoiceDay(so, timeZone)) : now);

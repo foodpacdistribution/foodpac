@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, Clock, Coins, CreditCard, Landmark, MapPin, Pencil, Receipt, Truck, Warehouse } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { checkout } from "@/app/actions/shop";
+import { Check, Clock, Coins, CreditCard, Landmark, MapPin, Pencil, Receipt, TicketPercent, Truck, Warehouse } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { applyPromoCode, checkout } from "@/app/actions/shop";
 import { FormError, KeptForm, SubmitButton, useKeptForm } from "@/components/client-ui";
 import { AddressInput } from "@/components/address-input";
 import Link from "@/components/link";
@@ -16,6 +16,7 @@ import { PageBar } from "../page-bar";
 import { ProductImage } from "../shop-ui";
 import { type InlineCard, InlineCardFields, type WalletConfirm } from "./inline-card";
 
+type Totals = { subtotalCents: number; discountCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number };
 type Address = { id: string; label: string; recipient: string; phone: string | null; address: string; instructions: string | null };
 
 const input =
@@ -38,9 +39,9 @@ export function CheckoutForm(props: {
     lineCents: number;
     photo: { id: string; name: string; category: string; hasImage: boolean; imageAt: string };
   }[];
-  quote: { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number };
+  quote: Totals;
   /** Collecting from the warehouse, when offered: where, when it's open, and the totals without delivery. */
-  pickup: { address: string; hours: string; quote: { subtotalCents: number; deliveryFeeCents: number; gstCents: number; totalCents: number } } | null;
+  pickup: { address: string; hours: string; quote: Totals } | null;
   methods: PaymentMethod[];
   terms: PaymentTerms;
   /** Their order only goes ahead once paid: a bank transfer waits for the money. */
@@ -66,14 +67,16 @@ export function CheckoutForm(props: {
   // Collected from the warehouse instead of delivered: no delivery fee, no address or time window.
   const [collect, setCollect] = useState(false);
   const pickup = collect && props.pickup ? props.pickup : null;
-  const quote = pickup ? pickup.quote : props.quote;
+  // A promotion code that works, with what the cart comes to with it (worked out by the server).
+  const [promo, setPromo] = useState<{ code: string; quote: Totals; pickupQuote: Totals } | null>(null);
+  const quote = promo ? (pickup ? promo.pickupQuote : promo.quote) : pickup ? pickup.quote : props.quote;
   const offerCents = Math.min(props.offerCents, quote.totalCents);
 
   const [useCredit, setUseCredit] = useState(props.storeCreditCents > 0);
   const creditCents = useCredit ? Math.min(props.storeCreditCents, quote.totalCents - offerCents) : 0;
   const toPayCents = quote.totalCents - offerCents - creditCents;
-  // The offer and store credit cover it all: nothing to choose, nothing to pay.
-  const covered = creditCents + offerCents > 0 && toPayCents === 0;
+  // A promotion code, the offer and store credit cover it all: nothing to choose, nothing to pay.
+  const covered = creditCents + offerCents + quote.discountCents > 0 && toPayCents === 0;
   const overCredit = !covered && method === "invoice" && props.creditLeftCents !== null && toPayCents > props.creditLeftCents;
 
   // Paying by card without leaving the page. `card`: what charging it needs; null while the fields
@@ -102,6 +105,8 @@ export function CheckoutForm(props: {
       // The wallet's sheet closes with a cross, rather than waiting.
       walletSays?.paymentFailed({ reason: "fail" });
     };
+    // Typed but never applied: not charged the full price without a word.
+    if (!promo && String(data.get("promoCode") ?? "").trim()) return stop(tr("Press Apply to use your promo code, or clear it."));
     // A wallet doesn't go through the form's own checks.
     if (walletSays && !f.reportValidity()) return stop(tr(pickup ? "Enter who will collect the order." : "Fill in the delivery details first."));
     try {
@@ -315,6 +320,7 @@ export function CheckoutForm(props: {
         </div>
 
         <Section n={3} title={tr("Payment")}>
+          <PromoCode applied={promo && { code: promo.code, offCents: quote.discountCents }} locked={!!placed || paying} onApply={setPromo} />
           {props.storeCreditCents > 0 && (
             <label inert={!!placed} className={cx("mb-3 flex cursor-pointer items-center gap-3 rounded-xl px-5 py-4 transition-[background-color,box-shadow] duration-200", useCredit ? "bg-white ring-2 ring-leaf-700" : "bg-white/70 ring-1 ring-leaf-950/10 hover:ring-leaf-950/25")}>
               <input type="checkbox" name="useCredit" checked={useCredit} onChange={(e) => setUseCredit(e.target.checked)} className="size-4 accent-leaf-700" />
@@ -333,7 +339,7 @@ export function CheckoutForm(props: {
               {/* Fully paid with credit: a method still goes with the form, but there's nothing to choose. */}
               <input type="hidden" name="method" value={props.methods.includes("bank_transfer") ? "bank_transfer" : props.methods[0]} />
               <p className="rounded-xl bg-leaf-50 px-5 py-4 text-sm text-leaf-900">
-                {tr(creditCents > 0 ? "Your store credit pays for this order. There's nothing more to pay." : "Your first-order offer pays for this order. There's nothing more to pay.")}
+                {tr(creditCents > 0 ? "Your store credit pays for this order. There's nothing more to pay." : offerCents > 0 ? "Your first-order offer pays for this order. There's nothing more to pay." : "Your promo code pays for this order. There's nothing more to pay.")}
               </p>
             </>
           ) : (
@@ -372,7 +378,7 @@ export function CheckoutForm(props: {
                     </span>
                   </label>
                   {m === "card" && inline && (
-                    <InlineCardFields key={round} publishableKey={props.cardKey!} amountCents={toPayCents} useCredit={useCredit && props.storeCreditCents > 0} pickup={!!pickup} locked={paying} onChange={setCard} onWallet={(ev) => void payInline(document.getElementById("checkout-form") as HTMLFormElement, ev)} />
+                    <InlineCardFields key={round} publishableKey={props.cardKey!} amountCents={toPayCents} useCredit={useCredit && props.storeCreditCents > 0} pickup={!!pickup} promoCode={promo?.code ?? null} locked={paying} onChange={setCard} onWallet={(ev) => void payInline(document.getElementById("checkout-form") as HTMLFormElement, ev)} />
                   )}
                   {m === "card" && inline && cardError && (
                     <p ref={problem} role="alert" className="mx-5 -mt-1 mb-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{cardError}</p>
@@ -429,6 +435,7 @@ export function CheckoutForm(props: {
         </ul>
         <dl className="mt-5 space-y-2 border-t border-leaf-950/10 pt-4 text-sm text-leaf-900/70">
           <Row label={tr("Subtotal (ex GST)")} value={aud(quote.subtotalCents)} />
+          {promo && <Row label={tr("Promo code {code}", { code: promo.code })} value={`−${aud(quote.discountCents)}`} accent />}
           <Row label={tr(pickup ? "Pickup" : "Delivery")} value={quote.deliveryFeeCents ? aud(quote.deliveryFeeCents) : tr("Free")} />
           <Row label={tr("GST")} value={aud(quote.gstCents)} />
           <div className="flex items-baseline justify-between border-t border-leaf-950/10 pt-3 text-leaf-950">
@@ -473,6 +480,83 @@ export function CheckoutForm(props: {
       </PageBar>
       <div aria-hidden className="h-16 lg:hidden" />
     </KeptForm>
+  );
+}
+
+/**
+ * Type a promotion code and apply it: the totals change at once. The code goes with the form; one
+ * typed and not applied goes too, so the server uses it (or says why it can't) rather than ignoring it.
+ */
+function PromoCode({ applied, locked, onApply }: { applied: { code: string; offCents: number } | null; locked: boolean; onApply: (p: { code: string; quote: Totals; pickupQuote: Totals } | null) => void }) {
+  const tr = useT();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [checking, start] = useTransition();
+  const apply = () =>
+    start(async () => {
+      setError(null);
+      const r = await applyPromoCode(code).catch(() => ({ ok: false as const, error: NO_SIGNAL }));
+      if (!r.ok) return setError(r.error);
+      onApply(r.data!);
+      setCode("");
+    });
+  if (applied)
+    return (
+      <div inert={locked} className="mb-3 flex items-center gap-3 rounded-xl bg-white px-5 py-4 ring-2 ring-leaf-700">
+        <input type="hidden" name="promoCode" value={applied.code} />
+        <TicketPercent className="size-4 shrink-0 text-leaf-700" />
+        <p className="min-w-0 flex-1 text-sm" role="status">
+          <span className="font-semibold break-all">{applied.code}</span>
+          <span className="block text-xs text-leaf-900/60">{tr("{amount} off your goods, before GST", { amount: aud(applied.offCents) })}</span>
+        </p>
+        <button type="button" onClick={() => onApply(null)} className="shrink-0 text-sm font-semibold text-leaf-800 transition-colors hover:text-leaf-950">
+          {tr("Remove")}
+        </button>
+      </div>
+    );
+  return (
+    <div inert={locked} className="mb-4">
+      <label htmlFor="promo-code" className="mb-1.5 block text-xs font-medium text-leaf-900/65">
+        {tr("Promo code (optional)")}
+      </label>
+      <div className="flex max-w-md gap-2">
+        <input
+          id="promo-code"
+          name="promoCode"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            // Enter applies the code; it doesn't place the order.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (code.trim() && !checking) apply();
+          }}
+          maxLength={40}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          aria-invalid={!!error}
+          aria-describedby={error ? "promo-error" : undefined}
+          className={cx(input, "min-w-0 flex-1 uppercase")}
+        />
+        <button
+          type="button"
+          onClick={apply}
+          disabled={checking || !code.trim()}
+          className="h-12 shrink-0 rounded-lg bg-leaf-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-leaf-800 disabled:opacity-45"
+        >
+          {tr(checking ? "Checking…" : "Apply")}
+        </button>
+      </div>
+      {error && (
+        <p id="promo-error" role="alert" className="mt-2 text-sm text-red-700">
+          {tr(error)}
+        </p>
+      )}
+    </div>
   );
 }
 

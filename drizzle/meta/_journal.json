@@ -526,6 +526,13 @@
       "when": 1798070310835,
       "tag": "0074_product_supplier",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798502413179,
+      "tag": "0075_promo_codes",
+      "breakpoints": true
     }
   ]
 }

@@ -855,6 +855,35 @@ export const customerNotices = pgTable("customer_notices", {
   createdAt: createdAt(),
 });
 
+/**
+ * A promotion code customers type at checkout. Takes off a percentage (`percentBp`, hundredths of a
+ * percent) or an amount (`amountCents`) of the goods before GST: exactly one of the two is set.
+ * Each order keeps its own copy of what it was given (salesOrders.promo…), so changing or switching
+ * off a code never changes orders already placed.
+ */
+export const promoCodes = pgTable("promo_codes", {
+  id: id(),
+  /** Upper case; customers can type it any way. */
+  code: text("code").notNull().unique(),
+  percentBp: integer("percent_bp"),
+  amountCents: integer("amount_cents"),
+  /** The goods must come to this much before GST (0 = any order). */
+  minSubtotalCents: integer("min_subtotal_cents").notNull().default(0),
+  /** First and last day it works, in the business's timezone; empty = no limit. */
+  startsOn: date("starts_on", { mode: "string" }),
+  endsOn: date("ends_on", { mode: "string" }),
+  /** How many orders can use it altogether; empty = no limit. */
+  maxUses: integer("max_uses"),
+  oncePerCustomer: boolean("once_per_customer").notNull().default(true),
+  /** Only this customer can use it; empty = any customer. */
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+  /** For the office: what it's for. Customers don't see it. */
+  note: text("note"),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
 /** Customer-specific price for one product, in cents ex GST. */
 export const customerPrices = pgTable(
   "customer_prices",
@@ -997,7 +1026,14 @@ export const salesOrders = pgTable(
     paymentStatus: text("payment_status").$type<PaymentStatus>().notNull().default("unpaid"),
     paymentMethod: text("payment_method").$type<PaymentMethod>().notNull(),
     fulfilment: text("fulfilment").$type<FulfilmentStatus>().notNull().default("new"),
+    /** The goods at their prices, before any promotion code, ex GST. */
     subtotalCents: integer("subtotal_cents").notNull(),
+    /** Taken off the goods by a promotion code, ex GST: total = subtotal − this + delivery + GST. */
+    discountCents: integer("discount_cents").notNull().default(0),
+    promoCodeId: uuid("promo_code_id").references((): AnyPgColumn => promoCodes.id, { onDelete: "set null" }),
+    /** The code as it was used, and its percentage (empty for an amount off): the order's own copy. */
+    promoCode: text("promo_code"),
+    promoPercentBp: integer("promo_percent_bp"),
     deliveryFeeCents: integer("delivery_fee_cents").notNull(),
     gstCents: integer("gst_cents").notNull(),
     totalCents: integer("total_cents").notNull(),
@@ -1056,6 +1092,8 @@ export const salesOrders = pgTable(
     // Joins from a delivery back to its shop order (shipments, dockets, sales list).
     index("sales_orders_delivery_order_idx").on(t.deliveryOrderId),
     index("sales_orders_back_order_of_idx").on(t.backOrderOf),
+    // How often a promotion code has been used.
+    index("sales_orders_promo_code_idx").on(t.promoCodeId),
     // "Waiting on the office" badge and confirmed orders missing a delivery.
     index("sales_orders_status_idx").on(t.status, t.fulfilment),
   ],

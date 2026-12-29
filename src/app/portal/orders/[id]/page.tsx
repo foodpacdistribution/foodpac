@@ -150,6 +150,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
               </table>
               <dl className="space-y-1 border-t border-leaf-950/10 px-4 py-3 text-sm">
                 <Row label={<T>{"Subtotal"}</T>} value={aud(so.subtotalCents)} />
+                {so.discountCents > 0 && <Row label={<T vars={{ code: so.promoCode ?? "" }}>{"Promo code {code}"}</T>} value={`−${aud(so.discountCents)}`} />}
                 <Row label={<T>{so.pickup ? "Pickup" : "Delivery"}</T>} value={so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"} />
                 <Row label={<T>{"GST"}</T>} value={aud(so.gstCents)} />
                 <Row label={<T>{"Total"}</T>} value={aud(so.totalCents)} strong />
@@ -305,6 +306,7 @@ async function changeable(db: Awaited<ReturnType<typeof getDb>>, so: typeof sale
       serverNow: now.toISOString(),
       lines,
       fee: { feeCents: s.deliveryFeeCents, freeOverCents: s.freeDeliveryOverCents, setByHand: setByHand ? so.deliveryFeeCents : null },
+      discount: { percentBp: so.promoPercentBp, amountCents: so.discountCents },
       totalCents: so.totalCents,
       minOrderCents: s.minOrderCents,
     },
