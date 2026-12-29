@@ -85,8 +85,10 @@ export async function addToCart(productId: string, qty: number, byCarton = false
     const { customer } = await assertCustomer();
     if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval.");
     const db = await getDb();
-    const [p] = await db.select({ id: products.id, name: products.name, minQty: products.minQty }).from(products).where(and(eq(products.id, productId), eq(products.active, true))).limit(1);
+    const [p] = await db.select({ id: products.id, name: products.name, minQty: products.minQty, stock: products.stock }).from(products).where(and(eq(products.id, productId), eq(products.active, true))).limit(1);
     if (!p) throw new UserError("This product isn't available.");
+    // Sold out since the page was opened.
+    if (p.stock <= 0) throw new UserError(`${p.name} is out of stock.`);
     await addLines(customer.id, [{ productId, qty: Math.max(qty, 1), byCarton }], "add");
     revalidateShop();
     return { message: `${p.name} added to cart` };
@@ -118,7 +120,7 @@ export async function setFavourite(productId: string, on: boolean) {
   });
 }
 
-/** Several products at once (My list), each at least its minimum order. */
+/** Several products at once (My list), each at least its minimum order. What has sold out since the page was opened stays out, and is named. */
 export async function addManyToCart(lines: CartAdd[]) {
   return attempt(async () => {
     const { customer } = await assertCustomer();
@@ -127,18 +129,22 @@ export async function addManyToCart(lines: CartAdd[]) {
     if (!wanted.length) throw new UserError("Enter a quantity for at least one product.");
     const db = await getDb();
     const found = await db
-      .select({ id: products.id, minQty: products.minQty })
+      .select({ id: products.id, name: products.name, minQty: products.minQty, stock: products.stock })
       .from(products)
       .where(and(eq(products.active, true), inArray(products.id, wanted.map((l) => l.productId))));
     const ok = wanted.flatMap((l) => {
-      const p = found.find((f) => f.id === l.productId);
+      const p = found.find((f) => f.id === l.productId && f.stock > 0);
       // A carton is at least one carton; loose units at least the minimum.
       return p ? [{ productId: p.id, qty: l.byCarton ? l.qty : Math.max(l.qty, p.minQty), byCarton: !!l.byCarton }] : [];
     });
-    if (!ok.length) throw new UserError("None of those products are available any more.");
+    const soldOut = found.filter((f) => f.stock <= 0).map((f) => f.name).join(", ");
+    // The page they're on still shows these in stock.
+    if (soldOut) revalidatePath("/portal", "layout");
+    if (!ok.length) throw new UserError(soldOut ? `Out of stock: ${soldOut}` : "None of those products are available any more.");
     await addLines(customer.id, ok, "add");
     revalidateShop();
-    return { message: ok.length === 1 ? "1 product added to cart" : `${ok.length} products added to cart`, data: { units: ok.reduce((t, l) => t + l.qty, 0) } };
+    const added = ok.length === 1 ? "1 product added to cart" : `${ok.length} products added to cart`;
+    return { message: soldOut ? `${added}. Out of stock, not added: ${soldOut}` : added, data: { units: ok.reduce((t, l) => t + l.qty, 0) } };
   });
 }
 

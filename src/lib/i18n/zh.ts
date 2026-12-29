@@ -4370,6 +4370,8 @@ export const ZH: Record<string, string> = {
 
 /** Messages with a variable part. */
 export const ZH_PATTERNS: [RegExp, string][] = [
+  [new RegExp("^(\\d+) products? added to cart\\. Out of stock, not added: (.+)$"), "已加入 $1 个商品。没货、未加入：$2"],
+  [new RegExp("^Out of stock: (.+)$"), "没货：$1"],
   [new RegExp("^Promo code ([A-Z0-9_-]+)$"), "优惠码 $1"],
   [new RegExp("^This promo code starts on (.+)\\.$"), "这个优惠码从 $1 开始可用。"],
   [new RegExp("^This promo code needs an order of at least (\\S+) before GST\\.$"), "使用这个优惠码，订单不含 GST 至少要 $1。"],
