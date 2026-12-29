@@ -4,7 +4,7 @@ import { mondayOf, shiftDate } from "./dates";
 import type { DB } from "./db";
 import { customerReturnItems, customerReturns, customers, inventoryMovements, products, salesOrderItems, salesOrders } from "./db/schema";
 import { invoiceNo } from "./doc-numbers";
-import { invoiceDaySql } from "./invoices";
+import { invoiceDaySql, netLineCents } from "./invoices";
 import { startOfDayIn } from "./time";
 import { cartonSize, formatCartons, perCarton } from "./stock-units";
 
@@ -64,7 +64,7 @@ export async function productsSold(db: DB, from: string, to: string, tz: string,
         lineUnit: salesOrderItems.unit,
         linePackSize: salesOrderItems.packSize,
         qty: sql<number>`sum(${salesOrderItems.qty})::int`,
-        cents: sql<number>`sum(${salesOrderItems.lineCents})::int`,
+        cents: sql<number>`sum(${netLineCents})::int`,
       })
       .from(salesOrderItems)
       .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
@@ -127,7 +127,7 @@ export async function productSales(db: DB, productId: string, from: string, to: 
         qty: salesOrderItems.qty,
         unit: salesOrderItems.unit,
         packSize: salesOrderItems.packSize,
-        cents: salesOrderItems.lineCents,
+        cents: netLineCents,
       })
       .from(salesOrderItems)
       .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))

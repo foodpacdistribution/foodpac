@@ -1,12 +1,12 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { DB } from "./db";
-import { orders, salesOrderItems, salesOrders, type settings } from "./db/schema";
+import { orders, promoCodes, salesOrderItems, salesOrders, type settings } from "./db/schema";
 import { aud } from "./money";
 import { customerChangeBlocker } from "./order-changes";
 import { assertCanOrder } from "./holds";
 import { editSummary, logOrder, orderSnapshot } from "./order-log";
-import { defaultDeliveryFee, orderTotals } from "./order-totals";
+import { defaultDeliveryFee, discountAfterChange, orderTotals } from "./order-totals";
 import { UserError } from "./planning";
 import { canSeePrices, catalogFor, type Customer, openBalance } from "./shop";
 import { type StaffLine, updateStaffOrder } from "./staff-orders";
@@ -123,13 +123,18 @@ export async function changeMyOrder(db: DB, customer: Customer, userId: string, 
   const charged = lines.map((l) => ({ qty: l.qty, unitPriceCents: l.unitPriceCents, gst: l.gst }));
   const subtotal = charged.reduce((t, l) => t + l.qty * l.unitPriceCents, 0);
   const setByHand = so.pickup || so.deliveryFeeCents !== defaultDeliveryFee(so.subtotalCents, s);
-  const totals = orderTotals(charged, setByHand ? so.deliveryFeeCents : defaultDeliveryFee(subtotal, s));
+  const totals = orderTotals(charged, setByHand ? so.deliveryFeeCents : defaultDeliveryFee(subtotal, s), discountAfterChange(so, subtotal));
   // Under the minimum: only refused when it's going down (an order the office took below it can still grow).
   if (totals.subtotalCents < s.minOrderCents && totals.subtotalCents < so.subtotalCents) {
     throw new UserError(`The minimum order is ${aud(s.minOrderCents)} before GST.`);
   }
   if (customer.firstOrderOfferOrderId === so.id && customer.firstOrderMinCents !== null && totals.subtotalCents < customer.firstOrderMinCents) {
     throw new UserError(`Your first-order offer needs at least ${aud(customer.firstOrderMinCents)} before GST. Keep the order at that or more.`);
+  }
+  // Their promotion code asked for a minimum: the order can't drop under it and keep the discount.
+  if (so.promoCodeId && totals.subtotalCents < so.subtotalCents) {
+    const [promo] = await db.select({ min: promoCodes.minSubtotalCents }).from(promoCodes).where(eq(promoCodes.id, so.promoCodeId)).limit(1);
+    if (promo && totals.subtotalCents < promo.min) throw new UserError(`Your promo code needs at least ${aud(promo.min)} before GST. Keep the order at that or more.`);
   }
   if (so.paymentMethod === "invoice" && customer.creditLimitCents !== null && totals.totalCents > so.totalCents) {
     const balance = await openBalance(db, customer.id);

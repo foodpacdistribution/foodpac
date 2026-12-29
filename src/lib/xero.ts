@@ -5,6 +5,7 @@ import { customers, salesOrderItems, salesOrders } from "./db/schema";
 import { UserError } from "./planning";
 import { invoiceNo } from "./doc-numbers";
 import { invoiceDay, invoiceDaySql } from "./invoices";
+import { taxableDiscount } from "./order-totals";
 import { type XeroInvoice, xeroBlocker, xeroCsv } from "./xero-csv";
 
 // Final invoices for the bookkeeper's Xero. Each goes into one export file and is marked, so it
@@ -52,6 +53,9 @@ async function read(db: DB, where: SQL | undefined, timeZone: string): Promise<X
     .groupBy(salesOrderItems.salesOrderId);
   const sum = new Map(sums.map((s) => [s.id, s]));
   return found.map(({ so, contact, email }) => {
+    // A promotion code's discount comes off the goods, shared between those with GST and those without.
+    const goods = { taxableCents: sum.get(so.id)?.taxable ?? 0, freeCents: sum.get(so.id)?.free ?? 0 };
+    const offTaxable = taxableDiscount({ subtotalCents: goods.taxableCents + goods.freeCents, taxableCents: goods.taxableCents, discountCents: so.discountCents });
     const i: XeroInvoice = {
       number: invoiceNo(so.number),
       contact,
@@ -59,8 +63,8 @@ async function read(db: DB, where: SQL | undefined, timeZone: string): Promise<X
       issued: invoiceDay(so, timeZone),
       due: so.dueDate,
       // GST is charged on delivery too.
-      taxableCents: (sum.get(so.id)?.taxable ?? 0) + so.deliveryFeeCents,
-      freeCents: sum.get(so.id)?.free ?? 0,
+      taxableCents: goods.taxableCents - offTaxable + so.deliveryFeeCents,
+      freeCents: goods.freeCents - (so.discountCents - offTaxable),
       gstCents: so.gstCents,
       totalCents: so.totalCents,
       creditCents: so.creditAppliedCents,

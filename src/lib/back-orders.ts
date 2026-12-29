@@ -104,10 +104,15 @@ async function split(tx: DB, so: Order, by: string | null, pick?: SplitPick) {
   }
 
   // What's left on this order (its delivery fee stays with it), and the back order's share.
-  const totals = orderTotals(kept.map(chargedLine), so.deliveryFeeCents);
+  // A promotion code's discount goes with the goods, in proportion: together they keep all of it.
+  const goods = (ls: { lineCents: number }[]) => ls.reduce((t, l) => t + l.lineCents, 0);
+  const all = goods(kept) + goods(moved);
+  const discountKeep = all > 0 ? Math.round((so.discountCents * goods(kept)) / all) : 0;
+  const totals = orderTotals(kept.map(chargedLine), so.deliveryFeeCents, discountKeep);
   const backTotals = orderTotals(
     moved.map((m) => chargedLine({ ...m, gst: m.it.gst })),
     0,
+    so.discountCents - discountKeep,
   );
   // Credit and payments cover what's left first; the rest goes with the goods.
   const creditKeep = Math.min(so.creditAppliedCents, totals.totalCents);
@@ -152,6 +157,9 @@ async function split(tx: DB, so: Order, by: string | null, pick?: SplitPick) {
       // The card payment it was part of: a refund if it's cancelled comes out of the same one.
       stripeSessionId: so.paymentMethod === "card" ? so.stripeSessionId : null,
       ...backTotals,
+      promoCodeId: so.promoCodeId,
+      promoCode: so.promoCode,
+      promoPercentBp: so.promoPercentBp,
       paidCents: paidMove,
       deliveryDate: so.deliveryDate,
       recipient: so.recipient,
@@ -216,7 +224,7 @@ async function split(tx: DB, so: Order, by: string | null, pick?: SplitPick) {
     await releaseOrderCredit(tx, so, creditKeep, `Moved to back order ${back.number}`, by);
     await applyCreditToOrder(tx, back.id, creditMove, by);
   }
-  if (paidOutright || (backTotals.totalCents > 0 && paidMove + creditMove >= backTotals.totalCents))
+  if (paidOutright || (so.paymentStatus === "paid" && backTotals.totalCents === 0) || (backTotals.totalCents > 0 && paidMove + creditMove >= backTotals.totalCents))
     await tx
       .update(salesOrders)
       .set({ paymentStatus: "paid", paidAt: so.paidAt ?? new Date() })

@@ -114,6 +114,7 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
           </ul>
           <dl className="mt-5 space-y-2 border-t border-leaf-950/10 pt-4 text-sm text-leaf-900/70">
             <Row label={<T>{"Subtotal (ex GST)"}</T>} value={aud(so.subtotalCents)} />
+            {so.discountCents > 0 && <Row label={<T vars={{ code: so.promoCode ?? "" }}>{"Promo code {code}"}</T>} value={`−${aud(so.discountCents)}`} />}
             <Row label={<T>{"Delivery"}</T>} value={so.deliveryFeeCents ? aud(so.deliveryFeeCents) : <T>{"Free"}</T>} />
             <Row label={<T>{"GST"}</T>} value={aud(so.gstCents)} />
             {so.creditAppliedCents > 0 && <Row label={<T>{"Store credit"}</T>} value={`−${aud(so.creditAppliedCents)}`} />}

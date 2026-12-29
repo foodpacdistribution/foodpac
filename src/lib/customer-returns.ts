@@ -42,10 +42,15 @@ export async function orderReturnBlocker(db: DB, so: typeof salesOrders.$inferSe
   return null;
 }
 
-/** The order's lines, with how many have already gone back on other returns. */
+/**
+ * The order's lines, with how many have already gone back on other returns. Prices are what was
+ * really paid: with a promotion code on the order, its share comes off each (to 1/100 of a cent).
+ */
 export async function returnableOrderLines(db: DB, salesOrderId: string, exceptReturnId?: string) {
   const items = await db.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, salesOrderId));
   if (!items.length) return [];
+  const [so] = await db.select({ subtotalCents: salesOrders.subtotalCents, discountCents: salesOrders.discountCents }).from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
+  const paid = (cents: number) => (so?.discountCents && so.subtotalCents ? Math.round((cents * (so.subtotalCents - so.discountCents) * 100) / so.subtotalCents) / 100 : cents);
   const used = await db
     .select({ id: customerReturnItems.salesOrderItemId, qty: sql<number>`sum(${customerReturnItems.qty})::float8` })
     .from(customerReturnItems)
@@ -54,7 +59,7 @@ export async function returnableOrderLines(db: DB, salesOrderId: string, exceptR
     .groupBy(customerReturnItems.salesOrderItemId);
   return items.map((i) => {
     const already = Number(used.find((u) => u.id === i.id)?.qty ?? 0);
-    return { ...i, alreadyReturned: already, returnable: Math.max(0, i.qty - already) };
+    return { ...i, unitPriceCents: paid(i.unitPriceCents), alreadyReturned: already, returnable: Math.max(0, i.qty - already) };
   });
 }
 

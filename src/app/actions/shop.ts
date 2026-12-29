@@ -11,11 +11,12 @@ import { assertCustomer, assertCustomerThemselves, getCurrentCustomer } from "@/
 import { hashPassword, passwordStamp } from "@/lib/auth/password";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth/session";
 import { countAttempt } from "@/lib/auth/throttle";
+import { checkPromo } from "@/lib/promo-codes";
 import { type DB, getDb } from "@/lib/db";
 import { accountOpened, accountRequested, orderChangedByCustomer, orderConfirmed } from "@/lib/notify";
 import { cartItems, customerAddresses, customers, favourites, orders, type PaymentMethod, products, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { FieldError, getSettings, UserError } from "@/lib/planning";
-import { allowedMethods, canSeePrices, getCart, listCatalog, pickupAddress, placeOrder, quote, toPay, usualItems } from "@/lib/shop";
+import { allowedMethods, canSeePrices, getCart, listCatalog, pickupAddress, placeOrder, type Quote, quote, toPay, usualItems } from "@/lib/shop";
 import { assertCanOrder, isHeld } from "@/lib/holds";
 import { changeMyOrder, type MyLine } from "@/lib/customer-order-edit";
 import { productImageUrl } from "@/lib/product-image";
@@ -29,7 +30,7 @@ import { readLeaveBehindRef } from "@/lib/leave-behind";
 import { stripeEmbedded, stripeEnabled } from "@/lib/stripe";
 import { geocodeOrderIds } from "@/lib/sync";
 import { locateCustomersLater } from "@/lib/customer-locations";
-import { inputToMinutes } from "@/lib/time";
+import { inputToMinutes, todayIn } from "@/lib/time";
 import { asSold, cartonSize } from "@/lib/stock-units";
 import { cleanSource } from "@/lib/visit-source";
 
@@ -293,11 +294,29 @@ const str = (f: FormData, k: string, max = 300) => {
   return v || null;
 };
 
+/** Codes a customer can try in a while: plenty for typing one wrong, too few to guess with. */
+const PROMO_TRIES = 20;
+
+/** A promotion code typed at checkout: what the cart comes to with it, delivered and collected. Nothing is used up until the order is placed. */
+export async function applyPromoCode(code: string) {
+  return attempt<{ code: string; quote: Quote; pickupQuote: Quote }>(async () => {
+    const { customer } = await assertCustomer();
+    if (!canSeePrices(customer)) throw new UserError("Your account is waiting for approval.");
+    if (!String(code ?? "").trim()) throw new UserError("Enter a promo code.");
+    const db = await getDb();
+    if ((await countAttempt(db, [{ key: `promo:${customer.id}`, max: PROMO_TRIES }])) > 0) throw new UserError("Too many tries. Please wait a few minutes and try again.");
+    const [lines, s] = await Promise.all([getCart(db, customer), getSettings(db)]);
+    if (!lines.length) throw new UserError("Your cart is empty.");
+    const promo = await checkPromo(db, customer, String(code), quote(lines, s).subtotalCents, todayIn(s.timezone));
+    return { data: { code: promo.code, quote: quote(lines, s, { promo }), pickupQuote: quote(lines, s, { pickup: true, promo }) } };
+  });
+}
+
 /**
  * Card fields for the checkout page, for what this cart comes to now. No order yet, and nothing is
  * held: that happens when they press Pay.
  */
-export async function startCardPayment(useCredit: boolean, pickup = false) {
+export async function startCardPayment(useCredit: boolean, pickup = false, promoCode: string | null = null) {
   return attempt<{ sessionId: string; clientSecret: string; amountCents: number }>(async () => {
     const { user, customer } = await assertCustomer();
     if (!stripeEmbedded() || !canSeePrices(customer) || !allowedMethods(customer, true).includes("card")) throw new UserError("Card payments aren't available right now.");
@@ -305,7 +324,8 @@ export async function startCardPayment(useCredit: boolean, pickup = false) {
     const db = await getDb();
     const [lines, s] = await Promise.all([getCart(db, customer), getSettings(db)]);
     if (!lines.length) throw new UserError("Your cart is empty.");
-    const { toPayCents } = await toPay(db, customer, quote(lines, s, { pickup: pickup === true }), useCredit === true);
+    const promo = promoCode ? await checkPromo(db, customer, String(promoCode), quote(lines, s).subtotalCents, todayIn(s.timezone)) : null;
+    const { toPayCents } = await toPay(db, customer, quote(lines, s, { pickup: pickup === true, promo }), useCredit === true);
     if (toPayCents <= 0) throw new UserError("This order doesn't need paying.");
     return { data: { ...(await openInlineSession(customer.id, toPayCents, customer.email ?? user.email, await requestOrigin())), amountCents: toPayCents } };
   });
@@ -361,6 +381,7 @@ export async function checkout(_prev: unknown, form: FormData) {
         notes: str(form, "notes", 1000),
         pickup,
         useCredit: form.get("useCredit") === "on",
+        promoCode: str(form, "promoCode", 60),
         ...(session ? { expectToPayCents: session.amount_total ?? -1 } : {}),
       },
       s,

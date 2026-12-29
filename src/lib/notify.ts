@@ -69,6 +69,10 @@ export async function shopTag(db: DB, customerId: string | null) {
   return at ? ` · ${at.name} (${at.code})` : "";
 }
 
+/** What a promotion code took off, under the subtotal; nothing without one. */
+const promoRow = (so: { discountCents: number; promoCode: string | null }): [string, string][] =>
+  so.discountCents ? [[`Promo code ${so.promoCode ?? ""}`.trim(), `−${aud(so.discountCents)}`]] : [];
+
 /**
  * A shop order is confirmed (placed on account / bank transfer, card payment received, or
  * accepted by staff): the customer gets their confirmation (the invoice is emailed separately, by staff), and with
@@ -98,6 +102,7 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
     itemTable(items.map(emailLine)) +
     rows([
       ["Subtotal (ex GST)", aud(so.subtotalCents)],
+      ...promoRow(so),
       [so.pickup ? "Pickup" : "Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
       ["GST", aud(so.gstCents)],
       ["Total", `<strong style="font-size:16px">${aud(so.totalCents)}</strong>`],
@@ -120,6 +125,7 @@ export async function orderConfirmed(salesOrderId: string, opts: { office: boole
     so.pickup ? `Pick up from: ${so.address} (open ${siteInfo(s).hours}), collected by ${so.recipient}` : `Deliver to: ${so.recipient}, ${so.address}`,
     ...(window ? [`Delivery time: ${window}`] : []),
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`),
+    ...promoRow(so).map((r) => r.join(" ")),
     `Total ${aud(so.totalCents)} incl. GST`,
   ].join("\n");
 
@@ -574,6 +580,7 @@ export async function sendInvoice(db: DB, salesOrderId: string): Promise<{ sent:
     itemTable(items.map(emailLine)) +
     rows([
       ["Subtotal (ex GST)", aud(so.subtotalCents)],
+      ...promoRow(so),
       [so.pickup ? "Pickup" : "Delivery", so.deliveryFeeCents ? aud(so.deliveryFeeCents) : "Free"],
       ["GST", aud(so.gstCents)],
       ["Total (incl. GST)", `<strong style="font-size:16px">${aud(so.totalCents)}</strong>`],
@@ -611,6 +618,7 @@ ${statementTable(
     `Issued ${day(issuedOn)}${paid ? " · Paid" : ` · Due ${due(so.dueDate)}`}`,
     "",
     ...items.map((it) => `${soldQty(it)} × ${it.name} (${it.sku}) ${aud(it.lineCents)}`),
+    ...promoRow(so).map((r) => r.join(" ")),
     ...(so.deliveryFeeCents ? [`Delivery ${aud(so.deliveryFeeCents)}`] : []),
     `GST ${aud(so.gstCents)}`,
     `Total ${aud(so.totalCents)} incl. GST`,

@@ -4,7 +4,7 @@ import type { DB } from "./db";
 import { productColumns } from "./db/product-columns";
 import { customers, orders, type PaymentMethod, products, routeStops, salesOrderItems, salesOrderNo, salesOrders } from "./db/schema";
 import { shiftDate } from "./dates";
-import { orderTotals } from "./order-totals";
+import { discountAfterChange, orderTotals } from "./order-totals";
 import { UserError } from "./planning";
 import { applyCreditToOrder, releaseOrderCredit } from "./credit";
 import { firstOrderOfferFor, useFirstOrderOffer } from "./first-order-offer";
@@ -253,7 +253,9 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
       kept.push(chargedLine({ ...line, gst: p.gst }));
     }
 
-    const totals = orderTotals(kept, input.deliveryFeeCents);
+    // A promotion code used on it still counts: the same percentage of the goods as they are now, or the same amount.
+    const goodsCents = kept.reduce((t, l) => t + l.qty * l.unitPriceCents, 0);
+    const totals = orderTotals(kept, input.deliveryFeeCents, discountAfterChange(so, goodsCents));
     if (totals.totalCents < paidCents) throw new UserError(`${aud(paidCents)} has already been received for this order, which is more than the new total of ${aud(totals.totalCents)}. Remove the payment first.`);
     const covered = creditAppliedCents + paidCents;
     const dateChanged = input.deliveryDate !== so.deliveryDate;
@@ -276,10 +278,10 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
         ...(dateChanged && so.paymentMethod === "invoice" && customer ? { dueDate: shiftDate(input.deliveryDate, dueIn[customer.paymentTerms]) } : {}),
         // Off the van again (new day, or a failed drop being sent again): back to packed in the warehouse.
         ...(so.fulfilment === "loaded" && (dateChanged || delivery?.status === "failed") ? { fulfilment: "packed" as const } : {}),
-        // Paid in full by store credit and payments, and now costs more: the difference is still to pay.
-        ...(covered > 0 && covered >= totalCents && totals.totalCents > covered && paymentStatus === "paid" ? { paymentStatus: "unpaid" as const, paidAt: null } : {}),
+        // Paid in full by store credit and payments (or nothing to pay after a promotion code), and now costs more: the difference is still to pay.
+        ...(covered >= totalCents && totals.totalCents > covered && paymentStatus === "paid" ? { paymentStatus: "unpaid" as const, paidAt: null } : {}),
         // Now no more than what has been paid: nothing left to pay.
-        ...(covered > 0 && covered >= totals.totalCents && paymentStatus === "unpaid" ? { paymentStatus: "paid" as const, paidAt: new Date() } : {}),
+        ...((covered > 0 || totals.discountCents > 0) && covered >= totals.totalCents && paymentStatus === "unpaid" ? { paymentStatus: "paid" as const, paidAt: new Date() } : {}),
       })
       .where(eq(salesOrders.id, so.id));
     // Now cheaper than the credit used on it: the extra credit goes back to the customer.

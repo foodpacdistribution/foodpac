@@ -9,8 +9,9 @@ import { SellBy } from "@/app/(site)/sell-by";
 import { Toast, type ToastMessage } from "@/components/client-ui";
 import { Pack, useT } from "@/components/i18n";
 import { cx, Spinner } from "@/components/ui";
-import { aud, GST_RATE } from "@/lib/money";
+import { aud } from "@/lib/money";
 import { timeLeft } from "@/lib/order-changes";
+import { orderTotals, promoDiscount } from "@/lib/order-totals";
 import { formatCartons } from "@/lib/stock-units";
 
 /**
@@ -36,18 +37,24 @@ export type EditLine = {
   cartonCents: number | null;
 };
 
+/** What a promotion code used on the order takes off: a percentage of the goods, or an amount. */
+type Discount = { percentBp: number | null; amountCents: number | null };
 type Fee = { feeCents: number; freeOverCents: number; setByHand: number | null };
 
 const priceOf = (l: EditLine) => (l.was && l.was.byCarton === l.byCarton ? l.was.priceCents : l.byCarton ? l.cartonCents : l.unitCents);
 const unitsOf = (l: { qty: number; byCarton: boolean; per: number | null }) => (l.byCarton && l.per ? l.qty * l.per : l.qty);
 
 /** Total as the server works it out (order-totals): GST on taxable lines and on delivery. */
-function estimate(lines: EditLine[], fee: Fee) {
+function estimate(lines: EditLine[], fee: Fee, discount: Discount) {
   const live = lines.filter((l) => l.qty > 0);
   const sub = live.reduce((t, l) => t + l.qty * (priceOf(l) ?? 0), 0);
   const deliveryCents = fee.setByHand ?? (sub === 0 || (fee.freeOverCents > 0 && sub >= fee.freeOverCents) ? 0 : fee.feeCents);
-  const taxable = live.filter((l) => l.gst).reduce((t, l) => t + l.qty * (priceOf(l) ?? 0), 0) + deliveryCents;
-  return { sub, deliveryCents, total: sub + deliveryCents + Math.round(taxable * GST_RATE) };
+  const totals = orderTotals(
+    live.map((l) => ({ qty: l.qty, unitPriceCents: priceOf(l) ?? 0, gst: l.gst })),
+    deliveryCents,
+    promoDiscount(discount, sub),
+  );
+  return { sub, deliveryCents, total: totals.totalCents };
 }
 
 /**
@@ -62,6 +69,7 @@ export function OrderEditor({
   serverNow,
   lines: start,
   fee,
+  discount,
   totalCents,
   minOrderCents,
   children,
@@ -74,6 +82,7 @@ export function OrderEditor({
   serverNow: string;
   lines: EditLine[];
   fee: Fee;
+  discount: Discount;
   totalCents: number;
   minOrderCents: number;
   children: React.ReactNode;
@@ -108,10 +117,10 @@ export function OrderEditor({
 
   const left = timeLeft(until, now);
   if (!left && !editing) return <>{children}</>;
-  const est = estimate(lines, fee);
+  const est = estimate(lines, fee, discount);
   const diff = est.total - totalCents;
   const empty = !lines.some((l) => l.qty > 0);
-  const underMinimum = est.sub < minOrderCents && est.sub < estimate(start, fee).sub;
+  const underMinimum = est.sub < minOrderCents && est.sub < estimate(start, fee, discount).sub;
 
   const put = (productId: string, next: Partial<EditLine>) => setLines((ls) => ls.map((l) => (l.productId === productId ? { ...l, ...next } : l)));
   const add = (p: AddableProduct) => {

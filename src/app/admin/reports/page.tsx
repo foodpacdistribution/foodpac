@@ -18,7 +18,7 @@ import { startOfDayIn, todayIn } from "@/lib/time";
 import { DailyChart } from "./daily-chart";
 import { RANGES, reportPeriod, type ReportSearch } from "@/lib/report-period";
 import { dueSql } from "@/lib/sale-payments";
-import { invoiceDaySql } from "@/lib/invoices";
+import { invoiceDaySql, netLineCents } from "@/lib/invoices";
 import { invoicesByDay } from "@/lib/invoice-list";
 
 export const metadata: Metadata = { title: "Sales Report" };
@@ -58,13 +58,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         sku: salesOrderItems.sku,
         name: salesOrderItems.name,
         qty: sql<number>`sum(${salesOrderItems.qty})::int`,
-        cents: sql<number>`sum(${salesOrderItems.lineCents})::int`,
+        cents: sql<number>`sum(${netLineCents})::int`,
       })
       .from(salesOrderItems)
       .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
       .where(inPeriod)
       .groupBy(salesOrderItems.sku, salesOrderItems.name)
-      .orderBy(desc(sql`sum(${salesOrderItems.lineCents})`))
+      .orderBy(desc(sql`sum(${netLineCents})`))
       .limit(8),
     db
       .select({ id: customers.id, name: customers.name, cents: sql<number>`sum(${salesOrders.totalCents})::int`, orders: sql<number>`count(*)::int` })
@@ -99,7 +99,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         name: salesOrderItems.name,
         unitPriceCents: salesOrderItems.unitPriceCents,
         qty: sql<number>`sum(${salesOrderItems.qty})::int`,
-        cents: sql<number>`sum(${salesOrderItems.lineCents})::int`,
+        cents: sql<number>`sum(${netLineCents})::int`,
       })
       .from(salesOrderItems)
       .innerJoin(salesOrders, eq(salesOrders.id, salesOrderItems.salesOrderId))
