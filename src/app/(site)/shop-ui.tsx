@@ -5,6 +5,7 @@ import { cx } from "@/components/ui";
 import { aud } from "@/lib/money";
 import { productImageUrl } from "@/lib/product-image";
 import { cartonSize } from "@/lib/stock-units";
+import { sheetsIn } from "./seaweed/cuts";
 import type { CatalogItem } from "@/lib/shop";
 import { AddToCart } from "./add-to-cart";
 import { FavouriteButton } from "./favourite-button";
@@ -129,6 +130,7 @@ export function CartonPriceLine({ p, className }: { p: Pick<CatalogItem, "carton
  * keeps two narrow columns apart.
  */
 export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; signedIn: boolean; morph?: boolean; eager?: boolean }) {
+  const sheets = sheetsIn(p);
   const opening = { id: p.id, sku: p.sku, name: p.name, category: p.category, packSize: p.packSize, hasImage: p.hasImage, imageAt: p.imageAt };
   return (
     <div data-product-card data-sku={p.sku} className="press group relative flex flex-col max-sm:rounded-xl max-sm:bg-white max-sm:ring-1 max-sm:ring-leaf-950/8 group-data-[view=list]/view:flex-row group-data-[view=list]/view:overflow-hidden group-data-[view=list]/view:rounded-lg group-data-[view=list]/view:bg-white group-data-[view=list]/view:ring-1 group-data-[view=list]/view:ring-leaf-950/8">
@@ -158,6 +160,11 @@ export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; sig
             {p.sku}
           </span>
         </p>
+        {sheets && (
+          <p className="mt-0.5 text-xs text-leaf-900/70 tabular-nums">
+            <SheetCount sheets={sheets} />
+          </p>
+        )}
         <p className="mt-0.5 font-mono text-[10.5px] tracking-wide text-leaf-900/35 group-data-[view=list]/view:hidden max-sm:hidden">{p.sku}</p>
         {/* In a list row: the price (with stock under it) on the left, ordering on the right, on one line. */}
         <div className="mt-auto group-data-[view=list]/view:flex group-data-[view=list]/view:items-end group-data-[view=list]/view:gap-3">
@@ -173,6 +180,15 @@ export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; sig
         </div>
       </div>
     </div>
+  );
+}
+
+/** How many sheets of nori are in a packet and a carton: "50 sheets / packet, 5,000 / carton". */
+export function SheetCount({ sheets }: { sheets: NonNullable<ReturnType<typeof sheetsIn>> }) {
+  return sheets.carton ? (
+    <T vars={{ pack: sheets.pack, carton: sheets.carton.toLocaleString("en-AU") }}>{"{pack} sheets / packet, {carton} / carton"}</T>
+  ) : (
+    <T vars={{ pack: sheets.pack }}>{"{pack} sheets / packet"}</T>
   );
 }
 

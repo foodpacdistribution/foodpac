@@ -52,6 +52,7 @@ export default async function SeaweedPage() {
     // Nori before other seaweed (salad), and what's in stock first.
     (a, b) => Number(isNori(b)) - Number(isNori(a)) || Number(b.stock > 0) - Number(a.stock > 0),
   );
+  const sold = items.map(({ sku, name, stock }) => ({ sku, name, stock }));
   const h2 = "font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl";
 
   return (
@@ -83,7 +84,7 @@ export default async function SeaweedPage() {
               </a>
             </div>
           </div>
-          <NoriCutter products={items.map(({ sku, name, stock }) => ({ sku, name, stock }))} />
+          <NoriCutter products={sold} />
         </div>
       </section>
 
@@ -117,7 +118,7 @@ export default async function SeaweedPage() {
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
           <h2 className={h2}>{tr("How much nori do you need?")}</h2>
           <div className="mt-7">
-            <SheetCalculator />
+            <SheetCalculator products={sold} />
           </div>
         </div>
       </section>

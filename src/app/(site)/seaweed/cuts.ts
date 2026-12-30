@@ -1,5 +1,7 @@
 // The standard nori sheet (19 × 21 cm) and the ways kitchens cut it.
 
+import { cartonSize } from "@/lib/stock-units";
+
 export const SHEET = { width: 19, height: 21 };
 
 /** `rows` are the cuts down the 21 cm side, in cm; `offcut` means the last one is left over. */
@@ -24,15 +26,35 @@ export function pieceSize(c: Cut): [number, number] {
   return a < b ? [a, b] : [b, a];
 }
 
+/** The sizes nori is sold in, as written in the products' names. */
+const SIZES = { full: /full|整张/i, "16.5": /16\.5/, "10.5": /10\.5/ };
+
+/** Sheets in a packet of the nori we sell, whichever of the three sizes. */
+export const SHEETS_PER_PACK = 50;
+
+/**
+ * Sheets in a packet, and in a carton when it's sold by that too; null for anything but nori in
+ * our three sizes sold by the packet (another nori product may be packed differently).
+ */
+export function sheetsIn(p: { name: string; packSize: string; unit: string }): { pack: number; carton: number | null } | null {
+  if (!isNori(p) || !/^(packet|pack|pkt|pk)s?$/i.test(p.unit.trim()) || !Object.values(SIZES).some((size) => size.test(p.name))) return null;
+  const per = cartonSize(p.packSize, p.unit);
+  return { pack: SHEETS_PER_PACK, carton: per && per * SHEETS_PER_PACK };
+}
+
 /** The product sold in the size a cut starts from, read from its name ("10.5 cut nori", "Full size nori"), in stock first. */
 export function productFor<P extends { name: string; stock: number }>(buy: Cut["buy"], products: P[]) {
-  const size = { full: /full|整张/i, "16.5": /16\.5/, "10.5": /10\.5/ }[buy];
-  const fits = products.filter((p) => isNori(p) && size.test(p.name));
+  const fits = products.filter((p) => isNori(p) && SIZES[buy].test(p.name));
   return fits.find((p) => p.stock > 0) ?? fits[0];
 }
 
-/** Whole sheets needed for a week of `perDay` pieces, over `days` open days. */
-export const sheetsPerWeek = (c: Cut, perDay: number, days: number) => Math.ceil((perDay * days) / piecesPerSheet(c));
+/**
+ * Sheets needed for a week of `perDay` pieces over `days` open days, counted in the size the
+ * dish is bought in: a ready-cut sheet makes one piece, a full one is cut up in the kitchen.
+ */
+export const sheetsPerWeek = (c: Cut, perDay: number, days: number) => Math.ceil((perDay * days) / (c.buy === "full" ? piecesPerSheet(c) : 1));
+
+export const packsFor = (sheets: number) => Math.ceil(sheets / SHEETS_PER_PACK);
 
 /** True for the shop's nori and seaweed, by its name or category in either language. */
 export const isSeaweed = (p: { name: string; category: string }) => /\bnori\b|seaweed|海苔|紫菜/i.test(`${p.name} ${p.category}`);

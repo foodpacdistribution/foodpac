@@ -4,10 +4,12 @@ import { useState } from "react";
 import Link from "@/components/link";
 import { useT } from "@/components/i18n";
 import { cx } from "@/components/ui";
-import { CUTS, pieceSize, piecesPerSheet, productFor, SHEET, sheetsPerWeek } from "./cuts";
+import { CUTS, packsFor, pieceSize, piecesPerSheet, productFor, SHEET, SHEETS_PER_PACK, sheetsPerWeek } from "./cuts";
+
+type Sold = { sku: string; name: string; stock: number };
 
 /** A sheet of nori, drawn to scale, that comes apart into the pieces each dish needs. */
-export function NoriCutter({ products }: { products: { sku: string; name: string; stock: number }[] }) {
+export function NoriCutter({ products }: { products: Sold[] }) {
   const tr = useT();
   const [id, setId] = useState("half");
   const cut = CUTS.find((c) => c.id === id)!;
@@ -85,14 +87,16 @@ export function NoriCutter({ products }: { products: { sku: string; name: string
 const field = "mt-1.5 h-12 w-full rounded-md border border-leaf-950/20 bg-white px-3.5 text-base text-leaf-950 focus:border-leaf-600 focus:ring-2 focus:ring-leaf-600/20 focus:outline-none";
 const clamp = (v: string, max: number) => Math.min(max, Math.max(0, Math.floor(Number(v) || 0)));
 
-/** What a kitchen makes in a day → the sheets it goes through in a week. */
-export function SheetCalculator() {
+/** What a kitchen makes in a day → the packets it goes through in a week. */
+export function SheetCalculator({ products }: { products: Sold[] }) {
   const tr = useT();
   const [id, setId] = useState("half");
   const [perDay, setPerDay] = useState("60");
   const [days, setDays] = useState("6");
   const cut = CUTS.find((c) => c.id === id)!;
   const sheets = sheetsPerWeek(cut, clamp(perDay, 100000), clamp(days, 7));
+  const packs = packsFor(sheets);
+  const product = productFor(cut.buy, products);
 
   return (
     <div className="grid gap-x-10 gap-y-8 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] md:items-end">
@@ -117,8 +121,17 @@ export function SheetCalculator() {
         </label>
       </div>
       <output className="block">
-        <span className="block font-display text-3xl font-semibold tracking-tight tabular-nums">{tr("{n} full sheets a week", { n: sheets.toLocaleString("en-AU") })}</span>
-        <span className="mt-1 block text-sm text-leaf-900/70">{tr("Allow a few extra for torn sheets and trimming.")}</span>
+        <span className="block font-display text-3xl font-semibold tracking-tight tabular-nums">
+          {tr(packs === 1 ? "{n} packet a week" : "{n} packets a week", { n: packs.toLocaleString("en-AU") })}
+        </span>
+        {product && (
+          <Link href={`/products/${encodeURIComponent(product.sku)}`} className="mt-1 inline-block py-1 text-sm font-semibold text-leaf-800 underline decoration-leaf-800/30 underline-offset-2 hover:decoration-leaf-800">
+            {product.name}
+          </Link>
+        )}
+        <span className="mt-1 block text-sm text-leaf-900/70 tabular-nums">
+          {tr("You use {n} sheets a week. A packet has {pack}.", { n: sheets.toLocaleString("en-AU"), pack: SHEETS_PER_PACK })} {tr("Allow a few extra for torn sheets and trimming.")}
+        </span>
       </output>
     </div>
   );

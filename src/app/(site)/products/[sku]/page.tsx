@@ -14,11 +14,12 @@ import { PhotoUnderlay, ProductHeading } from "./opening-product";
 import { ListCrumb } from "../../list-crumb";
 import { BarCart } from "../../cart-count";
 import { FavouriteButton } from "../../favourite-button";
-import { CartonPriceLine, Price, PRODUCT_PHOTO, ProductCard, ProductImage, SHELF, StockLabel } from "../../shop-ui";
+import { CartonPriceLine, Price, PRODUCT_PHOTO, ProductCard, ProductImage, SheetCount, SHELF, StockLabel } from "../../shop-ui";
 import { cx } from "@/components/ui";
 import { Pack, T, Tx } from "@/components/i18n";
 import { getPack, getT, languageAlternates, pageUrl } from "@/lib/i18n/server";
 import { getShopper } from "../../shopper";
+import { sheetsIn } from "../../seaweed/cuts";
 import { shareCard } from "../../share-card";
 
 export async function generateMetadata({ params }: { params: Promise<{ sku: string }> }): Promise<Metadata> {
@@ -54,6 +55,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
   if (!p) notFound();
   const related = (await listCatalog(db, shopper, { category: p.category, limit: 5, inStockFirst: true })).filter((x) => x.id !== p.id).slice(0, 4);
 
+  const sheets = sheetsIn(p);
   const base = siteUrl();
   const [url, tr] = await Promise.all([pageUrl(), getT()]);
   const self = url(`/products/${encodeURIComponent(p.sku)}`);
@@ -182,6 +184,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           {/* The facts, label over value, only those that are known. */}
           <dl className="stagger mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-leaf-950/10 pt-6 text-sm sm:mt-10 sm:grid-cols-3" style={{ "--i": 2 } as React.CSSProperties}>
             {p.packSize && <Spec label={<T>{"Pack size"}</T>} value={<Pack>{p.packSize}</Pack>} />}
+            {sheets && <Spec label={<T>{"Sheets"}</T>} value={<SheetCount sheets={sheets} />} />}
             <Spec label={<T>{"Sold by"}</T>} value={<T>{p.unit}</T>} />
             {p.minQty > 1 && <Spec label={<T>{"Minimum order"}</T>} value={`${p.minQty}`} />}
             <Spec label={<T>{"GST"}</T>} value={p.gst ? "10%" : <T>{"GST free"}</T>} />
