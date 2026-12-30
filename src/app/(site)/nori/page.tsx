@@ -15,15 +15,13 @@ import { shareCard } from "../share-card";
 import { Price, ProductCard, ProductImage, SHELF, StockLabel } from "../shop-ui";
 import { getShopper } from "../shopper";
 import { FULL_SHEET_CM, isNori, sheetCm, sheetUse } from "./cuts";
+import { SHEET, SheetCut } from "./sheet";
 
 /**
  * Nori on a page of its own (/nori, /zh/nori), for ads and searches: the sizes side by side, drawn
  * to scale, and a way to ask for a price without an account. The products are the shop's own, found
  * by name, so stock, prices and new sizes follow the back office.
  */
-
-/** A sheet of our nori, 604 × 572. */
-const SHEET = "/nori/sheet.jpg";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tr = await getT();
@@ -160,12 +158,8 @@ function Size({ p, cm, signedIn, tr }: { p: CatalogItem; cm: number | null; sign
         {cm ? (
           <div className="flex aspect-[5/4] flex-col items-center justify-center bg-[#f1ebdf]">
             <div className="w-[62%]">
-              {/* The same picture each time, cut off at this size's length. */}
               <div className="mx-auto" style={{ width: `${Math.min(100, (cm / FULL_SHEET_CM) * 100)}%` }}>
-                <div className="relative overflow-hidden" style={{ aspectRatio: `${604 * Math.min(1, cm / FULL_SHEET_CM)} / 572` }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- sized by its height, which next/image can't do */}
-                  <img src={SHEET} alt="" className="absolute top-0 left-0 h-full w-auto max-w-none mix-blend-multiply" />
-                </div>
+                <SheetCut cm={cm} />
                 <div className="mt-3 h-2 border-x border-b border-leaf-950/45" />
                 <p className="mt-1.5 text-center text-xs font-semibold whitespace-nowrap text-leaf-950/80 tabular-nums">{cm} cm</p>
               </div>

@@ -5,12 +5,13 @@ import { JsonLd } from "@/components/json-ld";
 import { getDb } from "@/lib/db";
 import { getDepots, getSettings } from "@/lib/planning";
 import { livePosters } from "@/lib/posters";
-import { listCatalog, recentlyBought } from "@/lib/shop";
+import { countCatalog, listCatalog, recentlyBought } from "@/lib/shop";
 import { siteUrl } from "@/lib/site-url";
 import { categoryHref, SITE } from "./content";
 import { HeroCarousel } from "./hero-carousel";
 import { heroPhotos } from "./hero-photos";
 import { categoryCounts, stockedCategories } from "./live-categories";
+import { SheetCut } from "./nori/sheet";
 import { UploadedPosterSlide, WelcomeHero } from "./posters";
 import { Contact, HowItWorks } from "./sections";
 import { postalAddress, siteInfo, SITE_DESCRIPTION } from "./site-info";
@@ -31,7 +32,7 @@ export default async function HomePage() {
   const { viewer, shopper } = await getShopper();
   const customer = viewer?.customer ?? null;
   const db = await getDb();
-  const [featured, others, counts, recent, [depot], settings, uploaded] = await Promise.all([
+  const [featured, others, counts, recent, [depot], settings, uploaded, nori] = await Promise.all([
     listCatalog(db, shopper, { featured: true, limit: 8 }),
     // To top up the shelf when fewer than 8 are featured (loaded alongside, not after).
     listCatalog(db, shopper, { limit: 16, inStockFirst: true }),
@@ -40,6 +41,7 @@ export default async function HomePage() {
     getDepots(db),
     getSettings(db),
     livePosters(db),
+    countCatalog(db, { q: "nori" }),
   ]);
   // Posters uploaded in the back office come first; the page's own opening follows unless switched
   // off there (and always shows when nothing uploaded is live, so the top of the page is never empty).
@@ -133,6 +135,23 @@ export default async function HomePage() {
             <ProductCard key={p.id} p={p} signedIn morph />
           ))}
         </Shelf>
+      )}
+
+      {nori > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-9 sm:px-6 sm:pt-12">
+          <Link href="/nori" className="press group flex flex-wrap items-center gap-x-10 gap-y-5 rounded-xl bg-[#f1ebdf] px-5 py-6 sm:px-8">
+            <span className="flex items-end gap-3 sm:gap-4" aria-hidden>
+              {[20, 16.5, 10.5].map((cm) => (
+                <SheetCut key={cm} cm={cm} className="h-20 sm:h-24" />
+              ))}
+            </span>
+            <span className="min-w-0 flex-1 basis-60">
+              <span className="block font-display text-xl font-semibold tracking-tight sm:text-2xl"><T>{"Nori for sushi"}</T></span>
+              <span className="mt-1 block text-sm leading-relaxed text-leaf-900/70"><T>{"Full sheets and ready-cut sizes, by the packet or the carton."}</T></span>
+            </span>
+            <span className="inline-flex h-11 items-center rounded-md bg-leaf-900 px-5 text-sm font-semibold text-white transition-colors group-hover:bg-leaf-800"><T>{"See the sizes"}</T></span>
+          </Link>
+        </section>
       )}
 
       <section className="mx-auto max-w-6xl px-4 pt-9 sm:px-6 sm:pt-12">

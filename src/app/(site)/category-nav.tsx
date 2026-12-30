@@ -100,7 +100,7 @@ export function CategoryNav({ items }: { items: Item[] }) {
   const { nav, mark } = useIndicator(active, "underline");
   useEdgeFade(nav);
   return (
-    <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto max-md:[--r:2.5rem] lg:gap-4 overscroll-x-contain px-4 py-0.5 text-sm [mask-image:linear-gradient(to_right,transparent,#000_var(--l,0px),#000_calc(100%_-_var(--r,0px)),transparent)] whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
+    <div ref={nav} className="relative mx-auto flex max-w-6xl gap-5 overflow-x-auto max-md:[--r:2.5rem] lg:gap-[13px] overscroll-x-contain px-4 py-0.5 text-sm [mask-image:linear-gradient(to_right,transparent,#000_var(--l,0px),#000_calc(100%_-_var(--r,0px)),transparent)] whitespace-nowrap text-leaf-900/75 [scrollbar-width:none] sm:px-6">
       {items.map((it) => {
         const on = it.href === active;
         return (
