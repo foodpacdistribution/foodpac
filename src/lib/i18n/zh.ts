@@ -3585,6 +3585,7 @@ export const ZH: Record<string, string> = {
   "Nori for sushi": "寿司海苔",
   "Full sheets and ready-cut sizes, by the packet or the carton.": "全张和切好的尺寸，按包或按箱购买。",
   "See the sizes": "查看尺寸",
+  "{n} sheets / packet": "{n} 张/包",
   "Nori wholesale, Brisbane: sushi seaweed sheets": "布里斯班海苔批发：寿司海苔片",
   "Wholesale nori for sushi shops and restaurants: full sheets and ready-cut sizes, by the packet or the carton, delivered across Brisbane and {area}.": "面向寿司店和餐厅的海苔批发：全张和切好的尺寸，按包或按箱，配送覆盖布里斯班及{area}。",
   "Wholesale nori for sushi shops and restaurants.": "海苔批发，专供寿司店和餐厅",

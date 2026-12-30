@@ -14,7 +14,7 @@ import { OrderingFacts } from "../guest-signup";
 import { shareCard } from "../share-card";
 import { Price, ProductCard, ProductImage, SHELF, StockLabel } from "../shop-ui";
 import { getShopper } from "../shopper";
-import { FULL_SHEET_CM, isNori, sheetCm, sheetUse } from "./cuts";
+import { FULL_SHEET_CM, SHEETS_PER_PACKET, isNori, sheetCm, sheetUse } from "./cuts";
 import { SHEET, SheetCut } from "./sheet";
 
 /**
@@ -176,6 +176,7 @@ function Size({ p, cm, signedIn, tr }: { p: CatalogItem; cm: number | null; sign
       </h3>
       {cm && <p className="mt-1.5 text-sm leading-relaxed text-leaf-900/70">{tr(sheetUse(cm))}</p>}
       <p className="mt-2 text-xs text-leaf-900/55">
+        {cm && p.unit === "packet" && <>{tr("{n} sheets / packet", { n: SHEETS_PER_PACKET })} · </>}
         {p.packSize && (
           <>
             <Pack>{p.packSize}</Pack> ·{" "}
