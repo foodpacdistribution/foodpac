@@ -3,6 +3,9 @@
 /** How long a whole sheet is, in cm, as on the product's photo. */
 export const FULL_SHEET_CM = 20;
 
+/** Sheets in a packet, whichever the size. */
+export const SHEETS_PER_PACKET = 50;
+
 /** Sheets of nori, and not something that only mentions it (or seaweed salad). */
 export const isNori = (name: string) => /\bnori\b|海苔/i.test(name);
 
