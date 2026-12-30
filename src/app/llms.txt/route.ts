@@ -48,6 +48,7 @@ ${site.phone ? `- Phone: ${site.phone}\n` : ""}${site.email ? `- Email: ${site.e
 ## Pages
 - [About us](${base}/about) · [关于我们 (中文)](${base}/zh/about)
 - [All products](${base}/products) · [全部商品 (中文)](${base}/zh/products)
+- [Nori seaweed for sushi bars and kitchens](${base}/seaweed) · [海苔 (中文)](${base}/zh/seaweed)
 - [Open a trade account](${base}/register)
 `;
   } catch {

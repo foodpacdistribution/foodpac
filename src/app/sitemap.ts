@@ -32,6 +32,7 @@ async function englishPages(): Promise<MetadataRoute.Sitemap> {
   const pages: MetadataRoute.Sitemap = [
     { url: base, changeFrequency: "weekly", priority: 1 },
     { url: `${base}/products`, changeFrequency: "daily", priority: 0.9 },
+    { url: `${base}/seaweed`, changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/about`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/delivery`, changeFrequency: "weekly", priority: 0.7 },
     { url: `${base}/register`, changeFrequency: "yearly", priority: 0.5 },

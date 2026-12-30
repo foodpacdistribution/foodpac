@@ -1422,3 +1422,20 @@ label[data-error]::after {
   line-height: 1.4;
   color: #b91c1c;
 }
+
+/* The seaweed page: a sheet of nori that parts into its cuts (--dx/--dy, set on each piece). */
+.nori-piece {
+  background-image: url("/brand/nori-sheet.webp");
+  transform: translate(var(--dx), var(--dy));
+  animation: nori-cut 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes nori-cut {
+  from {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nori-piece {
+    animation: none;
+  }
+}
