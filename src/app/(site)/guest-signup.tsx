@@ -27,7 +27,7 @@ export async function GuestSignup() {
 }
 
 /** Below the products: where and when we deliver and what it costs, all from Settings. */
-export async function OrderingFacts({ category }: { category?: string }) {
+export async function OrderingFacts({ category, ask = "/#contact" }: { category?: string; /** Where "Ask for a price list" goes: a page with a form of its own keeps them there. */ ask?: string }) {
   const [tr, locale, db] = await Promise.all([getT(), getLocale(), getDb()]);
   const s = await getSettings(db);
   const area = tr(SITE.serviceArea);
@@ -59,7 +59,7 @@ export async function OrderingFacts({ category }: { category?: string }) {
         <Link href="/delivery" className={link}>
           {tr("See the suburbs we deliver to")}
         </Link>
-        <Link href="/#contact" className={link}>
+        <Link href={ask} className={link}>
           {tr("Ask for a price list")}
         </Link>
       </p>
