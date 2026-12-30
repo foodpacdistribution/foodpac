@@ -24,7 +24,8 @@ function Label({ text, optional, children, className }: { text: string; optional
   );
 }
 
-export function ContactForm() {
+/** `topic`: what the page it's on is about, put in front of the message so the office knows. */
+export function ContactForm({ topic, placeholder }: { topic?: string; placeholder?: string }) {
   const tr = useT();
   const [state, form] = useKeptForm(submitEnquiry);
   const sent = !!state?.ok;
@@ -64,11 +65,12 @@ export function ContactForm() {
           name="message"
           required
           rows={4}
-          placeholder={tr("e.g. We're a café going through about 500 coffee cups and 200 takeaway boxes a week.")}
+          placeholder={placeholder ?? tr("e.g. We're a café going through about 500 coffee cups and 200 takeaway boxes a week.")}
           className={cx(input, "h-auto py-3")}
         />
       </Label>
       <SourceField />
+      {topic && <input type="hidden" name="topic" value={topic} />}
       {/* Hidden from people; bots that fill every field get ignored. */}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] size-px opacity-0" />
       {state && !state.ok && (

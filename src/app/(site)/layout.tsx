@@ -159,6 +159,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             <p className="pb-1 text-xs font-semibold text-white"><T>{"Shop"}</T></p>
             <Link href="/products" className="block py-2 hover:text-white sm:py-0">
               <T>{"All products"}</T></Link>
+            <Link href="/nori" className="block py-2 hover:text-white sm:py-0">
+              <T>{"Nori"}</T></Link>
             <Link href="/about" className="block py-2 hover:text-white sm:py-0">
               <T>{"About us"}</T></Link>
             <Link href="/#how-it-works" className="block py-2 hover:text-white sm:py-0">

@@ -29,13 +29,16 @@ export async function submitEnquiry(_prev: unknown, form: FormData) {
     if (!EMAIL.test(email)) throw new UserError("Please enter a valid email address.");
     if (message.length < 5) throw new UserError("Please add a short message so we know how to help.");
 
+    // From a page about one thing (the nori page): said in front of the message.
+    const topic = get("topic", 40);
+
     const db = await getDb();
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
     if ((await countAttempt(db, [{ key: `enquiry:${ip}`, max: 5 }])) > 0) {
       throw new UserError("You've sent a few messages already. Please try again a little later, or give us a call.");
     }
 
-    const enquiry = { name, email, message, business: get("business") || null, phone: get("phone", 40) || null, suburb: get("suburb", 80) || null, source: cleanSource(get("source")) };
+    const enquiry = { name, email, message: topic ? `${topic}: ${message}` : message, business: get("business") || null, phone: get("phone", 40) || null, suburb: get("suburb", 80) || null, source: cleanSource(get("source")) };
     await db.insert(enquiries).values(enquiry);
     after(() => enquiryReceived(enquiry));
     revalidatePath("/admin/enquiries");
