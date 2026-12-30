@@ -9,7 +9,7 @@ describe("nori cuts", () => {
   });
 
   it("rounds a week's sheets up to whole ones", () => {
-    expect(sheetsPerWeek(cut("half"), 60, 6)).toBe(360); // 10.5 cut sheets, one each
+    expect(sheetsPerWeek(cut("half"), 60, 6)).toBe(180);
     expect(sheetsPerWeek(cut("gunkan"), 10, 5)).toBe(9);
     expect(sheetsPerWeek(cut("full"), 0, 7)).toBe(0);
   });
@@ -18,8 +18,8 @@ describe("nori cuts", () => {
 describe("sheets in a pack", () => {
   const nori = { name: "10.5 cut nori 10.5 切海苔", packSize: "100 packets / carton", unit: "packet" };
   it("is 50 a packet and 5000 a carton for our nori", () => {
-    expect(sheetsIn(nori)).toEqual({ pack: 50, carton: 5000 });
-    expect(sheetsIn({ ...nori, name: "Full size nori 海苔" })).toEqual({ pack: 50, carton: 5000 });
+    expect(sheetsIn(nori)).toEqual({ pack: 50, carton: 5000, halves: 100 });
+    expect(sheetsIn({ ...nori, name: "Full size nori 海苔" })).toEqual({ pack: 50, carton: 5000, halves: null });
   });
   it("says nothing for other products", () => {
     expect(sheetsIn({ ...nori, name: "AZUMA FOOD seaweed salad 1kg*12pk/ctn" })).toBeNull();
@@ -27,7 +27,7 @@ describe("sheets in a pack", () => {
     expect(sheetsIn({ ...nori, unit: "carton" })).toBeNull();
   });
   it("rounds up to whole packets", () => {
-    expect([0, 1, 50, 51, 360].map(packsFor)).toEqual([0, 1, 1, 2, 8]);
+    expect([0, 1, 50, 51, 180].map(packsFor)).toEqual([0, 1, 1, 2, 4]);
   });
 });
 

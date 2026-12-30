@@ -130,7 +130,7 @@ export function SheetCalculator({ products }: { products: Sold[] }) {
           </Link>
         )}
         <span className="mt-1 block text-sm text-leaf-900/70 tabular-nums">
-          {tr("You use {n} sheets a week. A packet has {pack}.", { n: sheets.toLocaleString("en-AU"), pack: SHEETS_PER_PACK })} {tr("Allow a few extra for torn sheets and trimming.")}
+          {tr("You use {n} whole sheets a week. A packet has {pack}.", { n: sheets.toLocaleString("en-AU"), pack: SHEETS_PER_PACK })} {tr("Allow a few extra for torn sheets and trimming.")}
         </span>
       </output>
     </div>

@@ -183,12 +183,21 @@ export function ProductCard({ p, signedIn, morph, eager }: { p: CatalogItem; sig
   );
 }
 
-/** How many sheets of nori are in a packet and a carton: "50 sheets / packet, 5,000 / carton". */
+/** How many sheets of nori are in a packet and a carton, and the pieces when each is cut in two. */
 export function SheetCount({ sheets }: { sheets: NonNullable<ReturnType<typeof sheetsIn>> }) {
-  return sheets.carton ? (
-    <T vars={{ pack: sheets.pack, carton: sheets.carton.toLocaleString("en-AU") }}>{"{pack} sheets / packet, {carton} / carton"}</T>
-  ) : (
-    <T vars={{ pack: sheets.pack }}>{"{pack} sheets / packet"}</T>
+  return (
+    <>
+      {sheets.carton ? (
+        <T vars={{ pack: sheets.pack, carton: sheets.carton.toLocaleString("en-AU") }}>{"{pack} sheets / packet, {carton} / carton"}</T>
+      ) : (
+        <T vars={{ pack: sheets.pack }}>{"{pack} sheets / packet"}</T>
+      )}
+      {sheets.halves && (
+        <span className="block">
+          <T vars={{ n: sheets.halves }}>{"Cut in half: {n} pieces / packet"}</T>
+        </span>
+      )}
+    </>
   );
 }
 

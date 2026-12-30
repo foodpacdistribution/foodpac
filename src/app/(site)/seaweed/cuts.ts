@@ -29,17 +29,18 @@ export function pieceSize(c: Cut): [number, number] {
 /** The sizes nori is sold in, as written in the products' names. */
 const SIZES = { full: /full|整张/i, "16.5": /16\.5/, "10.5": /10\.5/ };
 
-/** Sheets in a packet of the nori we sell, whichever of the three sizes. */
+/** Whole sheets in a packet of the nori we sell, whichever size they are then cut to. */
 export const SHEETS_PER_PACK = 50;
 
 /**
- * Sheets in a packet, and in a carton when it's sold by that too; null for anything but nori in
+ * Whole sheets in a packet, and in a carton when it's sold by that too, with the pieces in a
+ * packet for the 10.5 cm cut (each sheet cut in two); null for anything but nori in
  * our three sizes sold by the packet (another nori product may be packed differently).
  */
-export function sheetsIn(p: { name: string; packSize: string; unit: string }): { pack: number; carton: number | null } | null {
+export function sheetsIn(p: { name: string; packSize: string; unit: string }): { pack: number; carton: number | null; halves: number | null } | null {
   if (!isNori(p) || !/^(packet|pack|pkt|pk)s?$/i.test(p.unit.trim()) || !Object.values(SIZES).some((size) => size.test(p.name))) return null;
   const per = cartonSize(p.packSize, p.unit);
-  return { pack: SHEETS_PER_PACK, carton: per && per * SHEETS_PER_PACK };
+  return { pack: SHEETS_PER_PACK, carton: per && per * SHEETS_PER_PACK, halves: SIZES["10.5"].test(p.name) ? SHEETS_PER_PACK * 2 : null };
 }
 
 /** The product sold in the size a cut starts from, read from its name ("10.5 cut nori", "Full size nori"), in stock first. */
@@ -48,11 +49,8 @@ export function productFor<P extends { name: string; stock: number }>(buy: Cut["
   return fits.find((p) => p.stock > 0) ?? fits[0];
 }
 
-/**
- * Sheets needed for a week of `perDay` pieces over `days` open days, counted in the size the
- * dish is bought in: a ready-cut sheet makes one piece, a full one is cut up in the kitchen.
- */
-export const sheetsPerWeek = (c: Cut, perDay: number, days: number) => Math.ceil((perDay * days) / (c.buy === "full" ? piecesPerSheet(c) : 1));
+/** Whole sheets needed for a week of `perDay` pieces, over `days` open days. */
+export const sheetsPerWeek = (c: Cut, perDay: number, days: number) => Math.ceil((perDay * days) / piecesPerSheet(c));
 
 export const packsFor = (sheets: number) => Math.ceil(sheets / SHEETS_PER_PACK);
 
