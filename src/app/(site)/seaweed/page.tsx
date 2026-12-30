@@ -10,7 +10,7 @@ import { shareCard } from "../share-card";
 import { ProductCard } from "../shop-ui";
 import { getShopper } from "../shopper";
 import { SITE, siteInfo } from "../site-info";
-import { isSeaweed } from "./cuts";
+import { isNori, isSeaweed } from "./cuts";
 import { NoriCutter, SheetCalculator } from "./nori-tools";
 
 /**
@@ -48,7 +48,10 @@ export default async function SeaweedPage() {
     ...["nori", "seaweed", "海苔", "紫菜"].map((q) => listCatalog(db, shopper, { q, inStockFirst: true })),
   ]);
   // One of each; the search also reads descriptions, so what only mentions nori is left out.
-  const items = [...new Map(found.flat().filter(isSeaweed).map((p) => [p.id, p])).values()].sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0));
+  const items = [...new Map(found.flat().filter(isSeaweed).map((p) => [p.id, p])).values()].sort(
+    // Nori before other seaweed (salad), and what's in stock first.
+    (a, b) => Number(isNori(b)) - Number(isNori(a)) || Number(b.stock > 0) - Number(a.stock > 0),
+  );
   const h2 = "font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl";
 
   return (
@@ -59,7 +62,7 @@ export default async function SeaweedPage() {
           "@type": "BreadcrumbList",
           itemListElement: [
             { "@type": "ListItem", position: 1, name: tr("Home"), item: url("/") },
-            { "@type": "ListItem", position: 2, name: tr("Seaweed"), item: url("/seaweed") },
+            { "@type": "ListItem", position: 2, name: tr("Nori"), item: url("/seaweed") },
           ],
         }}
       />
@@ -80,12 +83,12 @@ export default async function SeaweedPage() {
               </a>
             </div>
           </div>
-          <NoriCutter />
+          <NoriCutter products={items.map(({ sku, name, stock }) => ({ sku, name, stock }))} />
         </div>
       </section>
 
       <section id="products" className="mx-auto max-w-6xl scroll-mt-28 px-4 py-12 sm:px-6 sm:py-16">
-        <h2 className={h2}>{tr("Our nori")}</h2>
+        <h2 className={h2}>{tr("Nori and seaweed in our range")}</h2>
         {items.length ? (
           <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 sm:gap-y-9 lg:grid-cols-4 lg:gap-x-6">
             {items.map((p) => (

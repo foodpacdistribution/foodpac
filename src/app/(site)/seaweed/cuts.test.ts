@@ -1,17 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { CUTS, isSeaweed, pieceSize, sheetsPerWeek } from "./cuts";
+import { CUTS, isSeaweed, productFor, piecesPerSheet, pieceSize, sheetsPerWeek } from "./cuts";
 
 const cut = (id: string) => CUTS.find((c) => c.id === id)!;
 
 describe("nori cuts", () => {
   it("sizes each piece from the 19 × 21 cm sheet", () => {
-    expect(CUTS.map(pieceSize)).toEqual([[19, 21], [10.5, 19], [7, 19], [3.5, 19], [5.3, 9.5]]);
+    expect(CUTS.map(pieceSize)).toEqual([[19, 21], [16.5, 19], [10.5, 19], [7, 19], [3.5, 19], [5.3, 9.5]]);
   });
 
   it("rounds a week's sheets up to whole ones", () => {
     expect(sheetsPerWeek(cut("half"), 60, 6)).toBe(180);
     expect(sheetsPerWeek(cut("gunkan"), 10, 5)).toBe(9);
     expect(sheetsPerWeek(cut("full"), 0, 7)).toBe(0);
+  });
+});
+
+describe("productFor", () => {
+  const shelf = [
+    { name: "10.5 cut nori 10.5 切海苔", stock: 3 },
+    { name: "16.5 cut nori 16.5 切海苔", stock: 3 },
+    { name: "Full size nori 海苔", stock: 3 },
+    { name: "AZUMA FOOD seaweed salad 1kg, full tray", stock: 9 },
+  ];
+  it("finds the size each cut starts from", () => {
+    expect(productFor("full", shelf)?.name).toBe("Full size nori 海苔");
+    expect(productFor("16.5", shelf)?.name).toMatch(/^16\.5/);
+    expect(productFor("10.5", shelf)?.name).toMatch(/^10\.5/);
+    expect(productFor("full", shelf.slice(3))).toBeUndefined();
+  });
+  it("doesn't count the strip left over from the 16.5 cm cut", () => {
+    expect(piecesPerSheet(cut("medium"))).toBe(1);
   });
 });
 

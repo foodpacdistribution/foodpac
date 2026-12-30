@@ -1,44 +1,45 @@
 "use client";
 
 import { useState } from "react";
+import Link from "@/components/link";
 import { useT } from "@/components/i18n";
 import { cx } from "@/components/ui";
-import { CUTS, pieceSize, piecesPerSheet, SHEET, sheetsPerWeek } from "./cuts";
+import { CUTS, pieceSize, piecesPerSheet, productFor, SHEET, sheetsPerWeek } from "./cuts";
 
 /** A sheet of nori, drawn to scale, that comes apart into the pieces each dish needs. */
-export function NoriCutter() {
+export function NoriCutter({ products }: { products: { sku: string; name: string; stock: number }[] }) {
   const tr = useT();
   const [id, setId] = useState("half");
   const cut = CUTS.find((c) => c.id === id)!;
   const n = piecesPerSheet(cut);
   const [a, b] = pieceSize(cut);
+  const product = productFor(cut.buy, products);
 
   return (
     <div className="grid items-center gap-x-8 gap-y-6 sm:grid-cols-[minmax(0,1fr)_13rem]">
       <div className="mx-auto w-full max-w-[17rem] sm:max-w-none">
         <div aria-hidden className="grid grid-cols-[minmax(0,1fr)_2.25rem] gap-y-2 text-xs text-leaf-900/60 tabular-nums">
           <div className="relative" style={{ aspectRatio: `${SHEET.width} / ${SHEET.height}` }}>
-            {Array.from({ length: n }, (_, i) => {
-              const col = i % cut.cols;
-              const row = Math.floor(i / cut.cols);
-              return (
+            {cut.rows.flatMap((height, row) => {
+              const top = cut.rows.slice(0, row).reduce((t, h) => t + h, 0);
+              return Array.from({ length: cut.cols }, (_, col) => (
                 <span
-                  key={`${id}-${i}`}
-                  className="nori-piece absolute"
+                  key={`${id}-${row}-${col}`}
+                  className={cx("nori-piece absolute", cut.offcut && row === cut.rows.length - 1 && "opacity-30")}
                   style={
                     {
                       left: `${(col / cut.cols) * 100}%`,
-                      top: `${(row / cut.rows) * 100}%`,
+                      top: `${(top / SHEET.height) * 100}%`,
                       width: `${100 / cut.cols}%`,
-                      height: `${100 / cut.rows}%`,
-                      backgroundSize: `${cut.cols * 100}% ${cut.rows * 100}%`,
-                      backgroundPosition: `${cut.cols > 1 ? (col / (cut.cols - 1)) * 100 : 0}% ${cut.rows > 1 ? (row / (cut.rows - 1)) * 100 : 0}%`,
+                      height: `${(height / SHEET.height) * 100}%`,
+                      backgroundSize: `${cut.cols * 100}% ${(SHEET.height / height) * 100}%`,
+                      backgroundPosition: `${cut.cols > 1 ? (col / (cut.cols - 1)) * 100 : 0}% ${height < SHEET.height ? (top / (SHEET.height - height)) * 100 : 0}%`,
                       "--dx": `${(col - (cut.cols - 1) / 2) * 7}px`,
-                      "--dy": `${(row - (cut.rows - 1) / 2) * 7}px`,
+                      "--dy": `${(row - (cut.rows.length - 1) / 2) * 7}px`,
                     } as React.CSSProperties
                   }
                 />
-              );
+              ));
             })}
           </div>
           <span className="flex items-center pl-3 whitespace-nowrap">21 cm</span>
@@ -64,12 +65,17 @@ export function NoriCutter() {
             ))}
           </div>
         </fieldset>
-        <div aria-live="polite" className="mt-5 sm:min-h-36">
+        <div aria-live="polite" className="mt-5 sm:min-h-44">
           <p className="font-display text-xl leading-tight font-semibold tracking-tight">
-            {n === 1 ? tr("One whole sheet") : tr("{n} pieces from a sheet", { n })}
+            {cut.offcut ? tr("One piece from a sheet") : n === 1 ? tr("One whole sheet") : tr("{n} pieces from a sheet", { n })}
           </p>
           <p className="mt-1 text-sm text-leaf-900/70 tabular-nums">{tr("{a} × {b} cm each", { a, b })}</p>
           <p className="mt-2 text-sm leading-relaxed text-leaf-900/70">{tr(cut.text)}</p>
+          {product && (
+            <Link href={`/products/${encodeURIComponent(product.sku)}`} className="mt-3 inline-block py-1 text-sm font-semibold text-leaf-800 underline decoration-leaf-800/30 underline-offset-2 hover:decoration-leaf-800">
+              {product.name}
+            </Link>
+          )}
         </div>
       </div>
     </div>
@@ -111,7 +117,7 @@ export function SheetCalculator() {
         </label>
       </div>
       <output className="block">
-        <span className="block font-display text-3xl font-semibold tracking-tight tabular-nums">{tr("{n} sheets a week", { n: sheets.toLocaleString("en-AU") })}</span>
+        <span className="block font-display text-3xl font-semibold tracking-tight tabular-nums">{tr("{n} full sheets a week", { n: sheets.toLocaleString("en-AU") })}</span>
         <span className="mt-1 block text-sm text-leaf-900/70">{tr("Allow a few extra for torn sheets and trimming.")}</span>
       </output>
     </div>
