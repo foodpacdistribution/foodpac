@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { customers, deliveryEvents, deliveryProofs, products, salesOrderItems, salesOrders } from "./db/schema";
 import { productImageUrl } from "./product-image";
-import { dueSql } from "./sale-payments";
+import { dueSql, notAwaitingCard } from "./sale-payments";
 import { invoiceNo } from "./doc-numbers";
 import { shippingFor } from "./delivery-state";
 import { todayIn } from "./time";
@@ -32,9 +32,9 @@ export const issuedText = (so: Pick<SO, "invoiceStatus" | "invoiceDate" | "creat
 /** A 'YYYY-MM-DD' day as an instant that falls on that day in Australian timezones, for formatting. */
 export const dayAt = (day: string) => new Date(`${day}T12:00:00Z`);
 
-/** An invoice the customer still has to pay: final, unpaid, not cancelled (card orders are Stripe's). */
+/** An invoice the customer still has to pay: final, unpaid, not cancelled (a card order not paid yet is Stripe's). */
 export const openInvoice = () =>
-  and(eq(salesOrders.invoiceStatus, "final"), eq(salesOrders.paymentStatus, "unpaid"), ne(salesOrders.status, "cancelled"), ne(salesOrders.paymentMethod, "card"));
+  and(eq(salesOrders.invoiceStatus, "final"), eq(salesOrders.paymentStatus, "unpaid"), ne(salesOrders.status, "cancelled"), notAwaitingCard());
 
 /**
  * A customer's open (final, unpaid) invoices, oldest first, with what's owing and overdue.

@@ -10,7 +10,7 @@ import { accountStatement, dayAt, invoiceDay } from "./invoices";
 import { invoiceNo } from "./doc-numbers";
 import { invoicePdf } from "./invoice-pdf";
 import { reportError } from "./report-error";
-import { amountDue, aud, DELIVERY_STATE, PAYMENT_METHOD_LABEL } from "./money";
+import { amountDue, aud, awaitingCard, DELIVERY_STATE, PAYMENT_METHOD_LABEL } from "./money";
 import { shippingOf } from "./delivery-state";
 import { getSettings } from "./planning";
 import { SITE, siteInfo } from "@/app/(site)/site-info";
@@ -609,7 +609,7 @@ ${statementTable(
     ? note(`<strong>Still to send</strong> (${esc(DELIVERY_STATE[shipping.state].label.toLowerCase())})<br>${stillText.map(esc).join("<br>")}<br>These come separately, with their own invoice, once they're in stock.`)
     : "";
   const bank =
-    !paid && so.paymentMethod !== "card" && s.bankDetails
+    !paid && !awaitingCard(so) && s.bankDetails
       ? note(`<strong>How to pay</strong><br>${esc(s.bankDetails).replace(/\n/g, "<br>")}<br>Please use <strong>${esc(inv)}</strong> as the reference.`)
       : "";
 
@@ -632,7 +632,7 @@ ${statementTable(
           `Total owing ${aud(statement.owingCents)}`,
         ]
       : ["Your account is all paid up. Thank you."]),
-    ...(!paid && s.bankDetails && so.paymentMethod !== "card" ? ["", "How to pay:", s.bankDetails, `Reference: ${inv}`] : []),
+    ...(!paid && s.bankDetails && !awaitingCard(so) ? ["", "How to pay:", s.bankDetails, `Reference: ${inv}`] : []),
     "",
     `View or print the invoice: ${link}`,
   ].join("\n");

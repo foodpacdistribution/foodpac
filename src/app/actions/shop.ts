@@ -21,6 +21,7 @@ import { assertCanOrder, isHeld } from "@/lib/holds";
 import { changeMyOrder, type MyLine } from "@/lib/customer-order-edit";
 import { productImageUrl } from "@/lib/product-image";
 import { bindInlineSession, inlineSession, openCardSession, openInlineSession } from "@/lib/payments";
+import { awaitingCard } from "@/lib/money";
 import { cancelAndRefund } from "@/lib/refunds";
 import { askForReturn, type ReturnRequest } from "@/lib/return-requests";
 import { readUnsubscribeToken } from "@/lib/restock";
@@ -416,7 +417,7 @@ export async function checkout(_prev: unknown, form: FormData) {
     revalidateShop();
     revalidatePath("/admin/sales");
 
-    if (so.paymentMethod === "card" && so.paymentStatus !== "paid") {
+    if (awaitingCard(so)) {
       // Opened now either way, so its 30-minute expiry releases the stock if the customer walks away.
       const session = await openCardSession(so, customer.email ?? user.email, await requestOrigin());
       redirect(stripeEmbedded() ? `/checkout/pay?order=${so.id}` : session.url!);

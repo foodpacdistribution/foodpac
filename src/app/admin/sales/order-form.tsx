@@ -117,6 +117,9 @@ export type OrderFormProps = {
     discountCents: number;
     /** The customer collects it from the warehouse. */
     pickup: boolean;
+    /** Received for it so far (by card, transfer…), and store credit used on it. */
+    paidCents: number;
+    creditAppliedCents: number;
     lines: { productId: string; qty: number; unitPriceCents: number; by?: SellBy }[];
     reserved: Record<string, number>;
     /** Why the delivery day, time and address can't change (the goods have gone), or null. */
@@ -231,6 +234,8 @@ export function OrderForm(p: OrderFormProps) {
   const creditAvailable = p.mode === "new" && customerId ? (p.credits[customerId] ?? 0) : 0;
   const creditMax = Math.min(creditAvailable, totals.totalCents);
   const creditCents = useCredit && creditMax > 0 ? Math.min(creditMax, creditInput === null ? creditMax : (toCents(creditInput) ?? 0)) : 0;
+  // Editing an order money came in for: what this change leaves to pay, or gives back as store credit.
+  const settledCents = o ? o.paidCents + o.creditAppliedCents : 0;
   const waitingLines = parsed.filter((l) => waitingFor(l.units, l.p.stock + (o?.reserved[l.productId] ?? 0)) > 0);
 
   const pickCustomer = (c: FormCustomer) => {
@@ -619,7 +624,28 @@ export function OrderForm(p: OrderFormProps) {
                     <dd className="tabular-nums">{aud(totals.totalCents - creditCents)}</dd>
                   </div>
                 )}
+                {settledCents > 0 && (
+                  <>
+                    <div className="flex justify-between text-slate-600">
+                      <dt>{tr("Already paid")}</dt>
+                      <dd className="tabular-nums">−{aud(settledCents)}</dd>
+                    </div>
+                    {settledCents !== totals.totalCents && (
+                      <div className="flex justify-between text-base font-semibold text-slate-900">
+                        <dt>{tr(settledCents > totals.totalCents ? "To store credit" : "Still to pay")}</dt>
+                        <dd className="tabular-nums">{aud(Math.abs(totals.totalCents - settledCents))}</dd>
+                      </div>
+                    )}
+                  </>
+                )}
               </dl>
+              {settledCents > 0 && settledCents !== totals.totalCents && (
+                <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900 ring-1 ring-blue-200">
+                  {settledCents > totals.totalCents
+                    ? tr("This order now costs less than what was paid. When you save, the difference goes to the customer's store credit.")
+                    : tr("This order now costs more than what was paid. When you save, the difference is still to pay: record the payment on the order once it comes in.")}
+                </p>
+              )}
               {p.mode === "new" && customer?.firstOrderOffer && (
                 <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
                   {totals.subtotalCents >= customer.firstOrderOffer.minCents

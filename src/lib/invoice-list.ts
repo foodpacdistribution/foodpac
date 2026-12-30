@@ -4,7 +4,7 @@ import type { DB } from "./db";
 import { customers, salesOrders } from "./db/schema";
 import { orderNoSearch } from "./doc-numbers";
 import { invoiceDaySql } from "./invoices";
-import { dueSql } from "./sale-payments";
+import { dueSql, notAwaitingCard } from "./sale-payments";
 
 // The Invoices page: every tax invoice (all customers, or one), to look through and download.
 
@@ -67,7 +67,7 @@ export async function listInvoices(db: DB, f: InvoiceFilters, timeZone: string, 
       totalCents: salesOrders.totalCents,
       creditAppliedCents: salesOrders.creditAppliedCents,
       paidCents: paidSql,
-      paymentMethod: salesOrders.paymentMethod,
+      awaitingCard: sql<boolean>`not (${notAwaitingCard()})`,
       dueCents: sql<number>`(case when ${salesOrders.paymentStatus} = 'unpaid' then ${dueSql} else 0 end)::int`,
       paymentStatus: salesOrders.paymentStatus,
       emailed: sql<boolean>`${salesOrders.invoiceSentAt} is not null`,

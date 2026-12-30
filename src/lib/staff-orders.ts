@@ -12,7 +12,8 @@ import { createDeliveryOrder, dueIn } from "./shop";
 import { assertNotHeld } from "./holds";
 import { fillWaiting, reserveStock, returnStock } from "./stock-allocation";
 import { cartonSize } from "./stock-units";
-import { aud } from "./money";
+import { awaitingCard } from "./money";
+import { paymentsToCredit, recordOnline } from "./sale-payments";
 import { issueInvoice } from "./invoices";
 
 /** An order as staff type it in: for phone and email orders, or changes a customer asks for. */
@@ -162,10 +163,14 @@ async function confirmNow(tx: DB, id: string) {
   return so;
 }
 
-/** Why an order can't be changed at all, or null if it can. A tax invoice can be changed: stock follows. */
-export function editBlocker(so: Pick<typeof salesOrders.$inferSelect, "status" | "paymentMethod">) {
+/**
+ * Why an order can't be changed at all, or null if it can. A tax invoice can be changed (stock follows),
+ * and so can a paid order, card or not (what was paid follows: see updateStaffOrder).
+ */
+export function editBlocker(so: Pick<typeof salesOrders.$inferSelect, "status" | "paymentMethod" | "paymentStatus" | "paidCents">) {
   if (so.status === "cancelled") return "This order is cancelled.";
-  if (so.paymentMethod === "card") return "Card orders can't be changed after payment. Cancel it and enter a new order instead.";
+  // The customer may be paying the old total this very moment.
+  if (awaitingCard(so)) return "This card order hasn't been paid yet, so it can't be changed. It can once the payment has come through.";
   return null;
 }
 
@@ -185,8 +190,11 @@ export function deliveryLocked(so: Pick<typeof salesOrders.$inferSelect, "fulfil
  * Changes an order's lines, prices and delivery details. Stock follows the change: more of a
  * product takes from the shelf (or waits), less gives back what was reserved, then waiting orders
  * get any stock that came free.
+ *
+ * So does the money on a paid order: costing more, the difference is still to pay; costing less, what
+ * was paid beyond the new total becomes store credit (`creditedCents`). `by`: the staff member.
  */
-export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit<StaffOrderInput, "customerId">, today: string) {
+export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit<StaffOrderInput, "customerId">, today: string, by: string | null = null) {
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
   if (!so) throw new UserError("Order not found.");
   const [delivery] = so.deliveryOrderId ? await db.select().from(orders).where(eq(orders.id, so.deliveryOrderId)).limit(1) : [];
@@ -209,7 +217,10 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
   const result = await db.transaction(async (t) => {
     const tx = t as unknown as DB;
     // Payments can arrive while the order is being changed: what's been paid is read again, locked.
-    const [{ paidCents, creditAppliedCents, paymentStatus, totalCents }] = await tx.select().from(salesOrders).where(eq(salesOrders.id, so.id)).for("update");
+    const [now] = await tx.select().from(salesOrders).where(eq(salesOrders.id, so.id)).for("update");
+    const { creditAppliedCents, paymentStatus, totalCents } = now;
+    const blockedNow = editBlocker(now);
+    if (blockedNow) throw new UserError(blockedNow);
     const old = await tx.select().from(salesOrderItems).where(eq(salesOrderItems.salesOrderId, so.id));
     const byId = await productsFor(tx, [...new Set([...lines.map((l) => l.productId), ...old.flatMap((o) => (o.productId ? [o.productId] : []))])]);
     const freed: string[] = [];
@@ -256,14 +267,19 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
     // A promotion code used on it still counts: the same percentage of the goods as they are now, or the same amount.
     const goodsCents = kept.reduce((t, l) => t + l.qty * l.unitPriceCents, 0);
     const totals = orderTotals(kept, input.deliveryFeeCents, discountAfterChange(so, goodsCents));
-    if (totals.totalCents < paidCents) throw new UserError(`${aud(paidCents)} has already been received for this order, which is more than the new total of ${aud(totals.totalCents)}. Remove the payment first.`);
-    const covered = creditAppliedCents + paidCents;
+    // Paid online: how much is written down before the total it was paid for changes.
+    const received = now.paidCents + (totals.totalCents !== totalCents ? await recordOnline(tx, now) : 0);
+    const covered = creditAppliedCents + received;
+    // More was paid than it now costs: the rest is theirs to spend, as store credit.
+    const paidCents = Math.min(received, totals.totalCents);
+    if (received > paidCents) await paymentsToCredit(tx, now, received - paidCents, by);
     const dateChanged = input.deliveryDate !== so.deliveryDate;
     const [customer] = await tx.select({ paymentTerms: customers.paymentTerms }).from(customers).where(eq(customers.id, so.customerId)).limit(1);
     await tx
       .update(salesOrders)
       .set({
         ...totals,
+        paidCents,
         deliveryDate: input.deliveryDate,
         recipient: input.recipient.trim(),
         phone: input.phone,
@@ -285,7 +301,7 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
       })
       .where(eq(salesOrders.id, so.id));
     // Now cheaper than the credit used on it: the extra credit goes back to the customer.
-    if (covered > totals.totalCents) await releaseOrderCredit(tx, { ...so, creditAppliedCents }, totals.totalCents - paidCents, "Order reduced", null);
+    if (covered > totals.totalCents) await releaseOrderCredit(tx, { ...so, creditAppliedCents }, totals.totalCents - paidCents, "Order reduced", by);
 
     // The delivery follows: new day or address takes it off any planned route until it's re-planned.
     // Turned into a pickup: off any route it was on (it stays in the warehouse from now on).
@@ -314,7 +330,7 @@ export async function updateStaffOrder(db: DB, salesOrderId: string, input: Omit
       regeocode = addressChanged && !pickup;
     }
     const filled = await fillWaiting(tx, freed);
-    return { filled, regeocode, previousDate: so.deliveryDate };
+    return { filled, regeocode, previousDate: so.deliveryDate, creditedCents: Math.max(0, covered - totals.totalCents) };
   });
   return { ...result, deliveryOrderId: delivery?.id ?? null };
 }

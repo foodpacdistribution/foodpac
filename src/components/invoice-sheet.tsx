@@ -4,7 +4,7 @@ import { prettyDate } from "@/lib/dates";
 import type { customers, salesOrderItems, salesOrders } from "@/lib/db/schema";
 import { invoiceFigures } from "@/lib/invoice-figures";
 import type { Shipping } from "@/lib/delivery-state";
-import { aud, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
+import { aud, awaitingCard, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "@/lib/money";
 import { asSold } from "@/lib/stock-units";
 import { Logo } from "./brand";
 import { T } from "./i18n";
@@ -272,7 +272,7 @@ export function InvoicePaper({
         <footer className="keep mt-auto pt-10 text-[11.5px] leading-relaxed text-neutral-700">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
-              {!cancelled && bankDetails && so.paymentMethod !== "card" && so.paymentStatus === "unpaid" && (
+              {!cancelled && bankDetails && !awaitingCard(so) && so.paymentStatus === "unpaid" && (
                 <>
                   <p className="whitespace-pre-wrap uppercase">{bankDetails}</p>
                   <p className="mt-1 uppercase">

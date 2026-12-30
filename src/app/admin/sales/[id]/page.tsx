@@ -13,7 +13,7 @@ import { customerEmail } from "@/lib/notify";
 import { customerReturns, customers, orderRefunds, orders, quotes, salesOrderItems, salesOrders, users } from "@/lib/db/schema";
 import { creditBalance } from "@/lib/credit";
 import { CUSTOMER_RETURN_STATUS } from "@/lib/customer-return-labels";
-import { amountDue, aud, DELIVERY_STATE, isPartPaid, SHIPPING, shipStage, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
+import { amountDue, aud, awaitingCard, DELIVERY_STATE, isPartPaid, SHIPPING, shipStage, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL, SALES_STATUS } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { mayServeId } from "@/lib/rep-scope";
 import { editBlocker } from "@/lib/staff-orders";
@@ -25,7 +25,7 @@ import { invoiceNo } from "@/lib/doc-numbers";
 import { invoiceDay } from "@/lib/invoices";
 import { shippingOf } from "@/lib/delivery-state";
 import { Payments } from "./payments";
-import { paymentsFor } from "@/lib/sale-payments";
+import { paidOnline, paymentsFor } from "@/lib/sale-payments";
 import { ApplyCredit, MoveDay, SaleActions, SendBackOrder, SplitInvoice, SplitWaiting } from "./sale-actions";
 import { splitBlocker } from "@/lib/back-orders";
 import { T, Tx } from "@/components/i18n";
@@ -155,7 +155,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               lines={items.map((it) => ({ id: it.id, name: it.name, sku: it.sku, qty: it.qty, unit: it.unit, waiting: it.backorderQty, unitPriceCents: it.unitPriceCents }))}
             />
           )}
-        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} paymentMethod={so.paymentMethod} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} pickup={so.pickup} />
+        <SaleActions id={so.id} status={so.status} paymentStatus={so.paymentStatus} awaitingCard={awaitingCard(so)} card={so.paymentMethod === "card"} recorded={so.paidCents > 0} ship={ship} canCancel={canCancel} isAdmin={me.role === "admin"} pickup={so.pickup} />
         </div>}
       </div>
 
@@ -377,8 +377,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               {office && so.status !== "cancelled" && so.paymentStatus === "unpaid" && credit > 0 && dueCents > 0 && <ApplyCredit id={so.id} maxCents={Math.min(dueCents, Math.round(credit * 100))} />}
               <Payments
                 orderId={so.id}
-                payments={payments.map((p) => ({ id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, method: p.method, reference: p.reference, notes: p.notes, by: p.by, removed: !!p.voidedAt }))}
-                dueCents={office && so.status !== "cancelled" && so.paymentMethod !== "card" && so.paymentStatus === "unpaid" ? dueCents : 0}
+                payments={payments.map((p) => ({ id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, method: p.method, reference: p.reference, notes: p.notes, by: p.by, removed: !!p.voidedAt, online: paidOnline(so, p) }))}
+                dueCents={office && so.status !== "cancelled" && !awaitingCard(so) && so.paymentStatus === "unpaid" ? dueCents : 0}
                 today={today}
                 canRemove={office}
               />
