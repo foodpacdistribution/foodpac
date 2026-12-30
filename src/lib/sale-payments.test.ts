@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { DB } from "./db";
 import { schema } from "./db";
-import { applyCreditToOrder, postCredit } from "./credit";
+import { applyCreditToOrder, creditBalance, postCredit } from "./credit";
 import { customers, products, salesOrders, settings, users } from "./db/schema";
 import { accountStatement } from "./invoices";
 import { amountDue } from "./money";
@@ -117,12 +117,15 @@ describe("what a part-paid customer owes", () => {
 });
 
 describe("changing or cancelling an order money came in for", () => {
-  it("can't be cancelled, or cut below what was paid", async () => {
+  it("can't be cancelled; cut below what was paid, the rest becomes store credit", async () => {
+    await customer();
     const so = await place();
     await pay(so.id, 4000);
     await expect(cancelOrder(db, so.id)).rejects.toThrow(/\$40\.00 has been received/);
-    await expect(updateStaffOrder(db, so.id, line(2), today)).rejects.toThrow(/already been received/);
-    expect(await get(so.id)).toMatchObject({ status: "confirmed", totalCents: 11000, paidCents: 4000 });
+    expect(await updateStaffOrder(db, so.id, line(2), today, staff)).toMatchObject({ creditedCents: 1800 });
+    expect(await get(so.id)).toMatchObject({ status: "confirmed", totalCents: 2200, paidCents: 2200, paymentStatus: "paid" });
+    expect(await creditBalance(db, cust)).toBe(18);
+    expect((await paymentsFor(db, so.id)).map((p) => [p.amountCents, p.notes, p.voidedAt])).toEqual([[2200, "$18.00 turned into store credit: order reduced", null]]);
   });
 
   it("is paid when cut down to what was received, and owes the rest when it grows", async () => {

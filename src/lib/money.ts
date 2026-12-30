@@ -24,6 +24,12 @@ export const SALE_PAYMENT_METHOD = { bank_transfer: "Bank transfer", cash: "Cash
 /** What's left to pay on an unpaid order: its total less store credit used and payments received. */
 export const amountDue = (so: { totalCents: number; creditAppliedCents: number; paidCents: number }) => Math.max(0, so.totalCents - so.creditAppliedCents - so.paidCents);
 
+/**
+ * A card order nobody has paid yet: only Stripe can take the money for it. One that was paid and has
+ * been changed to cost more isn't: the difference is owed like on any other order.
+ */
+export const awaitingCard = (so: { paymentMethod: string; paymentStatus: string; paidCents: number }) => so.paymentMethod === "card" && so.paymentStatus !== "paid" && so.paidCents === 0;
+
 /** Still owed, but some of it has been received. */
 export const isPartPaid = (so: { paymentStatus: string; paidCents: number }) => so.paymentStatus === "unpaid" && so.paidCents > 0;
 

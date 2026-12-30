@@ -13,7 +13,7 @@ import { prettyDate } from "@/lib/dates";
 import { offerOtherShop } from "@/lib/other-shop";
 import { getDb } from "@/lib/db";
 import { customerReturns, orderRefunds, salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { amountDue, aud, isPartPaid, PAYMENT_METHOD_LABEL } from "@/lib/money";
+import { amountDue, aud, awaitingCard, isPartPaid, PAYMENT_METHOD_LABEL } from "@/lib/money";
 import { getSettings } from "@/lib/planning";
 import { deliveryStatuses } from "@/lib/portal";
 import { stripeEnabled } from "@/lib/stripe";
@@ -60,7 +60,8 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
   ]);
   const day = await dateFormat({ timeZone: s.timezone, dateStyle: "medium" });
   const d = so.deliveryOrderId ? delivery.get(so.deliveryOrderId) : null;
-  const canCancel = so.status !== "cancelled" && so.fulfilment === "new" && (!d || d.stage === "received" || d.stage === "scheduled");
+  // With payments recorded, the office cancels it (the money has to go back first).
+  const canCancel = so.status !== "cancelled" && so.paidCents === 0 && so.fulfilment === "new" && (!d || d.stage === "received" || d.stage === "scheduled");
   const placed = (await dateFormat({ timeZone: s.timezone, dateStyle: "medium", timeStyle: "short" })).format(so.createdAt);
   const change = await changeable(db, so, items, s);
 
@@ -240,7 +241,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
               <FileText className="size-4 text-leaf-700" /> {" "}<T>{"Payment"}</T></h2>
             <p className="mt-2"><Tx>{PAYMENT_METHOD_LABEL[so.paymentMethod]}</Tx></p>
             {so.dueDate && so.paymentStatus === "unpaid" && <p className="text-leaf-900/70"><T>{"Due"}</T>{" "}{<Tx>{prettyDate(so.dueDate)}</Tx>}</p>}
-            {so.paymentMethod === "bank_transfer" && so.paymentStatus === "unpaid" && so.status !== "cancelled" && (
+            {(so.paymentMethod === "bank_transfer" || (so.paymentMethod === "card" && !awaitingCard(so))) && so.paymentStatus === "unpaid" && so.status !== "cancelled" && (
               <p className="mt-2 rounded-xl bg-[#f5f1e8] p-3 text-xs whitespace-pre-wrap text-leaf-900/80">
                 {s.bankDetails || <T>{"Our team will send you our bank details."}</T>}
                 {"\n"}<T>{"Reference:"}</T>{" "}{so.number}

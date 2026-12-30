@@ -8,7 +8,7 @@ import { prettyDate } from "./dates";
 import type { customers, salesOrderItems, salesOrders } from "./db/schema";
 import { invoiceFigures } from "./invoice-figures";
 import type { Shipping } from "./delivery-state";
-import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "./money";
+import { awaitingCard, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, PAYMENT_TERMS_LABEL } from "./money";
 
 // The tax invoice as a PDF, attached to the invoice email. Same content and order as the printed
 // sheet (components/invoice-sheet.tsx), without the photos and signature. The fonts are Noto Sans SC
@@ -201,7 +201,7 @@ export async function invoicePdf({ so, customer, items, issued, bankDetails, sit
   }
 
   // How to pay
-  const pay = !cancelled && bankDetails && so.paymentMethod !== "card" && so.paymentStatus === "unpaid" ? `${bankDetails}\nReference: ${invoiceNo(so.number)}` : "";
+  const pay = !cancelled && bankDetails && !awaitingCard(so) && so.paymentStatus === "unpaid" ? `${bankDetails}\nReference: ${invoiceNo(so.number)}` : "";
   set("r", 9);
   const payH = pay ? doc.heightOfString(pay, { width: W }) + 18 : 0;
   room(payH + 34);

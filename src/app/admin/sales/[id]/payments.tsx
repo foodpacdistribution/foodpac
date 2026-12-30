@@ -9,7 +9,7 @@ import { prettyDate } from "@/lib/dates";
 import type { SalePaymentMethod } from "@/lib/db/schema";
 import { aud, SALE_PAYMENT_METHOD } from "@/lib/money";
 
-type Payment = { id: string; paidOn: string; amountCents: number; method: SalePaymentMethod; reference: string | null; notes: string | null; by: string | null; removed: boolean };
+type Payment = { id: string; paidOn: string; amountCents: number; method: SalePaymentMethod; reference: string | null; notes: string | null; by: string | null; removed: boolean; /** Paid through Stripe: goes back by cancelling the order, not by removing it. */ online: boolean };
 
 /** Money received for the order, and the form to record more while something is due. */
 export function Payments({ orderId, payments, dueCents, today, canRemove }: { orderId: string; payments: Payment[]; dueCents: number; today: string; canRemove: boolean }) {
@@ -39,7 +39,7 @@ export function Payments({ orderId, payments, dueCents, today, canRemove }: { or
                   {p.removed && <span className="ml-1 text-xs">({tr("removed")})</span>}
                   {(p.reference || p.notes || p.by) && <span className="block text-xs break-words text-slate-400">{[p.reference, p.notes, p.by].filter(Boolean).join(" · ")}</span>}
                 </span>
-                {canRemove && !p.removed && (
+                {canRemove && !p.removed && !p.online && (
                   <button
                     type="button"
                     disabled={pending}

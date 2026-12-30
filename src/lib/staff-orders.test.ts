@@ -95,11 +95,15 @@ describe("orders staff enter", () => {
     expect(await stock(cups)).toBe(5);
   });
 
-  it("won't change card, cancelled or dispatched orders", () => {
-    expect(editBlocker({ status: "confirmed", paymentMethod: "card" })).toMatch(/Card/);
-    expect(editBlocker({ status: "cancelled", paymentMethod: "invoice" })).toMatch(/cancelled/);
+  it("won't change cancelled orders, card orders not paid yet, or the day of dispatched ones", () => {
+    const unpaid = { paymentStatus: "unpaid", paidCents: 0 } as const;
+    expect(editBlocker({ status: "pending", paymentMethod: "card", ...unpaid })).toMatch(/hasn't been paid/);
+    expect(editBlocker({ status: "cancelled", paymentMethod: "invoice", ...unpaid })).toMatch(/cancelled/);
+    // Paid by card, and changed since to cost more.
+    expect(editBlocker({ status: "confirmed", paymentMethod: "card", paymentStatus: "paid", paidCents: 0 })).toBeNull();
+    expect(editBlocker({ status: "confirmed", paymentMethod: "card", paymentStatus: "unpaid", paidCents: 5000 })).toBeNull();
     // A tax invoice can still be changed, after delivery too.
-    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice" })).toBeNull();
+    expect(editBlocker({ status: "confirmed", paymentMethod: "invoice", ...unpaid })).toBeNull();
     // Once the goods have gone, the delivery day and address stay; lines and prices don't.
     expect(deliveryLocked({ fulfilment: "packed" }, "planned")).toBeNull();
     expect(deliveryLocked({ fulfilment: "new" }, "dispatched")).toMatch(/shipped/);

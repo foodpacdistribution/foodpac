@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { DB } from "./db";
 import { deliveryEvents, drivers, orderRefunds, salesOrderEvents, type SalesOrderEventKind, salesOrders, salesPayments, users } from "./db/schema";
 import { invoiceNo } from "./doc-numbers";
+import { paidOnline } from "./sale-payments";
 
 /** One line of an order's history. `title` is English for the page to translate, with `vars` filled in. */
 export type HistoryEntry = {
@@ -84,7 +85,8 @@ export async function orderHistory(db: DB, so: typeof salesOrders.$inferSelect):
   // From before the notes began: only the last time is known.
   if (so.invoiceSentAt && !has("invoice_emailed")) out.push({ at: so.invoiceSentAt, kind: "email", title: "Invoice emailed", detail: so.invoiceSentTo });
   if (so.cancelledAt && !has("cancelled") && !has("back_order_cancelled")) out.push({ at: so.cancelledAt, kind: "cancelled", title: "Cancelled" });
-  if (so.paymentMethod === "card" && so.paidAt) out.push({ at: so.paidAt, kind: "money", title: "Paid by card", detail: money(so.totalCents - so.creditAppliedCents) });
+  // Once the order has been changed, what was paid online is among its payments.
+  if (so.paymentMethod === "card" && so.paidAt && !payments.some((p) => paidOnline(so, p))) out.push({ at: so.paidAt, kind: "money", title: "Paid by card", detail: money(so.totalCents - so.creditAppliedCents) });
   if (so.xeroExportedAt) out.push({ at: so.xeroExportedAt, kind: "invoice", title: "Exported to Xero" });
 
   for (const p of payments) {

@@ -33,6 +33,8 @@ export async function settlePayment(db: DB, salesOrderId: string, session: Strip
   }
   const [so] = await db.select().from(salesOrders).where(eq(salesOrders.id, salesOrderId)).limit(1);
   if (!so) return;
+  // Counted already, and the order has cost more since: Stripe saying it again doesn't pay the difference.
+  if (so.status !== "cancelled" && so.paidCents > 0) return;
   if (so.status !== "cancelled" && so.paymentStatus !== "paid") {
     const short = (session.amount_total ?? 0) < amountDue(so);
     if (short || (session.currency ?? "aud") !== "aud") {

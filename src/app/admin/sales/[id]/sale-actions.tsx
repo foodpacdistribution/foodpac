@@ -7,7 +7,7 @@ import { applyOrderCredit, cancelSale, confirmSale, deleteSales, markPaid, markS
 import { Modal, Toast, type ToastMessage } from "@/components/client-ui";
 import { aud } from "@/lib/money";
 import { btn, cx, inputCls } from "@/components/ui";
-import type { PaymentMethod, PaymentStatus, SalesStatus } from "@/lib/db/schema";
+import type { PaymentStatus, SalesStatus } from "@/lib/db/schema";
 import type { ShipStage } from "@/lib/money";
 import { useT } from "@/components/i18n";
 
@@ -239,7 +239,7 @@ export function SendBackOrder({ id, today, customer, canSend, paidCents }: { id:
   );
 }
 
-export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; paymentMethod: PaymentMethod; recorded: boolean; ship: ShipStage; canCancel: boolean; isAdmin: boolean; pickup?: boolean }) {
+export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus: PaymentStatus; /** Paid by card, or going to be: `awaitingCard` while Stripe still has to take it. */ card: boolean; awaitingCard: boolean; recorded: boolean; ship: ShipStage; canCancel: boolean; isAdmin: boolean; pickup?: boolean }) {
   const tr = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -279,13 +279,13 @@ export function SaleActions(p: { id: string; status: SalesStatus; paymentStatus:
           {tr("Not shipped yet")}
         </button>
       )}
-      {p.status !== "cancelled" && p.paymentMethod !== "card" && p.paymentStatus === "unpaid" && (
+      {p.status !== "cancelled" && !p.awaitingCard && p.paymentStatus === "unpaid" && (
         <a href="#payment" className={btn("success")}>
           {tr("Record payment")}
         </a>
       )}
       {/* With payments on record, removing the wrong one is what makes it unpaid again. */}
-      {p.status !== "cancelled" && p.paymentMethod !== "card" && p.paymentStatus === "paid" && !p.recorded && (
+      {p.status !== "cancelled" && !p.card && p.paymentStatus === "paid" && !p.recorded && (
         <button disabled={pending} onClick={() => run(() => markPaid(p.id, false))} className={btn("ghost")}>
           {tr("Mark unpaid")}
         </button>

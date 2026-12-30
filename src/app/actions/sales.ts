@@ -11,13 +11,13 @@ import { assertMayServe, takeOn } from "@/lib/rep-scope";
 import { linkExchangeOrder } from "@/lib/customer-returns";
 import { orderConfirmed, sendInvoice } from "@/lib/notify";
 import { customers, orderRefunds, type FulfilmentStatus, orders, type PaymentMethod, type SalePaymentMethod, salesOrderItems, salesOrders } from "@/lib/db/schema";
-import { amountDue, aud, parseDollars } from "@/lib/money";
+import { amountDue, aud, awaitingCard, parseDollars } from "@/lib/money";
 import { linkQuoteToOrder, quoteForOrder } from "@/lib/quotes";
 import { createStaffOrder, moveSalesToDay, updateStaffOrder } from "@/lib/staff-orders";
 import { inputToMinutes, todayIn } from "@/lib/time";
 import { isRealDate, prettyDate } from "@/lib/dates";
 import { cancelAndRefund, sendRefund } from "@/lib/refunds";
-import { recordPayment, voidPayment } from "@/lib/sale-payments";
+import { notAwaitingCard, recordPayment, voidPayment } from "@/lib/sale-payments";
 import { getSettings, UserError } from "@/lib/planning";
 import { heldSales } from "@/lib/holds";
 import { reportError } from "@/lib/report-error";
@@ -222,7 +222,7 @@ export async function markPaid(id: string, paid: boolean) {
     if (so.status === "cancelled") throw new UserError("This order is cancelled.");
     if (so.paymentMethod === "card" && !paid) throw new UserError("Card payments are refunded by cancelling the order.");
     if (!paid && so.paidCents > 0) throw new UserError("Remove the payment recorded on this order instead.");
-    if (paid && so.paymentMethod !== "card") {
+    if (paid && !awaitingCard(so)) {
       const today = todayIn((await getSettings(db)).timezone);
       await recordPayment(db, id, { method: "bank_transfer", paidOn: today }, today, user.id);
       if (await confirmIfPaid(db, id)) {
@@ -241,7 +241,7 @@ export async function markPaid(id: string, paid: boolean) {
   });
 }
 
-/** Marks several bank-transfer / invoice orders as paid at once, each with a payment of what was due. Cancelled and card orders are skipped. */
+/** Marks several orders as paid at once, each with a payment of what was due. Cancelled orders and card orders not paid yet are skipped. */
 export async function markManyPaid(ids: string[]) {
   return attempt(async () => {
     const user = await assertUser(STAFF);
@@ -250,7 +250,7 @@ export async function markManyPaid(ids: string[]) {
     const rows = await db
       .select({ id: salesOrders.id })
       .from(salesOrders)
-      .where(and(inArray(salesOrders.id, ids.slice(0, 500)), ne(salesOrders.status, "cancelled"), ne(salesOrders.paymentMethod, "card"), eq(salesOrders.paymentStatus, "unpaid")));
+      .where(and(inArray(salesOrders.id, ids.slice(0, 500)), ne(salesOrders.status, "cancelled"), notAwaitingCard(), eq(salesOrders.paymentStatus, "unpaid")));
     let done = 0;
     for (const r of rows) {
       try {
@@ -624,9 +624,9 @@ export async function updateOrderForCustomer(id: string, p: StaffOrderPayload) {
     const db = await getDb();
     const s = await getSettings(db);
     const before = await orderSnapshot(db, id);
-    const r = await updateStaffOrder(db, id, parsePayload(p, s), todayIn(s.timezone));
-    const changed = before ? editSummary(before, await orderSnapshot(db, id)) : null;
-    await logOrder(db, id, user.id, "edited", changed);
+    const r = await updateStaffOrder(db, id, parsePayload(p, s), todayIn(s.timezone), user.id);
+    const changed = [before ? editSummary(before, await orderSnapshot(db, id)) : null, r.creditedCents > 0 ? `${aud(r.creditedCents)} to store credit` : null].filter(Boolean).join(" · ");
+    await logOrder(db, id, user.id, "edited", changed || null);
     if (r.regeocode && r.deliveryOrderId) {
       const deliveryId = r.deliveryOrderId;
       after(async () => geocodeOrderIds(await getDb(), [deliveryId]));

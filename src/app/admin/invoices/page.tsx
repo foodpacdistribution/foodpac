@@ -151,7 +151,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               totalCents: r.totalCents,
               paidCents: r.paidCents,
               dueCents: r.dueCents,
-              canPay: r.paymentStatus === "unpaid" && r.paymentMethod !== "card" && r.dueCents > 0,
+              canPay: r.paymentStatus === "unpaid" && !r.awaitingCard && r.dueCents > 0,
             };
           })}
         />
