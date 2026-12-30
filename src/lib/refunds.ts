@@ -5,9 +5,10 @@ import { postCredit } from "./credit";
 import { type DB, getDb } from "./db";
 import { customerReturns, orderRefunds, salesOrders } from "./db/schema";
 import { esc, layout, officeEmail, rows, sendEmail } from "./email";
-import { aud } from "./money";
+import { amountDue, aud } from "./money";
 import { customerEmail, shopTag } from "./notify";
 import { getSettings, UserError } from "./planning";
+import { takeOffOnline } from "./sale-payments";
 import { cancelOrder } from "./shop";
 import { emailSiteUrl } from "./site-url";
 import { expireCheckoutSession, getCheckoutSession, listRefunds, notRealMoney, refundPayment, StripeRefused, type StripeSession, stripeEnabled } from "./stripe";
@@ -54,16 +55,20 @@ export async function cancelAndRefund(db: DB, so: Order, opts: { to: "original" 
     }
     paid = await left(session);
   }
-  // One card payment for an order split into a back order: each gives back only its own share.
+  // One card payment for an order split into a back order: each gives back only its own share (also
+  // when the other one was cancelled: what was paid for it may have gone to store credit).
   const shared =
     paid && so.stripeSessionId
-      ? (await db.select({ id: salesOrders.id }).from(salesOrders).where(and(eq(salesOrders.stripeSessionId, so.stripeSessionId), ne(salesOrders.id, so.id), ne(salesOrders.status, "cancelled"))).limit(1)).length > 0
+      ? (await db.select({ id: salesOrders.id }).from(salesOrders).where(and(eq(salesOrders.stripeSessionId, so.stripeSessionId), ne(salesOrders.id, so.id))).limit(1)).length > 0
       : false;
-  const cents = Math.min(paid?.leftCents ?? 0, shared ? so.totalCents : Infinity);
+  let cents = 0;
   const refund = await db.transaction(async (t) => {
     const tx = t as unknown as DB;
-    const before = (await tx.select({ status: salesOrders.status }).from(salesOrders).where(eq(salesOrders.id, so.id)).for("update"))[0];
-    if (before?.status === "cancelled") return null;
+    const [now] = await tx.select().from(salesOrders).where(eq(salesOrders.id, so.id)).for("update");
+    if (!now || now.status === "cancelled") return null;
+    // Changed since it was paid: only what's still on it goes back (the rest is store credit already).
+    const online = now.paymentMethod === "card" ? await takeOffOnline(tx, now, opts.by) : null;
+    cents = Math.min(paid?.leftCents ?? 0, online ?? (shared ? amountDue(now) : Infinity));
     await cancelOrder(tx, so.id);
     if (cents <= 0) return null;
     if (opts.to === "credit") {

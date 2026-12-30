@@ -20,6 +20,11 @@ const { completeCustomerReturn, receiveCustomerReturn, receivedValue, returnFact
 const { answerReturnRequest, askForReturn, returnOptions } = await import("./return-requests");
 const { creditBalance } = await import("./credit");
 const { markCardPaid } = await import("./shop");
+const { updateStaffOrder } = await import("./staff-orders");
+const { paymentsFor, recordPayment, voidPayment } = await import("./sale-payments");
+const { settlePayment } = await import("./payments");
+const { splitBackOrder, declineBackOrder } = await import("./back-orders");
+const { orderHistory } = await import("./order-history");
 
 /** Stripe: one payment and what has gone back of it. */
 let session: { id: string; status: string; payment_status: string; payment_intent: string | null; amount_total: number; metadata: Record<string, string> };
@@ -90,6 +95,79 @@ beforeEach(async () => {
 const order = async () => (await db.select().from(salesOrders).where(eq(salesOrders.id, so.id)))[0];
 const rows = () => db.select().from(orderRefunds);
 const cancel = (to: "original" | "credit" = "original") => cancelAndRefund(db, so, { to, by: user });
+
+describe("changing an order paid online", () => {
+  /** The order as `cups` cups (and the one dim sims), at $11 each with GST. */
+  const change = (cups: number) =>
+    updateStaffOrder(
+      db,
+      so.id,
+      { deliveryDate: today, recipient: "Amy", phone: null, address: "1 St", instructions: null, windowStartMin: null, windowEndMin: null, notes: null, deliveryFeeCents: 0, lines: [{ productId: cup, qty: cups, unitPriceCents: 1000 }, { productId: dim, qty: 1, unitPriceCents: 1000 }] },
+      today,
+      user,
+    );
+  const bank = { method: "bank_transfer" as const, paidOn: today };
+
+  it("owes the difference when it costs more, and is paid once that's in", async () => {
+    await change(4);
+    expect(await order()).toMatchObject({ totalCents: 5500, paidCents: 3300, paymentStatus: "unpaid", status: "confirmed" });
+    expect((await paymentsFor(db, so.id)).map((p) => [p.amountCents, p.method, p.reference])).toEqual([[3300, "card", "Stripe cs_1"]]);
+    expect((await db.select().from(products).where(eq(products.id, cup)))[0].stock).toBe(6);
+    // Stripe telling us about the same payment again doesn't pay the difference.
+    await settlePayment(db, so.id, session as never);
+    expect(await order()).toMatchObject({ paymentStatus: "unpaid" });
+    await expect(voidPayment(db, (await paymentsFor(db, so.id))[0].id, user)).rejects.toThrow(/paid online/);
+    expect(await recordPayment(db, so.id, bank, today, user)).toMatchObject({ paymentStatus: "paid", paidCents: 5500 });
+  });
+
+  it("gives the difference as store credit when it costs less, and refunds only the rest if cancelled", async () => {
+    expect(await change(1)).toMatchObject({ creditedCents: 1100 });
+    expect(await order()).toMatchObject({ totalCents: 2200, paidCents: 2200, paymentStatus: "paid" });
+    expect(await creditBalance(db, shop)).toBe(11);
+    expect(await cancel()).toMatchObject({ cents: 2200, sent: true });
+    expect(await order()).toMatchObject({ status: "cancelled", paymentStatus: "refunded", paidCents: 0 });
+    expect(refunds.map((r) => r.amount)).toEqual([2200]);
+    expect(await creditBalance(db, shop)).toBe(11);
+  });
+
+  it("changes no money when the total stays the same, and shows the payment once in its history", async () => {
+    await change(2);
+    expect(await order()).toMatchObject({ totalCents: 3300, paidCents: 0, paymentStatus: "paid" });
+    expect(await paymentsFor(db, so.id)).toEqual([]);
+    await change(1);
+    const titles = (await orderHistory(db, await order())).filter((h) => h.kind === "money").map((h) => h.title);
+    expect(titles).toEqual(["Payment received {amount}"]);
+  });
+
+  it("isn't cancelled while other money received for it is still here", async () => {
+    await change(4);
+    await recordPayment(db, so.id, bank, today, user);
+    await expect(cancel()).rejects.toThrow(/\$22\.00 has been received/);
+    // Nothing changed: the online payment still counts, and nothing went back.
+    expect(await order()).toMatchObject({ status: "confirmed", paidCents: 5500 });
+    expect(refunds).toEqual([]);
+  });
+
+  it("won't pay back twice what came back on a return", async () => {
+    await db.insert(customerReturns).values({ returnNumber: "CR-1", salesOrderId: so.id, customerId: shop, reason: "damaged", resolution: "credit", subtotal: 10, gst: 1, total: 11, createdBy: user });
+    await expect(change(1)).rejects.toThrow(/customer return \(CR-1\)/);
+    expect(await order()).toMatchObject({ totalCents: 3300, paidCents: 0 });
+    expect(await creditBalance(db, shop)).toBe(0);
+  });
+
+  it("waits until a card order has been paid", async () => {
+    await db.update(salesOrders).set({ status: "pending", paymentStatus: "unpaid" }).where(eq(salesOrders.id, so.id));
+    await expect(change(1)).rejects.toThrow(/hasn't been paid/);
+  });
+
+  it("split off goods turned into store credit aren't refunded again with the rest", async () => {
+    const [cups] = await db.select().from(salesOrderItems).where(eq(salesOrderItems.productId, cup));
+    const back = await splitBackOrder(db, so.id, user, [{ itemId: cups.id, qty: 1 }]);
+    await declineBackOrder(db, back.id, user);
+    expect(await creditBalance(db, shop)).toBe(11);
+    expect(await cancel()).toMatchObject({ cents: 2200 });
+  });
+});
 
 describe("cancelling an order paid online", () => {
   it("sends it all back to how they paid, once, and tells them", async () => {

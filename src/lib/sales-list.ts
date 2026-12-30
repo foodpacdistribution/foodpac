@@ -4,6 +4,7 @@ import { shiftDate } from "./dates";
 import type { DB } from "./db";
 import { customers, salesOrders } from "./db/schema";
 import { orderNoSearch } from "./doc-numbers";
+import { notAwaitingCard } from "./sale-payments";
 import { missedDelivery } from "./staff-orders";
 
 // The Sales list: its views and search, shared by the page and its spreadsheet export.
@@ -42,7 +43,7 @@ export const overdueOrders = (today: string) => and(ne(salesOrders.status, "canc
 
 /** Tax invoices still owing and not emailed to the customer yet. */
 export const finalToEmail = () =>
-  and(ne(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "final"), ne(salesOrders.paymentMethod, "card"), eq(salesOrders.paymentStatus, "unpaid"), isNull(salesOrders.invoiceSentAt));
+  and(ne(salesOrders.status, "cancelled"), eq(salesOrders.invoiceStatus, "final"), notAwaitingCard(), eq(salesOrders.paymentStatus, "unpaid"), isNull(salesOrders.invoiceSentAt));
 
 /** Needs `customers` joined: the search covers the customer's name and code. `tz` is the business's, for the day an order was placed. */
 export function salesWhere({ view, q, from, to, by, customer }: SalesFilters, today: string, tz = "Australia/Brisbane") {

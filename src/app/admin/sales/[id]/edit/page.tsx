@@ -8,6 +8,7 @@ import { Card } from "@/components/ui";
 import { requireUser, STAFF } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { orders, salesOrders } from "@/lib/db/schema";
+import { amountDue } from "@/lib/money";
 import { deliveryLocked, editBlocker } from "@/lib/staff-orders";
 import { asEntered } from "@/lib/stock-units";
 import { orderFormData, reservedBy } from "../../form-data";
@@ -61,6 +62,9 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         promoPercentBp: so.promoPercentBp,
         discountCents: so.discountCents,
         pickup: so.pickup,
+        // A card order that's paid has nothing on record until it's changed: all of it was paid.
+        paidCents: so.paidCents + (so.paymentMethod === "card" && so.paymentStatus === "paid" ? amountDue(so) : 0),
+        creditAppliedCents: so.creditAppliedCents,
         lines: items.filter((it) => it.productId).map((it) => ({ productId: it.productId!, ...asEntered(it) })),
         reserved,
         deliveryLocked: deliveryLocked(so, d?.status ?? null),
